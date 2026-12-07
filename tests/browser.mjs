@@ -1,113 +1,140 @@
-import { chromium } from "@playwright/test";
-import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
-const browser = await chromium.launch({ channel: "chrome", headless: true });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+// UI regression against mocked shared storage. Never creates real publications.
+import { chromium } from '@playwright/test';
+import assert from 'node:assert/strict';
+import { readFile, mkdir } from 'node:fs/promises';
+import { unzipSync } from 'fflate';
+import { example } from '../src/lib/example.js';
+const browser = await chromium.launch({ channel: 'chrome', headless: true }),
+  page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+let user = null,
+  source = example(),
+  revision = 'a'.repeat(40),
+  counter = 0;
 const errors = [];
-page.on("pageerror", (e) => errors.push(e.message));
-try {
-  await page.goto(process.env.PREVIEW_URL || "http://127.0.0.1:4321");
-  await page.locator(".template-type h1").waitFor();
-  await page.getByLabel("Headline", { exact: true }).fill("Made together.");
-  await page
-    .locator(".template-type h1")
-    .filter({ hasText: "Made together." })
-    .waitFor();
-  assert.equal(await page.locator("details[open]").count(), 0);
-  await page
-    .getByRole("combobox", { name: "Design", exact: true })
-    .selectOption("media");
-  await page.locator("#image-fields:not([hidden])").waitFor();
-  await page
-    .getByRole("combobox", { name: "Design", exact: true })
-    .selectOption("announcement");
-  assert.equal(
-    await page.getByLabel("Headline", { exact: true }).inputValue(),
-    "Made together.",
-  );
-  await page.waitForTimeout(300);
-  await page.reload();
-  await page.locator(".template-type h1").waitFor();
-  assert.equal(
-    await page.getByLabel("Headline", { exact: true }).inputValue(),
-    "Made together.",
-  );
-  for (const [format, width, height] of [
-    ["feed", 1080, 1350],
-    ["story", 1080, 1920],
-  ]) {
-    await page
-      .getByRole("combobox", { name: "Preview format", exact: true })
-      .selectOption(format);
-    const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download", exact: true }).click();
-    const download = await downloadPromise;
-    const path = await download.path();
-    const { readFile } = await import("node:fs/promises");
-    const bytes = await readFile(path);
-    const size = await page.evaluate(async (base64) => {
-      const response = await fetch(`data:image/jpeg;base64,${base64}`);
-      const bitmap = await createImageBitmap(await response.blob());
-      const size = { width: bitmap.width, height: bitmap.height };
-      bitmap.close();
-      return size;
-    }, bytes.toString("base64"));
-    assert.deepEqual(size, { width, height });
-    console.log(
-      `${format} JPEG: ${size.width} × ${size.height}, ${bytes.length} bytes`,
-    );
-  }
-  // Real native optimization and capture, including non-destructive switching.
-  const image = await page.evaluate(() => {
-    const c = document.createElement("canvas");
-    c.width = 3000;
-    c.height = 2000;
-    const x = c.getContext("2d");
-    x.fillStyle = "#b94736";
-    x.fillRect(0, 0, 3000, 2000);
-    return c.toDataURL("image/png").split(",")[1];
+page.on('pageerror', (e) => errors.push(e.message));
+await page.route('**/api/studio?**', async (route) => {
+  const request = route.request(),
+    url = new URL(request.url()),
+    action = url.searchParams.get('action'),
+    body = request.method() === 'POST' ? request.postDataJSON() : null;
+  let result,
+    status = 200;
+  if (action === 'session') result = { user, config: {} };
+  else if (!user) {
+    status = 401;
+    result = { error: 'Sign in required.' };
+  } else if (action === 'list') result = [{ ...source, revision }];
+  else if (action === 'load') result = { value: source, revision };
+  else if (action === 'save') {
+    if (body.revision !== revision) {
+      status = 409;
+      result = { error: 'Newer revision exists.' };
+    } else {
+      source = structuredClone(body.publication);
+      revision = (++counter).toString(16).padStart(40, '0');
+      result = { revision };
+    }
+  } else if (action === 'export')
+    result = {
+      id: crypto.randomUUID(),
+      publicationId: source.id,
+      sourceRevision: revision,
+      source: structuredClone(source),
+      files: body.files.map((_, i) => ({ path: `feed-${i + 1}.jpg` })),
+    };
+  else if (action === 'history') result = [];
+  else result = { ok: true };
+  await route.fulfill({
+    status,
+    contentType: 'application/json',
+    body: JSON.stringify(result),
   });
+});
+try {
+  await page.goto('http://localhost:4321');
+  await page.getByRole('button', { name: 'Sign in with Google' }).waitFor();
+  assert.equal(await page.locator('.workspace-three').count(), 0);
+  user = {
+    id: 'mock-member',
+    name: 'Test member',
+    email: 'fixture@example.invalid',
+  };
+  await page.reload();
+  await page.locator('.preview-viewport .template-together').waitFor();
+  assert.equal(await page.locator('.sidebar-slide').count(), 5);
+  assert.equal(
+    await page.locator('.sidebar-slide .template-together').count(),
+    5,
+  );
+  await page.getByRole('button', { name: /Slide 2:/ }).click();
+  const text = page.getByRole('textbox', {
+    name: 'Edit headline on slide',
+    exact: true,
+  });
+  await text.fill('Made together.');
+  await text.blur();
+  await page.getByLabel('Background', { exact: true }).fill('#ffeedd');
+  await page.getByLabel('Background', { exact: true }).dispatchEvent('input');
+  await page.waitForTimeout(200);
+  assert.match(
+    await page.locator('.preview-viewport .composition').getAttribute('style'),
+    /#ffeedd/,
+  );
+  await page.getByRole('button', { name: /Slide 1:/ }).click();
+  assert.doesNotMatch(
+    await page.locator('.preview-viewport .composition').getAttribute('style'),
+    /#ffeedd/,
+  );
+  await page.getByRole('button', { name: 'Whole series', exact: true }).click();
+  await page.getByLabel('Theme', { exact: true }).selectOption('berry');
+  await page.getByRole('button', { name: /Slide 2:/ }).click();
+  await page.waitForTimeout(200);
+  assert.equal(
+    await page.getByLabel('Theme', { exact: true }).inputValue(),
+    'berry',
+  );
   await page
-    .getByRole("combobox", { name: "Design", exact: true })
-    .selectOption("media");
+    .getByRole('button', { name: 'Duplicate slide', exact: true })
+    .click();
+  assert.equal(await page.locator('.sidebar-slide').count(), 6);
+  await page.getByRole('button', { name: 'Delete slide', exact: true }).click();
+  assert.equal(await page.locator('.sidebar-slide').count(), 5);
+  await page.getByRole('button', { name: 'Artwork', exact: true }).click();
   await page
-    .locator("#upload-media")
-    .setInputFiles({
-      name: "test.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(image, "base64"),
+    .getByRole('searchbox', { name: 'Search artwork' })
+    .fill('walking person');
+  const before = await page.locator('.preview-viewport .artwork').count();
+  await page
+    .getByRole('button', { name: 'Walking person', exact: true })
+    .dragTo(page.locator('.preview-viewport'), {
+      targetPosition: { x: 180, y: 320 },
     });
-  await page.locator(".template-media img").waitFor();
   await page.waitForFunction(
-    () => document.querySelector(".template-media img")?.naturalWidth === 2160,
-  );
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download", exact: true }).click();
-  await downloadPromise;
-  await page
-    .getByRole("combobox", { name: "Design", exact: true })
-    .selectOption("announcement");
-  assert.equal(
-    await page.getByLabel("Headline", { exact: true }).inputValue(),
-    "Made together.",
+    (n) => document.querySelectorAll('.preview-viewport .artwork').length === n,
+    before + 1,
   );
   await page
-    .getByRole("combobox", { name: "Preview format", exact: true })
-    .selectOption("feed");
-  await page.waitForTimeout(300);
-  await mkdir("test-results", { recursive: true });
-  await page.screenshot({ path: "test-results/desktop.png", fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
-  assert.equal(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth > innerWidth,
-    ),
-    false,
+    .getByRole('button', { name: 'Delete selected artwork', exact: true })
+    .click();
+  await page.waitForFunction(
+    (n) => document.querySelectorAll('.preview-viewport .artwork').length === n,
+    before,
   );
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Entire carousel/ }).click();
+  const files = unzipSync(await readFile(await (await downloading).path()));
+  assert.equal(Object.keys(files).filter((p) => p.endsWith('.jpg')).length, 5);
+  assert.equal('caption.txt' in files, false);
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await mkdir('test-results', { recursive: true });
+  await page.screenshot({
+    path: 'test-results/workspace-regression.png',
+    fullPage: true,
+  });
   assert.deepEqual(errors, []);
   console.log(
-    "Draft recovery, template switching, image optimization, feed/story JPEG export and mobile layout passed.",
+    'Mocked UI regression: auth gate, actual thumbnails, direct text, scoped appearance, carousel operations, artwork insertion/removal and five-slide export.',
   );
 } finally {
   await browser.close();

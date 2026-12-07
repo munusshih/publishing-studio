@@ -8,13 +8,34 @@
     "build": "astro build",
     "preview": "astro preview --host 127.0.0.1",
     "test": "node --test tests/*.test.js",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "test:integration": "node tests/integration.mjs"
   },
   "dependencies": {
+    "@astrojs/svelte": "^9.1.6",
+    "@astrojs/vercel": "^12.0.0",
     "astro": "^7.4.14",
-    "html-to-image": "^1.11.13"
+    "dompurify": "^3.5.1",
+    "fflate": "^0.8.3",
+    "firebase": "^13.4.0",
+    "html-to-image": "^1.11.13",
+    "interactjs": "^1.10.29",
+    "jose": "^6.3.0",
+    "lucide-svelte": "^1.0.1",
+    "svelte": "^5.60.2"
   },
   "devDependencies": {
-    "@playwright/test": "^1.58.0"
+    "@playwright/test": "^1.58.0",
+    "prettier": "^3.10.2",
+    "prettier-plugin-astro": "^1.1.2",
+    "prettier-plugin-svelte": "^4.2.0"
+  },
+  "engines": {
+    "node": "22.x"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7",
+    "path-to-regexp": "^6.3.0",
+    "tar": "^8.1.4"
   }
 }

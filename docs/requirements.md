@@ -5,7 +5,7 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 ## Confirmed changes to the original brief
 
 - Use Astro for project setup and page structure.
-- Use ordinary JavaScript and plain CSS. Svelte was rejected; no custom Vite setup.
+- Latest decision: keep Astro and use Svelte for the interconnected interactive workspace, with focused JavaScript modules and plain CSS. Libraries are welcome for concrete needs. No custom Vite setup.
 - Use focused, understandable components that are easy to update.
 - Keep the visual interface minimal. Use progressive disclosure to reveal optional and context-specific controls.
 - Keep the local preview running and refreshing while iterating.
@@ -14,11 +14,29 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 These decisions change the implementation approach and interface. They do not cancel Google authentication, shared storage, carousel editing, animated templates, video export, or publishing history. A minimal setup still has to deliver the requested cooperative publishing workflow.
 
+## Current design decisions
+
+Latest instruction: each project uses a consistent layout; members do not switch templates during editing. They edit text directly and customize font, size, weight, alignment, text color, background or theme, for one slide or the whole series. This supersedes the earlier per-slide-template experiment. Shared content and existing source history remain preserved.
+
+There is no duplicated text inspector, caption editor or More panel. Actual thumbnails and the searchable library are on the left; direct editing is central; contextual appearance/artwork controls are on the right. Document actions belong at the top, insertion in the canvas toolbar, navigation/status at the bottom, and export/history in a focused dialog. Artwork can be inserted, moved, proportionally scaled, rotated and deleted on canvas; path editing is not required. The existing Protocol SVG library retains its source manifest.
+
+Schema 3 resolves global defaults and explicit per-slide appearance. Whole-series theme updates clear conflicting font/color overrides; new slides start empty. Old content and artwork survive migration. Legacy slide-template IDs may remain in old data but do not control the current renderer. Original published files and snapshots remain independent of these changes.
+
+## Latest requested increment
+
+The user has deferred stories and prioritized authentication, shared Git storage, carousel editing and immutable publishing snapshots, plus a CoAssembly feed series. The entire workspace requires sign-in. These latest decisions supersede the earlier framework choice and sequencing below. Original requirements remain preserved in the verbatim brief.
+
+Implemented in this increment: Firebase Google popup and server membership verification; signed studio session; authenticated library/editor; actual private-repository reads/writes with source-revision checks and non-force commits; member-scoped recovery; add/duplicate/remove/reorder slides; five-slide CoAssembly series using existing website content/illustrations; individual feed JPEG and caption/carousel ZIP; append-only exact export records and manual-publishing snapshots/history. Svelte keeps state connected inside Astro.
+
+Verified: mocked membership allow/deny paths, actual private-repository integration using a signed fixture session, static feed rendering and carousel behavior. Human Google sign-in and a deployed scoped GitHub App still require real configuration/browser verification. Local GitHub access uses a server-only CLI development bridge. See [setup](setup.md) and [interface research](interface-research.md).
+
+The historical audit below describes the previous local-only commit; it is retained as the baseline, not the current implementation status. Stories, motion/p5/video, complete media tooling and production deployment remain unfinished.
+
 ## Product intent
 
 A small cooperative can collectively create, edit, export, manually publish and archive social publications. Members sign in with Google and do not need Git or GitHub accounts. Git is the source of truth. Structured content is standardized, templates are handcrafted in code, and user customization is deliberately limited. Changing a template changes presentation while preserving all content. No AI dependencies, conventional database, generic template engine or freeform design editor.
 
-## Requirements audit
+## Previous-prototype requirements audit (before this increment)
 
 Status is based on the current source code and existing tests, rather than the intended architecture. “Partial” means the implementation covers only part of the requirement.
 
@@ -54,6 +72,6 @@ Work may be delivered incrementally. A step is not complete merely because a UI 
 
 ## Completion evidence
 
-The initial working version is complete only when an authorized Google member can open the shared library, create and save a carousel, reopen it on another session, switch among all four template types without losing content, receive both feed and story outputs, export the actual supported JPEG/MP4 packages, mark an exact export as published, and retrieve its unchanged snapshot after editing the source. A competing save must fail explicitly while preserving the local draft. Another organization must be able to configure and deploy its own instance from the documented setup.
+The initial working version is complete only when an authorized Google member can open the shared library, create and save a carousel, reopen it on another session, switch among the required static/motion/import workflows as later scoped without losing content, receive both feed and story outputs, export the actual supported JPEG/MP4 packages, mark an exact export as published, and retrieve its unchanged snapshot after editing the source. A competing save must fail explicitly while preserving the local draft. Another organization must be able to configure and deploy its own instance from the documented setup.
 
 Instagram API publishing/import, roles/approval workflows, real-time collaboration, multi-tenancy, a template marketplace/builder and general design/video editing remain excluded. The original brief explicitly defers Instagram integration; it does not defer the core initial-version requirements above.

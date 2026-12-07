@@ -1,14 +1,20 @@
 export const templates = [
   {
-    id: "announcement",
-    name: "Type",
-    version: "1",
-    load: () => import("./announcement/render.js"),
+    id: 'together',
+    name: 'Together',
+    version: '2',
+    load: () => import('./together/render.js'),
   },
   {
-    id: "media",
-    name: "Image",
-    version: "1",
-    load: () => import("./media/render.js"),
+    id: 'announcement',
+    name: 'Type',
+    version: '2',
+    load: () => import('./announcement/render.js'),
+  },
+  {
+    id: 'media',
+    name: 'Image',
+    version: '2',
+    load: () => import('./media/render.js'),
   },
 ];

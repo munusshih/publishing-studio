@@ -1,6 +1,21 @@
 ---
-import Studio from '../layouts/Studio.astro';
-import Editor from '../components/Editor.astro';
-import Preview from '../components/Preview.astro';
+import Studio from '../components/workspace/Studio.svelte';
+import '../styles/tokens.css';
+import '../styles/global.css';
 ---
-<Studio><div class="workspace"><Editor/><Preview/></div></Studio>
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>CoAssembly Studio</title>
+  </head>
+  <body>
+    <Studio client:only="svelte">
+      <p slot="fallback" class="loading">
+        Opening the studio…
+      </p>
+    </Studio>
+  </body>
+</html>

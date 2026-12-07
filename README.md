@@ -1,6 +1,6 @@
 # Publishing Studio
 
-A small Astro app for handcrafted publication designs. Plain JavaScript handles editing; plain CSS handles styling. No UI framework, custom Vite setup, or template engine.
+A small Astro and Svelte publishing studio for a cooperative. Focused components handle editing; plain CSS handles styling. Handcrafted layouts consume shared content, without a template engine or custom Vite setup.
 
 ## Run
 
@@ -17,32 +17,26 @@ Open the URL printed by Astro. The development server refreshes the browser as f
 
 The [original project brief](docs/project-brief.md) is saved verbatim. [Requirements and implementation status](docs/requirements.md) records the original scope, the user's subsequent decisions and the remaining work. Astro, plain JavaScript, focused components and a minimal interface with progressive disclosure are confirmed choices. Simplifying the interface does not remove the requested cooperative publishing functionality.
 
-## Current prototype
+## Current working increment
 
-One editor, one preview, two handcrafted designs: Type and Image. Write a headline, choose feed or story, and download a JPEG. Optional body, caption, accessibility text and credits are behind More. Image crop controls appear with the image design. The current draft and optimized images are saved in IndexedDB on this device. Switching designs keeps content intact.
+Sign in with an active CoAssembly Google account. The entire workspace requires authentication. Open a shared publication, edit its ordered carousel, edit text directly, customize the project theme or an individual slide’s appearance, and drag artwork from the library, save with revision checking, and export individual feed JPEGs or an ordered carousel ZIP. Publishing records a snapshot of the exact preserved export; later source edits do not alter it.
 
-This is an incomplete local prototype. Google sign-in, Git-backed saving, the library, carousels, animated CSS/p5 templates, video export and immutable publishing history are required for the original initial working version and have not been implemented. They were incorrectly described as later scope. Static JPEG tests do not establish animation or MP4 feasibility. See the requirements audit before extending or evaluating the application.
+The first shared example is a five-slide CoAssembly feed series, adapted from the existing introduction and worker-owner pages and using the website's existing illustrations. Stories are deferred by the latest user instruction. Motion/video and production deployment remain unfinished.
 
 ## Two repositories
 
-- Public application: https://github.com/munusshih/publishing-studio
-- Private content: https://github.com/munusshih/publishing-studio-content
+- [Public application](https://github.com/munusshih/publishing-studio)
+- [Private content](https://github.com/munusshih/publishing-studio-content)
 
-The private content repository is initialized separately. This prototype does not yet read or write it. Future shared saving will go through a minimal serverless API and a scoped GitHub App; private credentials must never enter the browser. Ordinary members will use Google accounts rather than GitHub accounts.
+The app now reads/writes the private repository through an authenticated server endpoint. Local development uses a server-only GitHub CLI bridge. Deployment uses a scoped GitHub App. [Setup and verification limits](docs/setup.md) explains both and the reuse of Protocol's membership-only authentication service.
 
-## Components
+## Components and libraries
 
-- `src/layouts/Studio.astro`: document, header and export action.
-- `src/components/Editor.astro`: content and progressive disclosure.
-- `src/components/ContentFields.astro`: shared text fields.
-- `src/components/Preview.astro`: format selector and preview surface.
-- `src/components/ExportPanel.astro`: download action.
-- `src/scripts/studio.js`: explicit connections between controls, data, preview and draft recovery.
-- `src/lib/`: focused functions for publication data, draft storage, media, preview and export.
-- `src/templates/<name>/`: each handcrafted rendering function and stylesheet.
-- `src/styles/`: application tokens and layout, separate from template CSS.
+Astro owns setup and server routes. `src/components/workspace/` contains focused Svelte components for sign-in, content editing, carousel preview and connected workspace state. `src/lib/` contains shared publication data, native image optimization, draft recovery, preview and export functions. `src/templates/` contains handcrafted rendering functions and CSS. `server/` contains membership verification, session handling and GitHub operations. Application CSS stays separate from template CSS. The left panel contains actual slide thumbnails and the asset library; the center is the slide; the right inspector controls appearance for the selected slide or whole series, or the selected artwork. A project uses a consistent layout; template switching is not exposed during editing. A compact bottom bar provides navigation and status. There is no caption form or duplicated text inspector.
 
-Templates receive the same content, slide, format and settings, plus an asset resolver. They mount their own HTML and return `renderAt(time)` and `destroy()`. The two initial templates are static; `renderAt` is a no-op. See [architecture](docs/architecture.md) for the small interface and next steps.
+Protocol's existing SVG library is housed in `public/library/protocol/` with its source manifest and named registry. Artwork can be moved, uniformly scaled, rotated and deleted. SVG paths are not edited.
+
+Firebase Auth handles the Google popup, jose signs sessions and GitHub App JWTs, html-to-image captures controlled templates, and fflate packages carousel downloads. Interact.js handles artwork manipulation, and DOMPurify sanitizes SVGs. Rendering, Firebase and packaging are loaded only where used. [Interface research](docs/interface-research.md) records the patterns adopted from Canva, Buffer and Adobe Express.
 
 ## Verify
 

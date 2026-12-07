@@ -1,7 +1,10 @@
 import { element } from '../../lib/dom.js';
 import './style.css';
 
-export async function mount(container, { content, slide, settings, resolveAsset }) {
+export async function mount(
+  container,
+  { content, slide, settings, resolveAsset },
+) {
   const root = element('div', 'template-media');
   container.append(root);
   const asset = content.assets.find((item) => item.id === slide.assetId);
@@ -13,8 +16,13 @@ export async function mount(container, { content, slide, settings, resolveAsset 
     image.src = resolveAsset(asset);
     root.append(image);
     await image.decode();
-  } else {
+  } else if (!slide.artwork?.length) {
     root.append(element('p', '', 'Choose an image.'));
   }
-  return { renderAt() {}, destroy() { root.remove(); } };
+  return {
+    renderAt() {},
+    destroy() {
+      root.remove();
+    },
+  };
 }

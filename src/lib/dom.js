@@ -1,19 +1,19 @@
 // Text always enters the DOM as text, including captions and imported filenames.
-export function element(tag, className = "", text = "") {
+export function element(tag, className = '', text = '') {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
 }
-export function button(label, action, className = "") {
-  const node = element("button", className, label);
-  node.type = "button";
-  node.addEventListener("click", action);
+export function button(label, action, className = '') {
+  const node = element('button', className, label);
+  node.type = 'button';
+  node.addEventListener('click', action);
   return node;
 }
 export function download(blob, name) {
   const url = URL.createObjectURL(blob),
-    link = element("a");
+    link = element('a');
   link.href = url;
   link.download = name;
   link.click();
@@ -27,14 +27,14 @@ export function waitForEvent(node, event, timeout = 15000) {
     );
     const success = () => finish();
     const failure = () =>
-      finish(new Error("This media cannot be decoded in this browser."));
+      finish(new Error('This media cannot be decoded in this browser.'));
     function finish(error) {
       clearTimeout(timer);
       node.removeEventListener(event, success);
-      node.removeEventListener("error", failure);
+      node.removeEventListener('error', failure);
       error ? reject(error) : resolve();
     }
     node.addEventListener(event, success, { once: true });
-    node.addEventListener("error", failure, { once: true });
+    node.addEventListener('error', failure, { once: true });
   });
 }

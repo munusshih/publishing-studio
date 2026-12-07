@@ -1,0 +1,141 @@
+import interact from 'interactjs';
+// Interact.js handles pointer capture. Positions stay in 1080px composition units.
+export function attachCanvasControls(
+  root,
+  slide,
+  { onSelect, onTransform, onText, onDelete },
+) {
+  const owned = [];
+  const deselect = (e) => {
+    if (!e.target.closest('[data-artwork-id],[data-editable]')) {
+      root
+        .querySelectorAll('.artwork-selected')
+        .forEach((n) => n.classList.remove('artwork-selected'));
+      onSelect(null);
+    }
+  };
+  root.addEventListener('pointerdown', deselect);
+  const escape = (e) => {
+    if (e.key === 'Escape') {
+      root
+        .querySelectorAll('.artwork-selected')
+        .forEach((n) => n.classList.remove('artwork-selected'));
+      onSelect(null);
+    }
+  };
+  root.addEventListener('keydown', escape);
+  const ratio = () => root.getBoundingClientRect().width / 1080;
+  for (const node of root.querySelectorAll('[data-editable]')) {
+    node.contentEditable = 'plaintext-only';
+    node.dataset.placeholder =
+      node.dataset.editable === 'headline' ? 'Add a headline' : 'Add text';
+    node.spellcheck = false;
+    node.setAttribute('role', 'textbox');
+    node.setAttribute('aria-label', `Edit ${node.dataset.editable} on slide`);
+    node.addEventListener('input', () =>
+      onText(node.dataset.editable, node.innerText),
+    );
+    node.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      onSelect(null);
+      root
+        .querySelectorAll('.artwork-selected')
+        .forEach((n) => n.classList.remove('artwork-selected'));
+    });
+  }
+  for (const node of root.querySelectorAll('[data-artwork-id]')) {
+    const art = slide.artwork.find((a) => a.id === node.dataset.artworkId);
+    if (!art) continue;
+    node.tabIndex = 0;
+    node.setAttribute('role', 'group');
+    node.setAttribute('aria-label', 'Select artwork');
+    const handle = document.createElement('span');
+    handle.className = 'artwork-resize-handle';
+    handle.dataset.editor = 'true';
+    node.append(handle);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'artwork-delete-button';
+    remove.dataset.editor = 'true';
+    remove.setAttribute('aria-label', 'Delete selected artwork');
+    remove.textContent = '×';
+    remove.addEventListener('pointerdown', (e) => e.stopPropagation());
+    remove.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onDelete(art.id);
+    });
+    node.append(remove);
+    const apply = () =>
+      (node.style.transform = `translate(${art.x || 0}px,${art.y || 0}px) rotate(${art.rotation}deg) scale(${art.scale})`);
+    node.addEventListener('pointerdown', () => {
+      root
+        .querySelectorAll('.artwork-selected')
+        .forEach((n) => n.classList.remove('artwork-selected'));
+      node.classList.add('artwork-selected');
+      onSelect(art.id);
+    });
+    node.addEventListener('keydown', (e) => {
+      if (['Delete', 'Backspace'].includes(e.key)) {
+        e.preventDefault();
+        onDelete(art.id);
+        return;
+      }
+      const delta = e.shiftKey ? 10 : 1;
+      const arrows = {
+        ArrowLeft: [-delta, 0],
+        ArrowRight: [delta, 0],
+        ArrowUp: [0, -delta],
+        ArrowDown: [0, delta],
+      };
+      if (arrows[e.key]) {
+        e.preventDefault();
+        art.x = (art.x || 0) + arrows[e.key][0];
+        art.y = (art.y || 0) + arrows[e.key][1];
+        apply();
+        onTransform(art);
+      }
+    });
+    owned.push(
+      interact(node).draggable({
+        ignoreFrom: '.artwork-resize-handle, .artwork-delete-button',
+        listeners: {
+          move(e) {
+            art.x = Math.max(
+              -4000,
+              Math.min(4000, (art.x || 0) + e.dx / ratio()),
+            );
+            art.y = Math.max(
+              -4000,
+              Math.min(4000, (art.y || 0) + e.dy / ratio()),
+            );
+            apply();
+          },
+          end() {
+            onTransform(art);
+          },
+        },
+      }),
+    );
+    owned.push(
+      interact(handle).draggable({
+        listeners: {
+          move(e) {
+            art.scale = Math.max(
+              0.25,
+              Math.min(2, art.scale + e.dx / (ratio() * node.offsetWidth)),
+            );
+            apply();
+          },
+          end() {
+            onTransform(art);
+          },
+        },
+      }),
+    );
+  }
+  return () => {
+    root.removeEventListener('pointerdown', deselect);
+    root.removeEventListener('keydown', escape);
+    for (const item of owned) item.unset();
+  };
+}
