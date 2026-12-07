@@ -1,6 +1,6 @@
-# A minimal first increment
+# Current implementation and required architecture
 
-The initial brief describes the long-term product. The current increment was reduced after review: Astro, plain JavaScript, a single editor, progressive disclosure and two static designs. Build and test this small piece before adding shared storage or animation.
+The [original brief](project-brief.md) defines the required initial working version, not merely a long-term vision. The current code implements only a local static editor. The user confirmed Astro, plain JavaScript, focused components, minimal visuals and progressive disclosure. Those choices do not reduce the functional requirements. See the [requirements audit](requirements.md) for gaps and completion criteria.
 
 ## Framework choice
 
@@ -33,10 +33,12 @@ Feed is 1080 by 1350; story is 1080 by 1920. Each design adapts its composition 
 
 Inspected `task-coassembly/src/app/login/LoginClient.js`, `src/lib/firebaseSession.mjs`, `src/authAccess.js`, and `src/app/api/auth/session/route.js`. Protocol uses Firebase Google popup sign-in, Firebase token verification, Firestore membership queries, and signed HTTP-only cookies. Directly reusing its membership verifier would couple this studio to its members collection. The proposed independent increment is Google identity verification plus an organization-owned email allowlist and signed server session. This is a proposal, not implemented authentication. No Protocol data or credentials were copied.
 
-## Later increments
+## Required initial-version work
 
-1. Google sign-in and the minimal GitHub App API, with real revision-conflict tests. One save commits source and related optimized assets together.
-2. A small library and ordered carousel controls, then full packages and immutable manually published snapshots.
-3. Early measured animation export spike before adding animated HTML/CSS or p5 templates. Explicit render time, actual H.264 support probes and honest fallback behavior are required.
+The current local draft and JPEG pipeline are a partial foundation. Shared Google-authenticated access, Git-backed storage with revision checks, carousel editing, automatic feed/story sets, animated HTML/CSS and p5 templates, video processing/export, packages and immutable publishing snapshots all remain requirements for the initial working version.
 
-No Instagram integration, multi-tenancy, approval workflow or generic layout engine.
+The animation/export feasibility test must happen early, rather than after the product is otherwise complete. Test explicit CSS animation times, deterministic p5 seed/time control and actual H.264 MP4 output before claiming support. Native capability checks and documented browser limits are required.
+
+Keep components and modules focused as the remaining workflow is connected. A simple common template convention can accommodate HTML/CSS, SVG, Canvas or p5; do not replace it with a template engine or force every design into one technology. Keep organization configuration separate from application logic. The auth/storage bridge must remain a minimal serverless API; IndexedDB is recoverable draft storage, not the shared source of truth.
+
+No Instagram API integration, multi-tenancy, approval workflow or generic layout engine.

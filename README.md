@@ -13,11 +13,15 @@ npm run dev
 
 Open the URL printed by Astro. The development server refreshes the browser as files change.
 
-## First prototype
+## Product scope
+
+The [original project brief](docs/project-brief.md) is saved verbatim. [Requirements and implementation status](docs/requirements.md) records the original scope, the user's subsequent decisions and the remaining work. Astro, plain JavaScript, focused components and a minimal interface with progressive disclosure are confirmed choices. Simplifying the interface does not remove the requested cooperative publishing functionality.
+
+## Current prototype
 
 One editor, one preview, two handcrafted designs: Type and Image. Write a headline, choose feed or story, and download a JPEG. Optional body, caption, accessibility text and credits are behind More. Image crop controls appear with the image design. The current draft and optimized images are saved in IndexedDB on this device. Switching designs keeps content intact.
 
-This is a local prototype, not a connected shared workspace. Google sign-in, Git-backed saving, the library, carousels, animation/video export and immutable publishing history are later increments from the original brief. They are deliberately not presented as working features.
+This is an incomplete local prototype. Google sign-in, Git-backed saving, the library, carousels, animated CSS/p5 templates, video export and immutable publishing history are required for the original initial working version and have not been implemented. They were incorrectly described as later scope. Static JPEG tests do not establish animation or MP4 feasibility. See the requirements audit before extending or evaluating the application.
 
 ## Two repositories
 
