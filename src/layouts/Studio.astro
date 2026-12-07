@@ -1,0 +1,6 @@
+---
+import ExportPanel from '../components/ExportPanel.astro';
+import '../styles/tokens.css';
+import '../styles/global.css';
+---
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="description" content="A small publishing studio."/><title>Studio</title></head><body><header class="app-header"><a href="/" class="brand">Studio</a><ExportPanel/></header><main><div id="status" class="status" role="status" aria-live="polite" hidden></div><slot/></main><script>import '../scripts/studio.js';</script></body></html>
