@@ -6,6 +6,10 @@ import { unzipSync } from 'fflate';
 import { example } from '../src/lib/example.js';
 const browser = await chromium.launch({ channel: 'chrome', headless: true }),
   page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+// Exercise the download fallback on browsers without a native picker.
+await page.addInitScript(() => {
+  window.showSaveFilePicker = undefined;
+});
 let user = null,
   source = example(),
   revision = 'a'.repeat(40),
@@ -53,7 +57,7 @@ await page.route('**/api/studio?**', async (route) => {
 try {
   await page.goto('http://localhost:4321');
   await page.getByRole('button', { name: 'Sign in with Google' }).waitFor();
-  assert.equal(await page.locator('.workspace-three').count(), 0);
+  assert.equal(await page.locator('.tile').count(), 0);
   user = {
     id: 'mock-member',
     name: 'Test member',
@@ -61,11 +65,9 @@ try {
   };
   await page.reload();
   await page.locator('.preview-viewport .template-together').waitFor();
-  assert.equal(await page.locator('.sidebar-slide').count(), 5);
-  assert.equal(
-    await page.locator('.sidebar-slide .template-together').count(),
-    5,
-  );
+  assert.equal(await page.locator('.tile').count(), 5);
+  await page.locator('.tile .template-together').nth(4).waitFor();
+  assert.equal(await page.locator('.tile .template-together').count(), 5);
   await page.getByRole('button', { name: /Slide 2:/ }).click();
   const text = page.getByRole('textbox', {
     name: 'Edit headline on slide',
@@ -81,6 +83,11 @@ try {
     /#ffeedd/,
   );
   await page.getByRole('button', { name: /Slide 1:/ }).click();
+  await page.waitForFunction(() =>
+    document
+      .querySelector('.preview-viewport h1')
+      ?.textContent.includes('Good work.'),
+  );
   assert.doesNotMatch(
     await page.locator('.preview-viewport .composition').getAttribute('style'),
     /#ffeedd/,
@@ -93,12 +100,18 @@ try {
     await page.getByLabel('Theme', { exact: true }).inputValue(),
     'berry',
   );
+  await page.getByLabel('Slide options', { exact: true }).first().click();
   await page
     .getByRole('button', { name: 'Duplicate slide', exact: true })
     .click();
-  assert.equal(await page.locator('.sidebar-slide').count(), 6);
-  await page.getByRole('button', { name: 'Delete slide', exact: true }).click();
-  assert.equal(await page.locator('.sidebar-slide').count(), 5);
+  assert.equal(await page.locator('.tile').count(), 6);
+  await page.locator('summary[aria-label="Slide options"]').click();
+  await page.getByRole('button', { name: 'Remove slide…' }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Remove' })
+    .click();
+  assert.equal(await page.locator('.tile').count(), 5);
   await page.getByRole('button', { name: 'Artwork', exact: true }).click();
   await page
     .getByRole('searchbox', { name: 'Search artwork' })
@@ -132,9 +145,71 @@ try {
     path: 'test-results/workspace-regression.png',
     fullPage: true,
   });
+  // Swap between project and media layouts in the same draft.
+  await page.getByRole('button', { name: 'Slides', exact: true }).click();
+  await page.getByRole('button', { name: 'Horizontal', exact: true }).click();
+  const panel = (name) =>
+    page
+      .locator('.right-panel .switcher')
+      .getByRole('button', { name, exact: true })
+      .click();
+  await panel('Materials');
+  const mediaFiles = page.locator('.right-panel input[type=file]');
+  await mediaFiles.setInputFiles([
+    'public/library/coassembly/mor.png',
+    'public/library/coassembly/tzu.png',
+  ]);
+  await page.locator('.material img').nth(1).waitFor();
+  await page.getByRole('button', { name: 'Swap materials 1 and 2' }).click();
+  await panel('Layout');
+  await page.getByRole('button', { name: 'Full', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply layout' }).click();
+  await panel('Materials');
+  await page.getByText('Hidden in this layout').waitFor();
+  await panel('Layout');
+  await page.getByRole('button', { name: 'Sequence', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply layout' }).click();
+  await panel('Motion');
+  await page.getByLabel('Animation', { exact: true }).selectOption('steps');
+  await page.getByLabel('Slide duration').selectOption('3');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const downloadSlide = async (format) => {
+    const promise = page.waitForEvent('download');
+    await page.getByRole('button', { name: /Selected slide/ }).click();
+    const result = await promise;
+    assert.ok(result.suggestedFilename().endsWith('.' + format));
+    return readFile(await result.path());
+  };
+  const clip = await downloadSlide('mp4');
+  assert.equal(clip.toString('ascii', 4, 8), 'ftyp');
+  await page.getByRole('dialog').locator('select').selectOption('png');
+  const png = await downloadSlide('png');
+  assert.equal(png.readUInt32BE(16), 1080);
+  assert.equal(png.readUInt32BE(20), 1350);
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await panel('Layout');
+  await page.getByRole('button', { name: 'Text', exact: true }).click();
+  await page.locator('.preview-viewport .template-together').waitFor();
+  await page.getByRole('button', { name: 'Horizontal', exact: true }).click();
+  await panel('Materials');
+  await page.locator('.material img').nth(1).waitFor();
+  assert.equal(
+    await page.locator('.material strong').first().innerText(),
+    'tzu.png',
+  );
+  const rows = page.locator('.material');
+  await rows.first().locator('.handle').dragTo(rows.nth(1), { steps: 12 });
+  assert.equal(await rows.first().locator('strong').innerText(), 'mor.png');
+  const slides = page.locator('.tile');
+  await slides.nth(1).dragTo(slides.nth(3), { steps: 15 });
+  assert.equal(await slides.nth(3).getAttribute('aria-pressed'), 'true');
+  assert.equal(
+    await slides.nth(3).getAttribute('aria-label'),
+    'Slide 4: Made together.',
+  );
   assert.deepEqual(errors, []);
   console.log(
-    'Mocked UI regression: auth gate, actual thumbnails, direct text, scoped appearance, carousel operations, artwork insertion/removal and five-slide export.',
+    'Mocked UI regression: auth gate, actual thumbnails, direct text, scoped appearance, carousel operations, artwork insertion/removal, five-slide export, material swaps, stepped MP4 and PNG.',
   );
 } finally {
   await browser.close();

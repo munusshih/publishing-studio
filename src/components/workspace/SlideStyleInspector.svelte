@@ -36,6 +36,7 @@
   </div>
   <label class="field">
     Theme<select
+      aria-label="Theme"
       value={settings.theme}
       on:change={(e) => onTheme(scope, e.currentTarget.value)}
     >

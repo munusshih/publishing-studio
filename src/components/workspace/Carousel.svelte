@@ -1,6 +1,7 @@
 <script>
   import CanvasToolbar from './CanvasToolbar.svelte';
   export let onUpload;
+  export let onWebsite;
   export let onLibrary;
   let scale = 1;
   import { onMount, onDestroy } from 'svelte';
@@ -131,6 +132,7 @@
 <section class="preview-panel" aria-label="Publication preview">
   <CanvasToolbar
     {onUpload}
+    {onWebsite}
     {onLibrary}
     {scale}
     onDeselect={() => onArtworkSelect(null)}

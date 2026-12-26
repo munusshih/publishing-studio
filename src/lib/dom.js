@@ -11,6 +11,28 @@ export function button(label, action, className = '') {
   node.addEventListener('click', action);
   return node;
 }
+// Pick the destination while the click is still an active user gesture.
+export async function saveDestination(name) {
+  if (!window.showSaveFilePicker) return (blob) => download(blob, name);
+  let handle;
+  try {
+    handle = await window.showSaveFilePicker({ suggestedName: name });
+  } catch (error) {
+    if (error.name === 'AbortError') return null;
+    throw error;
+  }
+  return async (blob) => {
+    const file = await handle.createWritable();
+    try {
+      await file.write(blob);
+      await file.close();
+      return handle.name;
+    } catch (error) {
+      await file.abort().catch(() => {});
+      throw error;
+    }
+  };
+}
 export function download(blob, name) {
   const url = URL.createObjectURL(blob),
     link = element('a');

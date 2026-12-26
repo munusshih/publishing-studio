@@ -1,4 +1,6 @@
 <script>
+  import { mediaLayout } from '../../lib/layouts.js';
+  import MediaPlayer from './MediaPlayer.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { mountPreview } from '../../lib/preview.js';
   export let publication;
@@ -18,7 +20,7 @@
     headline: publication.headline,
     body: publication.body,
   });
-  $: if (ready && signature) {
+  $: if (ready && signature && !mediaLayout(slide)) {
     clearTimeout(timer);
     timer = setTimeout(render, 70);
   }
@@ -28,7 +30,7 @@
       if (preview)
         preview.root.style.transform = `scale(${host.clientWidth / 1080})`;
     });
-    observer.observe(host);
+    if (host) observer.observe(host);
   });
   onDestroy(() => {
     version++;
@@ -72,4 +74,10 @@
   }
 </script>
 
-<span class="thumbnail-host" bind:this={host} aria-hidden="true"></span>
+{#if mediaLayout(slide)}
+  <span class="thumbnail-host" aria-hidden="true">
+    <MediaPlayer {publication} {slide} {resolveAsset} thumbnail />
+  </span>
+{:else}
+  <span class="thumbnail-host" bind:this={host} aria-hidden="true"></span>
+{/if}

@@ -1,0 +1,31 @@
+# Social on a Mac
+
+## One editor with two storage locations
+
+The signed-in Astro app and the Mac folder both mount `src/components/workspace/Editor.svelte`. The editor owns the project picker, slide rail, stage, keyboard controls and inspector. `Studio.svelte` supplies member storage, text and artwork tools, publication history and team export. `desktop/Mac.svelte` supplies the local document, recovery and Finder export. Use the project name to switch. Team sign-in happens on its original localhost origin to retain the member's existing IndexedDB drafts and Google session.
+
+The Mac folder binds to loopback. Its random address, disk content, recovery files, compiled editor and exported media are private. Keep all of them outside source control. Only the team service can access the private content repository. **Shared** checks the local team service on port 4321 and can start it from the original checkout. See [setup](setup.md) for its environment and membership requirements. The Mac folder works independently for its own projects.
+
+## Build and open
+
+Install the repository dependencies, Chrome and Node 22 on macOS. FFmpeg with libx264 is needed for website capture. Choose an empty private folder or a previously initialized desk. Quit the previous server before rebuilding its folder.
+
+```sh
+npm ci
+npm run build:desk -- "/absolute/path/to/private/desk"
+```
+
+Open `Open Studio.command` in the chosen folder. Use **New project** in the picker to keep multiple publications together. The first run creates an empty slide only in an empty directory. Builds preserve project documents, assets, export files and configuration. Older desks with delta history require their original base-data.json alongside the working source. Keep the entire folder downloaded on the Mac.
+
+## Editing and recovery
+
+- Open **Layout**, preview a composition and choose **Apply layout**. Selecting **Cancel** or pressing Escape discards the candidate. Hidden materials remain available. Motion presets bundle playback, duration and repeats. The Motion panel also has advanced timing controls.
+- **Ticker**, **Intertitle** and **Poster** have a title and type controls in Materials. Intertitle and Poster also accept separate text per photograph. A title defaults to the slide headline or project name.
+- The media browser searches uploads across the current location. A hash identifies one payload in the Mac folder. Shared reuse verifies content and stages the selected file in the destination publication. Favorites are device preferences scoped to the desk or signed-in member.
+- **Saved on Mac** means a revision was written to disk. The desktop service uses temporary files and rename, a previous revision, up to 24 recent edits and 12 unpinned versions plus pinned versions. The first save in a 15-minute window keeps a pre-edit recovery point in the sibling Studio Backups/Recovery directory. It retains up to 12 per project. These checkpoints reference the original assets.
+- Open **History → Backups** to recover a checkpoint as a separate project. If a second tab saves first, keep the editing tab open and use **Save as separate project**. A browser draft is a recovery aid. Maintain an independent backup of the entire folder, media and recovery directory.
+- Team drafts use the authenticated member's IndexedDB. **Save to Shared** performs the revision-checked team write. Shared exports and immutable published snapshots stay on their existing path. Local exports stay on the Mac.
+
+## Tests
+
+`npm run test:desk` creates a disposable folder, starts an isolated server and exercises the common editor in Chrome with existing artwork. `npm run test:browser` uses the Astro development server and mocked member storage. Neither test writes to the shared repository.

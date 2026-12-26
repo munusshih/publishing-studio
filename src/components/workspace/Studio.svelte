@@ -1,14 +1,21 @@
 <script>
+  import Editor from './Editor.svelte';
+  import SlideThumbnail from './SlideThumbnail.svelte';
   import { onMount } from 'svelte';
+  import WebsiteDialog from './WebsiteDialog.svelte';
+  import { mediaLayout } from '../../lib/layouts.js';
+  import { outputType } from '../../lib/frames.js';
+  import {
+    prepareFile,
+    videoAsset,
+    addMaterials,
+  } from '../../lib/materials.js';
   import SignIn from './SignIn.svelte';
   import SlideStyleInspector from './SlideStyleInspector.svelte';
   import { applyAppearance, applyTheme } from '../../lib/appearance.js';
-  import DocumentToolbar from './DocumentToolbar.svelte';
-  import CanvasStatusBar from './CanvasStatusBar.svelte';
   import ExportDialog from './ExportDialog.svelte';
   import Dialog from './Dialog.svelte';
   import Carousel from './Carousel.svelte';
-  import SlideNavigator from './SlideNavigator.svelte';
   import AssetLibrary from './AssetLibrary.svelte';
   import ArtworkInspector from './ArtworkInspector.svelte';
 
@@ -20,16 +27,20 @@
   import { example } from '../../lib/example.js';
   import {
     normalizePublication,
+    newPublication,
     addSlide,
-    duplicateSlide,
-    removeSlide,
-    moveSlide,
     validate,
   } from '../../lib/publication.js';
-  import { read, write } from '../../lib/drafts.js';
-  import { api, login, base64, fileUrl } from '../../lib/shared.js';
+  import { read, write, memberDrafts } from '../../lib/drafts.js';
+  import { api, login, uploadBatch, fileUrl } from '../../lib/shared.js';
   import { optimizeImage, importSvg } from '../../lib/media.js';
-  import { download } from '../../lib/dom.js';
+  import { saveDestination } from '../../lib/dom.js';
+  let slot = 0,
+    websiteDialog,
+    time = 0,
+    exportTime = 0;
+  let savedPaths = new Set();
+  $: slide = publication?.slides[selected];
   let loading = true,
     busy = false,
     error = '',
@@ -43,9 +54,9 @@
     tick = 0,
     lastExport = null,
     progress = '',
+    percent = 0,
     library = [],
     history = [],
-    libraryDialog,
     exportDialog,
     historyDialog,
     leftTab = 'slides',
@@ -94,6 +105,7 @@
       await work();
     } catch (e) {
       error = e.message;
+      if (e.status === 409) conflict = true;
       if (e.status === 401) user = null;
     } finally {
       busy = false;
@@ -125,27 +137,39 @@
     library = (await api('list')).sort((a, b) =>
       a.title.localeCompare(b.title),
     );
-    if (saved) {
+    if (saved?.dirty) {
       await open(saved.publication, saved.revision, saved.dirty);
     } else if (library.length) {
-      const data = await api(`load&id=${library[0].id}`);
+      const target =
+        library.find((p) => p.id === saved?.publication.id) || library[0];
+      const data = await api(`load&id=${target.id}`);
       await open(data.value, data.revision);
     } else await open(example(), null, true);
   }
   async function open(content, rev = null, isDirty = false) {
+    conflict = false;
+    notice = '';
+    error = '';
+    leftTab = 'slides';
+    time = 0;
     content = normalizePublication(content);
     validate(content);
+    for (const asset of content.assets) {
+      const blob = await read('files', asset.id);
+      if (blob && !urls.has(asset.id))
+        urls.set(asset.id, URL.createObjectURL(blob));
+    }
+    savedPaths = new Set(
+      rev && !isDirty ? content.assets.map((a) => a.path) : [],
+    );
+    slot = 0;
+    artworkId = null;
     publication = content;
     revision = rev;
     selected = 0;
     dirty = isDirty;
     lastExport = null;
     tick++;
-    for (const asset of publication.assets) {
-      const blob = await read('files', asset.id);
-      if (blob && !urls.has(asset.id))
-        urls.set(asset.id, URL.createObjectURL(blob));
-    }
   }
   function resolveAsset(asset) {
     if (asset.source === 'library') return asset.path;
@@ -154,47 +178,37 @@
   function persist() {
     if (!user || !publication) return;
     const key = draftKey(),
-      value = { publication: structuredClone(publication), revision, dirty };
+      value = {
+        at: Date.now(),
+        publication: structuredClone(publication),
+        revision,
+        dirty,
+      };
     const publicationKey = `${user.id}:publication:${publication.id}`;
     drafts = drafts
       .catch(() => {})
       .then(async () => {
         await write('drafts', publicationKey, value);
         await write('drafts', key, value);
+        draftError = false;
       })
-      .catch(() => {})
-      .then(() => write('drafts', key, value))
       .catch(() => {
+        draftError = true;
         error =
           'Local recovery storage is full. Save to the shared workspace before closing.';
       });
   }
   function changed() {
+    notice = '';
     dirty = true;
     publication = { ...publication };
     tick++;
     persist();
   }
-  function action(name) {
-    if (
-      publication.slides.length >= 20 &&
-      ['add', 'duplicate'].includes(name)
-    ) {
-      error = 'Use at most 20 slides.';
-      return;
-    }
-    const operations = {
-      add: () => addSlide(publication, selected),
-      duplicate: () => duplicateSlide(publication, selected),
-      remove: () => removeSlide(publication, selected),
-      earlier: () => moveSlide(publication, selected, -1),
-      later: () => moveSlide(publication, selected, 1),
-    };
-    selected = operations[name]();
-    changed();
-  }
   async function upload(file) {
     if (!file) return;
+    if (file.type === 'image/gif' || file.type.startsWith('video/'))
+      return uploadMaterials([file], 0);
     await run(async () => {
       const { blob, asset } =
         file.type === 'image/svg+xml' || file.name.endsWith('.svg')
@@ -208,41 +222,112 @@
       leftTab = 'assets';
     });
   }
+  async function storeAsset(asset, blob) {
+    await write('files', asset.id, blob);
+    if (!urls.has(asset.id)) urls.set(asset.id, URL.createObjectURL(blob));
+  }
+  async function importCarousel(file) {
+    if (!file) return;
+    await run(async () => {
+      persist();
+      await drafts;
+      const { readCarousel } = await import('../../lib/import.js');
+      const project = await readCarousel(file);
+      for (const { asset, blob } of project.entries)
+        await storeAsset(asset, blob);
+      await open(project.publication, null, true);
+      leftTab = 'slides';
+      persist();
+    });
+  }
+  async function insertMaterials(entries, i) {
+    await addMaterials(publication, slide, i, entries, storeAsset);
+    slot = i;
+    artworkId = null;
+    leftTab = 'slides';
+    changed();
+  }
+  async function uploadMaterials(files, i) {
+    if (!files.length) return;
+    await run(async () => {
+      if (i + files.length > 20)
+        throw new Error('Use up to 20 materials on a slide.');
+      const entries = [];
+      for (const file of files) entries.push(await prepareFile(file));
+      await insertMaterials(entries, i);
+    });
+  }
+  function showWebsite(i, previous) {
+    websiteDialog.open(i, slide, previous);
+  }
+  async function recordWebsite(i, settings, blob) {
+    const entry = await videoAsset(
+      blob,
+      new URL(settings.url).hostname + '.mp4',
+      settings.duration,
+      settings,
+    );
+    await insertMaterials([entry], i);
+  }
   async function save() {
+    publication.updatedAt = Date.now();
     const source = structuredClone(publication);
     validate(source);
     const assets = [];
     for (const asset of source.assets) {
+      if (savedPaths.has(asset.path)) continue;
       const blob = await read('files', asset.id);
-      if (blob) assets.push({ path: asset.path, base64: await base64(blob) });
+      if (blob) assets.push({ path: asset.path, blob });
     }
     const result = await api('save', {
       id: source.id,
       publication: source,
       revision,
-      assets,
+      assets: await uploadBatch(source.id, assets),
     });
+    savedPaths = new Set(source.assets.map((a) => a.path));
     revision = result.revision;
     dirty = JSON.stringify(source) !== JSON.stringify(publication);
     persist();
   }
-  async function downloadSlide() {
+  async function downloadSlide(format) {
     await run(async () => {
-      const { exportImage } = await import('../../lib/export.js');
-      download(
-        await exportImage(
-          publication,
-          'feed',
-          resolveAsset,
-          palettes,
-          publication.slides[selected],
-        ),
-        `feed-${String(selected + 1).padStart(2, '0')}.jpg`,
+      progress = '';
+      percent = 0;
+      const destination = await saveDestination(
+        'feed-' + String(selected + 1).padStart(2, '0') + '.' + format,
       );
+      if (!destination) return;
+      progress = 'Preparing slide…';
+      const { exportImage } = await import('../../lib/export.js');
+      const blob = await exportImage(
+        publication,
+        'feed',
+        resolveAsset,
+        palettes,
+        slide,
+        format,
+        exportTime,
+        (n) => {
+          percent = Math.min(n, 98);
+          progress = 'Rendering ' + percent + '%';
+        },
+      );
+      percent = 99;
+      progress = 'Saving…';
+      const saved = await destination(blob);
+      percent = 100;
+      progress = saved ? 'Saved ' + saved : 'Download started.';
     });
   }
   async function exportCarousel() {
     await run(async () => {
+      progress = '';
+      percent = 0;
+      const destination = await saveDestination('carousel.zip');
+      if (!destination) return;
+      lastExport = null;
+      progress = 'Saving project…';
       await save();
       const source = structuredClone(publication),
         sourceRevision = revision;
@@ -253,23 +338,31 @@
           'source.json': strToU8(JSON.stringify(source, null, 2)),
         };
       for (const [i, slide] of source.slides.entries()) {
+        const report = (n) =>
+          (percent = Math.floor(((i + n / 100) * 90) / source.slides.length));
+        report(0);
         progress = `Rendering ${i + 1} of ${source.slides.length}…`;
+        const format = outputType(source, slide);
         const blob = await exportImage(
           source,
           'feed',
           resolveAsset,
           palettes,
           slide,
+          format,
+          slide.poster || 0,
+          report,
         );
-        files.push({ base64: await base64(blob) });
-        entries[`feed-${String(i + 1).padStart(2, '0')}.jpg`] = new Uint8Array(
-          await blob.arrayBuffer(),
-        );
+        files.push({ format, blob });
+        entries['feed-' + String(i + 1).padStart(2, '0') + '.' + format] =
+          new Uint8Array(await blob.arrayBuffer());
       }
+      percent = 90;
+      progress = 'Preserving this revision…';
       lastExport = await api('export', {
         id: source.id,
         revision: sourceRevision,
-        files,
+        files: await uploadBatch(source.id, files),
       });
       entries['manifest.json'] = strToU8(JSON.stringify(lastExport, null, 2));
       entries['accessibility.txt'] = strToU8(
@@ -277,12 +370,15 @@
           .map((s, i) => `${i + 1}: ${s.alt || source.alt}`)
           .join('\n'),
       );
-      download(
+      percent = 97;
+      progress = 'Saving archive…';
+      const saved = await destination(
         new Blob([zipSync(entries, { level: 0 })], { type: 'application/zip' }),
-        'carousel.zip',
       );
-      progress =
-        'Export preserved. You can now record this exact revision as published.';
+      percent = 100;
+      progress = saved
+        ? 'Saved ' + saved
+        : 'Download started. The export is in publication history.';
     });
   }
   function addArtwork(assetId, position) {
@@ -316,11 +412,6 @@
     else publication.slides[selected][key] = value;
     changed();
   }
-  function selectSlide(i) {
-    selected = i;
-    artworkId = null;
-  }
-
   async function publish() {
     await run(async () => {
       await api('publish', {
@@ -331,26 +422,100 @@
       notice = 'Published snapshot preserved. Future edits will not change it.';
     });
   }
-  async function showLibrary() {
-    await run(async () => {
-      library = (await api('list')).sort((a, b) =>
-        a.title.localeCompare(b.title),
+  let importInput,
+    conflict = false,
+    draftError = false;
+  const deskPort = new URLSearchParams(location.search).get('desk');
+  const deskUrl =
+    location.hostname === 'localhost' && ['4175', '4198'].includes(deskPort)
+      ? 'http://localhost:' + deskPort + '/desk'
+      : null;
+  async function flush() {
+    persist();
+    await drafts;
+    if (draftError)
+      throw Error(
+        'The browser could not preserve your draft. Save it before switching.',
       );
-      libraryDialog.showModal();
-    });
+  }
+  async function copyAsset(a, p) {
+    if (a.source === 'library' || urls.has(a.id)) return;
+    const r = await fetch(fileUrl(p.id, a.path));
+    if (!r.ok)
+      throw Error('Could not load that shared file. Sign in again or retry.');
+    const blob = await r.blob();
+    const bytes = await crypto.subtle.digest(
+      'SHA-256',
+      await blob.arrayBuffer(),
+    );
+    if (
+      Array.from(new Uint8Array(bytes), (v) =>
+        v.toString(16).padStart(2, '0'),
+      ).join('') !== a.id
+    )
+      throw Error('Media verification failed.');
+    await storeAsset(a, blob);
+  }
+  async function duplicateDraft(title) {
+    await flush();
+    const content = structuredClone(publication);
+    for (const a of content.assets) await copyAsset(a, publication);
+    content.title = title;
+    content.id = crypto.randomUUID();
+    await open(content, null, true);
+    await flush();
+  }
+  async function createDraft({ title, copy, count }) {
+    if (copy) return duplicateDraft(title);
+    const content = newPublication();
+    content.title = title;
+    content.slides[0].artwork = [];
+    while (content.slides.length < count)
+      addSlide(content, content.slides.length - 1);
+    await open(content, null, true);
+    await flush();
+  }
+  async function listProjects() {
+    library = await api('list');
+    const byId = new Map(library.map((p) => [p.id, { ...p, at: p.updatedAt }]));
+    for (const draft of await memberDrafts(user.id)) {
+      if (draft.dirty)
+        byId.set(draft.publication.id, { ...draft.publication, at: draft.at });
+    }
+    if (!byId.has(publication.id)) byId.set(publication.id, publication);
+    return { projects: [...byId.values()] };
   }
   async function loadShared(p) {
-    await run(async () => {
-      persist();
-      await drafts;
-      const cached = await read('drafts', `${user.id}:publication:${p.id}`);
-      const data = await api(`load&id=${p.id}`);
-      if (cached?.dirty) await open(cached.publication, cached.revision, true);
-      else await open(data.value, data.revision);
-      persist();
-      libraryDialog.close();
+    const cached = await read('drafts', user.id + ':publication:' + p.id);
+    if (cached?.dirty) await open(cached.publication, cached.revision, true);
+    else {
+      const data = await api('load&id=' + p.id);
+      await open(data.value, data.revision);
+    }
+    await flush();
+  }
+  function saveShared() {
+    return run(async () => {
+      await save();
+      notice = 'Saved to Shared';
     });
   }
+  $: projectLibrary = {
+    label: 'Shared',
+    local: false,
+    email: user?.email,
+    favorites: 'studio:stars:shared:' + user?.id,
+    switchLocation: deskUrl ? () => location.assign(deskUrl) : null,
+    src: (a, p) =>
+      a.source === 'library' ? a.path : urls.get(a.id) || fileUrl(p.id, a.path),
+    list: listProjects,
+    go: loadShared,
+    create: createDraft,
+    listMedia: async () => (await listProjects()).projects,
+    attach: copyAsset,
+    importFile: () => importInput.click(),
+    signOut,
+  };
   async function showHistory() {
     await run(async () => {
       history = await api(`history&id=${publication.id}`);
@@ -360,85 +525,120 @@
 </script>
 
 {#if loading || !user}<SignIn
+    {deskUrl}
     {loading}
     {busy}
     {error}
     onSignIn={signIn}
   />{:else}
-  {#if publication}<DocumentToolbar
-      bind:title={publication.title}
-      {busy}
-      {dirty}
-      saved={Boolean(revision)}
-      {user}
-      onChange={changed}
-      onLibrary={showLibrary}
-      onSignOut={signOut}
-      onSave={() =>
-        run(async () => {
-          await save();
-          notice = 'Saved to shared workspace.';
-        })}
-      onExport={() => exportDialog.showModal()}
-    />{/if}
-  <main>
-    {#if error}<p class="status error" role="alert">
-        {error}
-      </p>{/if}{#if notice}<p class="status" role="status">{notice}</p>{/if}
-    {#if publication}<div
-        class="workspace workspace-three"
-        inert={busy}
-        aria-busy={busy}
+  <input
+    type="file"
+    hidden
+    accept=".zip"
+    bind:this={importInput}
+    on:change={(e) => {
+      importCarousel(e.currentTarget.files[0]);
+      e.currentTarget.value = '';
+    }}
+  />
+  {#if publication}
+    {#key publication.id}
+      <Editor
+        bind:publication
+        bind:selected
+        bind:slot
+        bind:time
+        bind:error
+        {resolveAsset}
+        change={changed}
+        library={projectLibrary}
+        {flush}
+        onSelect={() => {
+          artworkId = null;
+          leftTab = 'slides';
+        }}
+        busy={busy ? 'Working…' : ''}
+        saving={dirty ? 'Local draft' : 'Saved to Shared'}
+        confirmation={notice}
+        onCheckpoint={saveShared}
+        onExport={() => {
+          exportTime = time;
+          progress = '';
+          error = '';
+          exportDialog.showModal();
+        }}
+        onFiles={uploadMaterials}
+        onWebsite={showWebsite}
+        showArtwork={leftTab === 'assets' && !mediaLayout(slide)}
+        artworkSelected={!!activeArtwork && !mediaLayout(slide)}
       >
-        <aside class="left-panel">
-          <div class="panel-tabs">
-            <button
-              class:active={leftTab === 'slides'}
-              on:click={() => (leftTab = 'slides')}
+        <svelte:fragment slot="save" let:preview>
+          <button class="quiet" disabled={busy} on:click={showHistory}>
+            History
+          </button>
+          <button
+            class="quiet"
+            disabled={busy || !!preview}
+            on:click={saveShared}
+          >
+            Save to Shared
+          </button>
+        </svelte:fragment>
+        <svelte:fragment slot="recovery">
+          {#if conflict}<button
+              class="quiet"
+              on:click={() =>
+                duplicateDraft(publication.title.slice(0, 60) + ' (recovered)')}
             >
-              Slides
-            </button><button
-              class:active={leftTab === 'assets'}
-              on:click={() => (leftTab = 'assets')}
-            >
-              Library
-            </button>
-          </div>
-          {#if leftTab === 'slides'}<SlideNavigator
-              {publication}
-              {selected}
-              {resolveAsset}
-              {palettes}
-              onSelect={selectSlide}
-              onAction={action}
-            />{:else}<AssetLibrary
-              uploads={publication.assets}
-              {resolveAsset}
-              onAdd={addArtwork}
-            />{/if}
-        </aside>
-        <Carousel
-          {publication}
-          {selected}
-          {tick}
-          {resolveAsset}
-          {palettes}
-          onUpload={upload}
-          onLibrary={() => (leftTab = 'assets')}
-          onError={(e) => (error = e.message)}
-          onDirect={directText}
-          selectedArtworkId={artworkId}
-          onArtworkSelect={(id) => (artworkId = id)}
-          onArtworkTransform={transformArtwork}
-          onArtworkDelete={deleteArtwork}
-          onAssetDrop={addArtwork}
-        />
-        <aside class="right-panel">
-          {#if activeArtwork}<ArtworkInspector
+              Keep as new draft
+            </button>{/if}
+        </svelte:fragment>
+        <svelte:fragment slot="textThumb" let:item>
+          <SlideThumbnail
+            {publication}
+            slide={item}
+            {resolveAsset}
+            {palettes}
+          />
+        </svelte:fragment>
+        <svelte:fragment slot="artwork">
+          <button class="quiet back" on:click={() => (leftTab = 'slides')}>
+            Slides
+          </button>
+          <AssetLibrary
+            uploads={publication.assets.filter((a) => a.type !== 'video/mp4')}
+            {resolveAsset}
+            onAdd={addArtwork}
+          />
+        </svelte:fragment>
+        <svelte:fragment slot="text">
+          <Carousel
+            {publication}
+            {selected}
+            {tick}
+            {resolveAsset}
+            {palettes}
+            onUpload={upload}
+            onWebsite={() => showWebsite(0)}
+            onLibrary={() => (leftTab = 'assets')}
+            onError={(e) => (error = e.message)}
+            onDirect={directText}
+            selectedArtworkId={artworkId}
+            onArtworkSelect={(id) => (artworkId = id)}
+            onArtworkTransform={transformArtwork}
+            onArtworkDelete={deleteArtwork}
+            onAssetDrop={addArtwork}
+          />
+        </svelte:fragment>
+        <svelte:fragment slot="styles">
+          {#if activeArtwork}
+            <ArtworkInspector
               artwork={activeArtwork}
               asset={activeAsset}
               onChange={changed}
-            />{:else}<SlideStyleInspector
+            />
+          {:else}
+            <SlideStyleInspector
               {publication}
               {selected}
               onApply={(scope, patch) => {
@@ -449,37 +649,33 @@
                 applyTheme(publication, selected, scope, id);
                 changed();
               }}
-            />{/if}
-        </aside>
-        <CanvasStatusBar
-          {selected}
-          count={publication.slides.length}
-          onSelect={selectSlide}
-        />
-      </div>{:else}<p class="subtle">
-        {busy
-          ? 'Loading shared workspace…'
-          : 'Could not open the shared workspace.'}
-      </p>
-      <button on:click={() => run(openWorkspace)}>Retry</button>{/if}
-  </main>
+            />
+          {/if}
+        </svelte:fragment>
+      </Editor>
+    {/key}
+  {:else}<main>
+      {#if error}<p role="alert">{error}</p>{/if}<button
+        on:click={() => run(openWorkspace)}
+      >
+        Retry
+      </button>{#if deskUrl}<a href={deskUrl}>This Mac</a>{/if}
+    </main>{/if}
+  <WebsiteDialog bind:this={websiteDialog} onCapture={recordWebsite} />
   <ExportDialog
+    {error}
+    format={slide ? outputType(publication, slide) : 'jpg'}
+    {exportTime}
     bind:this={exportDialog}
     {busy}
     {lastExport}
     {progress}
+    {percent}
     onDownload={downloadSlide}
     onExport={exportCarousel}
     onPublish={publish}
     onHistory={showHistory}
   />
-  <Dialog bind:this={libraryDialog} title="Publications">
-    {#each library as p}<div class="library-item">
-        <button on:click={() => loadShared(p)}>
-          {p.title} / {p.slides.length} slides
-        </button>
-      </div>{/each}
-  </Dialog>
   <Dialog bind:this={historyDialog} title="Published snapshots">
     {#if !history.length}<p class="subtle">
         No publications recorded yet.
@@ -499,3 +695,9 @@
       </article>{/each}
   </Dialog>
 {/if}
+
+<style>
+  .back {
+    margin: 14px 0 0;
+  }
+</style>

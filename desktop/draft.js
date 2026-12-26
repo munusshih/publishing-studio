@@ -1,0 +1,349 @@
+// Metadata is tiny. Write it synchronously before navigating, after any new blobs commit.
+import seed from 'desk-seed';
+export const projectId =
+  new URLSearchParams(location.search).get('project') || '';
+export const suffix = projectId
+  ? '?project=' + encodeURIComponent(projectId)
+  : '';
+const legacy =
+  (seed.storagePrefix || 'social:edits:') +
+  location.pathname.split('/').filter(Boolean).pop() +
+  suffix;
+let cached;
+export function createProject(input) {
+  return fetch('./projects' + suffix, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...input, revision: diskRev }),
+  }).then(async (r) => {
+    const data = await r.json();
+    if (!r.ok) throw Error(data.error || 'Could not create the project.');
+    return data.id;
+  });
+}
+const key = legacy + ':saved';
+const pendingKey = key + ':pending';
+const online = location.protocol !== 'file:';
+let diskRev = 0;
+export const fileUrl = (a) => './' + a.path;
+async function upload(asset, blob) {
+  const r = await fetch(fileUrl(asset), { method: 'PUT', body: blob });
+  if (!r.ok) throw new Error('Could not store ' + asset.originalName);
+}
+export async function connect(data, urls) {
+  if (!online) return { versions: [] };
+  const response = await fetch('./draft' + suffix, { cache: 'no-store' });
+  if (!response.ok)
+    throw Error(
+      response.status === 404
+        ? 'Project not found. Open Projects and choose another project.'
+        : 'Studio is offline.',
+    );
+  const state = await response.json();
+  if (projectId && (state.publication.id !== projectId || !state.base))
+    throw Error('Check the project link.');
+  if (projectId) data.doc = state.base;
+  diskRev = state.revision;
+  cached = undefined;
+  const old = localStorage.getItem(legacy),
+    pending = localStorage.getItem(pendingKey);
+  const recover = !!pending && !!localStorage.getItem(key);
+  if (recover && Number(pending) !== diskRev) diskRev = Number(pending);
+  const edits = recover ? current() : state.record;
+  let migrated = false;
+  if (!recover && old && !localStorage.getItem(key + ':migration')) {
+    const prior = JSON.parse(old);
+    for (const a of prior.assets || []) {
+      if (data.doc.assets.some((b) => b.id === a.id)) continue;
+      await readFiles([a], urls);
+      await upload(a, await (await fetch(urls.get(a.id))).blob());
+      if (!edits.assets.some((b) => b.id === a.id)) edits.assets.push(a);
+    }
+    for (const [i, s] of Object.entries(prior.slides || {})) {
+      const seed = data.prior?.[i] || data.doc.slides[i] || {};
+      const merged = structuredClone(edits.slides[i] || data.doc.slides[i]);
+      for (const [name, v] of Object.entries(s)) {
+        if (name === 'fixedDuration' || equal(v, seed[name])) continue;
+        if (name !== 'materials') merged[name] = v;
+        else if (
+          v.every(
+            (m) =>
+              !m ||
+              [...data.doc.assets, ...edits.assets].some(
+                (a) => a.id === m.assetId,
+              ),
+          )
+        )
+          merged[name] = v;
+      }
+      edits.slides[i] = merged;
+      migrated = true;
+    }
+    localStorage.setItem(key + ':migration', 'done');
+  }
+  const text = JSON.stringify(edits);
+  cached = text;
+  // A different tab can have staged an edit between its write and its save.
+  if (migrated) {
+    localStorage.setItem(key, text);
+    localStorage.setItem(pendingKey, String(diskRev));
+  }
+  return {
+    versions: state.versions,
+    changed: migrated || recover,
+    recover: migrated || recover,
+    publication: state.publication,
+  };
+}
+export function pending() {
+  if (online) localStorage.setItem(pendingKey, String(diskRev));
+}
+export async function push(doc, checkpoint) {
+  const record = current(),
+    before = JSON.stringify(record);
+  const r = await fetch('./draft' + suffix, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      publication: doc,
+      record,
+      revision: diskRev,
+      checkpoint,
+    }),
+  });
+  if (r.status === 409)
+    throw Object.assign(
+      new Error(
+        'A newer copy is on disk. Save this tab as a separate project.',
+      ),
+      { conflict: true },
+    );
+  const result = await r.json();
+  if (!r.ok) throw Error(result.error || 'Save failed');
+  diskRev = result.revision;
+  localStorage.setItem(key + ':revision', String(diskRev));
+  if (before === JSON.stringify(current())) {
+    if (!localStorage.getItem(key) || localStorage.getItem(key) === before) {
+      localStorage.removeItem(pendingKey);
+      localStorage.removeItem(key);
+    }
+  } else pending();
+  return result;
+}
+export async function recoverCopy(publication, base) {
+  const record = current();
+  const r = await fetch('./recover' + suffix, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ publication, record, base }),
+  });
+  const result = await r.json();
+  if (!r.ok) throw Error(result.error || 'Could not save a recovery copy.');
+  if (localStorage.getItem(key) === JSON.stringify(record)) {
+    localStorage.removeItem(key);
+    localStorage.removeItem(pendingKey);
+  }
+  return result.id;
+}
+const open = () =>
+  new Promise((resolve, reject) => {
+    const req = indexedDB.open(seed.mediaStore || 'social-media', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('files');
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve(req.result);
+  });
+export async function storeFiles(entries) {
+  if (!entries.length) return;
+  if (online) {
+    for (const { asset, blob } of entries) await upload(asset, blob);
+    return;
+  }
+  const db = await open();
+  try {
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('files', 'readwrite'),
+        store = t.objectStore('files');
+      t.oncomplete = resolve;
+      t.onabort = () => reject(t.error);
+      for (const { asset, blob } of entries) store.put(blob, asset.id);
+    });
+  } finally {
+    db.close();
+  }
+}
+async function readFiles(assets, urls) {
+  const extra = assets.filter((a) => !urls.has(a.id));
+  if (!extra.length) return;
+  const db = await open();
+  try {
+    const store = db.transaction('files').objectStore('files');
+    await Promise.all(
+      extra.map(
+        (a) =>
+          new Promise((resolve, reject) => {
+            const r = store.get(a.id);
+            r.onerror = () => reject(r.error);
+            r.onsuccess = () => {
+              if (!r.result)
+                return reject(
+                  new Error(
+                    'A saved upload is missing. Reopen your project ZIP.',
+                  ),
+                );
+              urls.set(a.id, URL.createObjectURL(r.result));
+              resolve();
+            };
+          }),
+      ),
+    );
+  } finally {
+    db.close();
+  }
+}
+function current() {
+  const record = JSON.parse(
+    cached || localStorage.getItem(key) || '{"slides":{},"assets":[]}',
+  );
+  record.history ??= [];
+  record.cursor ??= record.history.length;
+  return record;
+}
+const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function label(a, b) {
+  if (a.layout !== b.layout) return 'Layout';
+  if (
+    a.motionText !== b.motionText ||
+    a.typeface !== b.typeface ||
+    a.ink !== b.ink
+  )
+    return 'Typography';
+  if (a.motion !== b.motion) return 'Animation';
+  if (a.speed !== b.speed) return 'Speed';
+  if (a.transition !== b.transition) return 'Transition';
+  if (!equal(a.settings, b.settings)) return 'Background';
+  if (a.duration !== b.duration) return 'Duration';
+  if (a.passes !== b.passes) return 'Repeats';
+  if (a.output !== b.output) return 'Output';
+  if (!equal(a.materials, b.materials)) {
+    if (
+      !equal(
+        a.materials.map((x) => x?.assetId),
+        b.materials.map((x) => x?.assetId),
+      )
+    )
+      return 'Materials';
+    const i = b.materials.findIndex((m, j) => !equal(m, a.materials[j]));
+    const from = a.materials[i],
+      to = b.materials[i];
+    if (to?.label !== from?.label) return 'Image caption';
+    if (to?.hero !== from?.hero) return 'Hero shot';
+    if (to?.browserFrame !== from?.browserFrame) return 'Browser frame';
+    if (to?.hold !== from?.hold) return 'Hold time';
+    return 'Crop ' + (i + 1);
+  }
+  return 'Layout options';
+}
+export function historyList() {
+  const { history, cursor } = current();
+  return {
+    cursor,
+    items: history.map(({ at, title, index }) => ({ at, title, index })),
+  };
+}
+function apply(state, delta) {
+  for (const [i, value] of Object.entries(delta)) {
+    if (i === '$count') {
+      state.count = value;
+      continue;
+    }
+    if (value === null) delete state.slides[i];
+    else state.slides[i] = value;
+  }
+}
+export function rewind(to) {
+  const e = current();
+  if (!Number.isInteger(to) || to < 0 || to > e.history.length) return;
+  const entry = e.history[Math.max(0, to - 1)];
+  while (e.cursor > to) apply(e, e.history[--e.cursor].before);
+  while (e.cursor < to) apply(e, e.history[e.cursor++].after);
+  localStorage.setItem(key, (cached = JSON.stringify(e)));
+  return entry?.index;
+}
+export function persist(doc, base, index, description) {
+  const edits = current(),
+    before = {},
+    after = {};
+  const prevCount = edits.count ?? base.slides.length;
+  if (prevCount !== doc.slides.length) {
+    before.$count = prevCount;
+    after.$count = doc.slides.length;
+    for (let i = doc.slides.length; i < prevCount; i++) {
+      if (edits.slides[i]) {
+        before[i] = edits.slides[i];
+        after[i] = null;
+      }
+    }
+  }
+  edits.title = doc.title;
+  for (const [i, s] of doc.slides.entries())
+    if (index === null || i === index) {
+      const old = edits.slides[i] || base.slides[i];
+      if (equal(s, old)) continue;
+      before[i] = edits.slides[i] || null;
+      after[i] = equal(s, base.slides[i]) ? null : s;
+    }
+  for (const a of doc.assets)
+    if (
+      !base.assets.some((b) => b.id === a.id) &&
+      !edits.assets.some((b) => b.id === a.id)
+    )
+      edits.assets.push(a);
+  if (Object.keys(after).length) {
+    const title =
+      description ||
+      (index === null
+        ? 'Restore version'
+        : label(before[index] || base.slides[index], doc.slides[index]));
+    const at = Date.now(),
+      list = edits.history;
+    const last = list.at(-1);
+    const combine =
+      edits.cursor === list.length &&
+      last &&
+      last.index === index &&
+      last.title === title &&
+      at - last.at < 850 &&
+      /^(Crop|Background|Layout options|Typography|Image caption)/.test(title);
+    list.length = edits.cursor;
+    if (combine) {
+      last.after = after;
+      last.at = at;
+    } else list.push({ index, title, at, before, after });
+    if (list.length > 24) list.shift();
+    edits.cursor = list.length;
+    apply(edits, after);
+  }
+  localStorage.setItem(key, (cached = JSON.stringify(edits)));
+}
+export async function restore(base, urls, validate) {
+  const edits = current();
+  if (
+    !Object.keys(edits.slides).length &&
+    !edits.assets.length &&
+    !edits.count &&
+    !edits.title
+  )
+    return null;
+  const doc = structuredClone(base);
+  if (edits.title) doc.title = edits.title;
+  if (edits.count) doc.slides.length = edits.count;
+  for (const [i, s] of Object.entries(edits.slides)) doc.slides[i] = s;
+  for (const a of edits.assets)
+    if (!doc.assets.some((b) => b.id === a.id)) doc.assets.push(a);
+  validate(doc);
+  if (!online) await readFiles(doc.assets, urls);
+  return doc;
+}
+export function isDraft(e) {
+  return e.key === key + ':revision' && Number(e.newValue) > diskRev;
+}

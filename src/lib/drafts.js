@@ -28,3 +28,16 @@ export async function write(store, key, value) {
     transaction.onabort = () => reject(transaction.error);
   });
 }
+
+export async function memberDrafts(id) {
+  const db = await database();
+  const prefix = id + ':publication:';
+  return new Promise((resolve, reject) => {
+    const request = db
+      .transaction('drafts')
+      .objectStore('drafts')
+      .getAll(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}

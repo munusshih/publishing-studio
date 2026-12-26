@@ -21,7 +21,15 @@ The [original project brief](docs/project-brief.md) is saved verbatim. [Requirem
 
 Sign in with an active CoAssembly Google account. The entire workspace requires authentication. Open a shared publication, edit its ordered carousel, edit text directly, customize the project theme or an individual slide’s appearance, and drag artwork from the library, save with revision checking, and export individual feed JPEGs or an ordered carousel ZIP. Publishing records a snapshot of the exact preserved export; later source edits do not alter it.
 
-The first shared example is a five-slide CoAssembly feed series, adapted from the existing introduction and worker-owner pages and using the website's existing illustrations. Stories are deferred by the latest user instruction. Motion/video and production deployment remain unfinished.
+The project name opens the project picker. Use **Import** there to open a local Studio project ZIP as a new draft. Choose a slide, then change Layout, Animation and Materials. Upload stills, GIFs or short videos, or open **Website** and choose **Preview website** to record a public site. The local recorder requires Chrome and FFmpeg with libx264. [Setup and limits](docs/setup.md) covers recording and storage.
+
+The first shared example is a five-slide CoAssembly feed series, adapted from the existing introduction and worker-owner pages and using the website's existing illustrations. Stories are deferred by the latest user instruction. Smooth and stepped media playback and silent H.264 downloads are available in Chrome. Production deployment remains unfinished.
+
+## Social on a Mac
+
+The Mac launcher and the signed-in team workspace use the same Svelte editor, layout library and rendering functions. The project picker identifies the active storage location. **This Mac** saves directly to a local folder. **Shared** requires membership and an explicit team save. Switching locations never publishes or transfers private documents. See [local setup and recovery](docs/desktop.md).
+
+Choose a slide and open **Layout** to see your materials in each composition. Select a thumbnail to play a full preview, then apply it or cancel. Click a photo on the canvas to open its material controls. Drag to adjust the crop or Shift-drag vertically to zoom. The two panel buttons toggle the sidebars. A backslash toggles both.
 
 ## Two repositories
 
@@ -32,7 +40,7 @@ The app now reads/writes the private repository through an authenticated server 
 
 ## Components and libraries
 
-Astro owns setup and server routes. `src/components/workspace/` contains focused Svelte components for sign-in, content editing, carousel preview and connected workspace state. `src/lib/` contains shared publication data, native image optimization, draft recovery, preview and export functions. `src/templates/` contains handcrafted rendering functions and CSS. `server/` contains membership verification, session handling and GitHub operations. Application CSS stays separate from template CSS. The left panel contains actual slide thumbnails and the asset library; the center is the slide; the right inspector controls appearance for the selected slide or whole series, or the selected artwork. A project uses a consistent layout; template switching is not exposed during editing. A compact bottom bar provides navigation and status. There is no caption form or duplicated text inspector.
+Astro owns setup and server routes. `src/components/workspace/` contains focused Svelte components for sign-in, content editing, carousel preview and connected workspace state. `src/lib/` contains shared publication data, native image optimization, draft recovery, preview and export functions. `src/templates/` contains handcrafted rendering functions and CSS. `server/` contains membership verification, session handling and GitHub operations. Application CSS stays separate from template CSS. The left panel contains actual slide thumbnails and the asset library; the center is the slide; the right inspector controls appearance for the selected slide or whole series, or the selected artwork. A project keeps one template and can use different media arrangements on each slide. The canvas transport provides navigation and the project bar shows save status. There is no caption form or duplicated text inspector.
 
 Protocol's existing SVG library is housed in `public/library/protocol/` with its source manifest and named registry. Artwork can be moved, uniformly scaled, rotated and deleted. SVG paths are not edited.
 

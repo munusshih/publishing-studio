@@ -1,0 +1,676 @@
+import { arrange, motionNames, drawType, withType } from './choreography.js';
+import { printMotion } from './print-motion.js';
+import { drawGallery } from './gallery.js';
+
+// Layouts are variations within the publication, in 1080 × 1350 feed pixels.
+// Switching the visible frames never changes the underlying material list.
+const page = [0, 0, 1080, 1350];
+export const layouts = {
+  project: { name: 'Text', frames: [] },
+  center: { name: 'Center', frames: [[60, 75, 960, 1200]] },
+  full: { name: 'Full', frames: [page] },
+  inset: { name: 'Inset', frames: [page, [60, 195, 960, 960]] },
+  overlay: { name: 'Overlay', frames: [[140, 60, 800, 500], page] },
+  sequence: { name: 'Sequence', cycle: true, frames: [page] },
+  reverse: { name: 'Ping-pong', cycle: true, frames: [page] },
+  pan: { name: 'Pan', cycle: true, frames: [page] },
+  carousel: { name: 'Horizontal', cycle: true, frames: [page] },
+  vertical: { name: 'Vertical', cycle: true, frames: [page] },
+  gallery: { name: '3D gallery', cycle: true, frames: [page] },
+  arc: { name: 'Arc', cycle: true, frames: [page] },
+  deck: { name: 'Card deck', cycle: true, frames: [page] },
+  reel: { name: 'Vertical reel', cycle: true, frames: [page] },
+  strip: {
+    name: 'Filmstrip',
+    cycle: true,
+    frames: [
+      [0, 230, 195, 890],
+      [195, 230, 690, 890],
+      [885, 230, 195, 890],
+    ],
+  },
+  shuffle: {
+    name: 'Flip grid',
+    cycle: true,
+    frames: [
+      [0, 0, 540, 675],
+      [540, 0, 540, 675],
+      [0, 675, 540, 675],
+      [540, 675, 540, 675],
+    ],
+  },
+  fan: { name: 'Fan', cycle: true, frames: [page] },
+  helix: { name: 'Helix', cycle: true, frames: [page] },
+  echo: { name: 'Echo', cycle: true, frames: [page] },
+  shutters: { name: 'Shutters', cycle: true, frames: [page] },
+  ...Object.fromEntries(
+    Object.entries(motionNames).map(([id, name]) => [
+      id,
+      { name, cycle: true, frames: [page] },
+    ]),
+  ),
+  rows: {
+    name: 'Stack',
+    frames: [
+      [0, 0, 1080, 675],
+      [0, 675, 1080, 675],
+    ],
+  },
+  columns: {
+    name: 'Split',
+    frames: [
+      [0, 0, 540, 1350],
+      [540, 0, 540, 1350],
+    ],
+  },
+  trio: {
+    name: 'Trio',
+    frames: [
+      [0, 0, 1080, 675],
+      [0, 675, 380, 675],
+      [380, 675, 700, 675],
+    ],
+  },
+  grid: {
+    name: 'Grid',
+    frames: [
+      [0, 0, 540, 675],
+      [540, 0, 540, 675],
+      [0, 675, 540, 675],
+      [540, 675, 540, 675],
+    ],
+  },
+};
+export const motions = {
+  smooth: 'Smooth',
+  linear: 'Linear',
+  glide: 'Glide',
+  none: 'Original',
+  steps: 'Stepped',
+  freeze: 'Still frame',
+};
+export const mediaLayout = (slide) =>
+  Boolean(slide.layout && slide.layout !== 'project');
+export const durationOf = (slide) => slide.duration ?? 6;
+const movingRow = [
+  ...Object.keys(motionNames),
+  'carousel',
+  'vertical',
+  'gallery',
+  'arc',
+  'deck',
+  'reel',
+  'strip',
+  'fan',
+  'helix',
+  'echo',
+  'shutters',
+];
+export const isCarousel = (s) => movingRow.includes(s.layout);
+export function playbackTime(slide, seconds) {
+  const d = durationOf(slide);
+  if (slide.motion === 'freeze' || !slide.speed || slide.speed === 1)
+    return seconds;
+  return (seconds * slide.speed) % d;
+}
+export function framesOf(slide) {
+  const count = slide.materials?.length || 0;
+  if (slide.layout === 'overlay') {
+    const w = slide.overlayWidth ?? 800,
+      h = w * (slide.fullHeight ? 1.25 : 0.625);
+    return [
+      [(1080 - w) / 2, (1350 - h) * (slide.overlayY ?? 0.07), w, h],
+      ...Array(Math.max(1, count - 1)).fill(page),
+    ];
+  }
+  if (layouts[slide.layout]?.cycle) return Array(Math.max(1, count)).fill(page);
+  if (slide.layout === 'grid' && slide.cuts && count > 4)
+    return [
+      ...layouts.grid.frames,
+      ...Array(count - 4).fill(layouts.grid.frames[3]),
+    ];
+  if (slide.layout === 'rows' && slide.cuts && count > 2)
+    return [
+      layouts.rows.frames[0],
+      ...Array(count - 1).fill(layouts.rows.frames[1]),
+    ];
+  return layouts[slide.layout || 'project'].frames;
+}
+export function fitOf(slide, index) {
+  return (
+    slide.materials?.[index]?.fit ||
+    (slide.layout === 'center' ||
+    (slide.layout === 'overlay' && index === 0) ||
+    (slide.layout === 'inset' && index === 1)
+      ? 'contain'
+      : 'cover')
+  );
+}
+export function isMoving(content, slide) {
+  return (
+    mediaLayout(slide) &&
+    slide.motion !== 'freeze' &&
+    (beatsOf(slide).length > 1 ||
+      (slide.layout === 'chapter' && slide.materials?.some(Boolean)) ||
+      (slide.layout === 'ticker' && slide.materials?.some(Boolean)) ||
+      (slide.layout === 'pan' && slide.materials?.some(Boolean)) ||
+      framesOf(slide).some((_, i) =>
+        content.assets.some(
+          (a) =>
+            a.id === slide.materials?.[i]?.assetId && a.type === 'video/mp4',
+        ),
+      ))
+  );
+}
+export function setLayout(slide, layout) {
+  slide.layout = layout;
+  if (layout !== 'project') slide.motion ??= 'smooth';
+  slide.materials ||= slide.assetId
+    ? [{ assetId: slide.assetId, ...slide.focal }]
+    : [];
+}
+// Move a complete entry, including its crop, timing and website options.
+export function moveMaterial(slide, from, to) {
+  const items = slide.materials || [];
+  if (
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    !items[from] ||
+    from === to ||
+    to < 0 ||
+    to >= Math.max(items.length, framesOf(slide).length)
+  )
+    return false;
+  while (items.length <= to) items.push(null);
+  if (items[to] === null) [items[from], items[to]] = [null, items[from]];
+  else items.splice(to, 0, items.splice(from, 1)[0]);
+  return true;
+}
+export function putMaterial(slide, index, asset) {
+  if (!mediaLayout(slide)) setLayout(slide, 'center');
+  slide.materials ||= [];
+  while (slide.materials.length < index) slide.materials.push(null);
+  const first = !slide.materials.some(Boolean);
+  slide.materials[index] = asset ? { assetId: asset.id } : null;
+  if (first && asset?.duration && slide.duration == null)
+    slide.duration = Math.min(12, Math.max(3, Math.ceil(asset.duration)));
+}
+export function validateLayout(slide, assets) {
+  if (
+    (slide.motionText !== undefined &&
+      (typeof slide.motionText !== 'string' ||
+        slide.motionText.length > 120)) ||
+    (slide.typeface !== undefined &&
+      !['sans', 'serif'].includes(slide.typeface)) ||
+    (slide.ink !== undefined && !/^#[0-9a-f]{6}$/i.test(slide.ink)) ||
+    ['fullHeight', 'verticalGallery'].some(
+      (k) => slide[k] !== undefined && typeof slide[k] !== 'boolean',
+    ) ||
+    (slide.passes !== undefined && ![1, 2, 3].includes(slide.passes)) ||
+    (slide.overlayWidth !== undefined &&
+      (!Number.isInteger(slide.overlayWidth) ||
+        slide.overlayWidth < 360 ||
+        slide.overlayWidth > 1080)) ||
+    (slide.overlayY !== undefined &&
+      (!Number.isFinite(slide.overlayY) ||
+        slide.overlayY < 0 ||
+        slide.overlayY > 1)) ||
+    (slide.cuts !== undefined && typeof slide.cuts !== 'boolean') ||
+    (slide.rate !== undefined && ![2, 3, 4, 6, 8, 12].includes(slide.rate)) ||
+    (slide.layout !== undefined && !Object.hasOwn(layouts, slide.layout)) ||
+    (slide.motion !== undefined && !Object.hasOwn(motions, slide.motion)) ||
+    !Number.isInteger(durationOf(slide)) ||
+    durationOf(slide) < 3 ||
+    durationOf(slide) > 30 ||
+    (slide.speed !== undefined &&
+      (!Number.isFinite(slide.speed) ||
+        slide.speed < 0.25 ||
+        slide.speed > 4)) ||
+    (slide.transition !== undefined &&
+      (!Number.isFinite(slide.transition) ||
+        slide.transition < 0.2 ||
+        slide.transition > 3)) ||
+    (slide.gap !== undefined &&
+      (!Number.isInteger(slide.gap) || slide.gap < 0 || slide.gap > 80))
+  )
+    throw new Error('Invalid slide layout or animation.');
+  const items = slide.materials ?? [];
+  if (!Array.isArray(items) || items.length > 20)
+    throw new Error('Use at most 20 materials per slide.');
+  for (const item of items) {
+    if (item === null) continue;
+    if (item.website) {
+      const address = new URL(item.website.url);
+      if (address.protocol !== 'https:' || address.username || address.password)
+        throw new Error('Invalid website address.');
+    }
+    if (
+      (item.label !== undefined &&
+        (typeof item.label !== 'string' || item.label.length > 120)) ||
+      !assets.some((a) => a.id === item.assetId) ||
+      ['hero', 'browserFrame', 'dockBottom', 'solo'].some(
+        (k) => item[k] !== undefined && typeof item[k] !== 'boolean',
+      ) ||
+      (item.extend !== undefined && typeof item.extend !== 'boolean') ||
+      (item.hold !== undefined &&
+        (!Number.isInteger(item.hold) || item.hold < 1 || item.hold > 8)) ||
+      (item.trim !== undefined &&
+        (!Number.isFinite(item.trim) || item.trim < 0 || item.trim > 0.5)) ||
+      (item.matte !== undefined && !/^#[a-f0-9]{6}$/i.test(item.matte)) ||
+      !Number.isFinite(item.zoom ?? 1) ||
+      (item.zoom ?? 1) < 1 ||
+      (item.zoom ?? 1) > 2 ||
+      (item.fit !== undefined && !['cover', 'contain'].includes(item.fit)) ||
+      ![item.x ?? 0.5, item.y ?? 0.5].every(
+        (n) => Number.isFinite(n) && n >= 0 && n <= 1,
+      )
+    )
+      throw new Error('Invalid slide material.');
+  }
+}
+
+export function frameAt(slide, t) {
+  if (slide.motion === 'freeze') return slide.poster || 0;
+  if (slide.motion !== 'steps') return t;
+  const rate = slide.rate || 4;
+  return Math.min(durationOf(slide) - 1 / rate, Math.floor(t * rate) / rate);
+}
+
+export function cycleStart(slide) {
+  if (layouts[slide.layout]?.cycle) return 0;
+  if (slide.layout === 'grid' && slide.cuts) return 3;
+  if (slide.layout === 'overlay' || (slide.layout === 'rows' && slide.cuts))
+    return 1;
+  return -1;
+}
+
+// The preview, scrubber, source videos and encoder share one timeline.
+export function beatsOf(slide) {
+  const first = cycleStart(slide);
+  if (first < 0) return [];
+  const items = slide.materials || [];
+  const indices = items.flatMap((item, i) => (item && i >= first ? [i] : []));
+  if (slide.layout === 'reverse')
+    indices.push(...indices.slice(1, -1).reverse());
+  if (indices.length > 1 && slide.passes > 1) {
+    const cycle = indices.slice();
+    for (let pass = 1; pass < slide.passes; pass++) indices.push(...cycle);
+  }
+  const constant = slide.motion === 'linear' && isCarousel(slide);
+  const weights = indices.map((i) =>
+    constant ? 1 : (items[i].hold || 1) * (items[i].hero ? 2 : 1),
+  );
+  const total = weights.reduce((sum, v) => sum + v, 0);
+  let offset = 0;
+  return indices.map((i, n) => {
+    const start = offset;
+    offset += weights[n];
+    return { i, start: start / total, end: offset / total };
+  });
+}
+
+export function materialTime(slide, index) {
+  const beat = beatsOf(slide).find((b) => b.i === index);
+  if (!beat) return null;
+  const { start, end } = beat;
+  const position = isCarousel(slide)
+    ? slide.motion === 'linear' || slide.layout === 'strip'
+      ? 0
+      : 0.15
+    : 0.5;
+  return Math.min(
+    durationOf(slide),
+    (durationOf(slide) * (start + (end - start) * position)) /
+      (slide.speed || 1),
+  );
+}
+
+export function videoTime(slide, index, seconds, duration) {
+  const beats = slide.layout === 'shuffle' ? [] : beatsOf(slide);
+  const windows = beats.filter((b) => b.i === index);
+  if (!windows.length)
+    return ['smooth', 'linear', 'glide', 'steps', 'freeze'].includes(
+      slide.motion,
+    )
+      ? (seconds / durationOf(slide)) * duration
+      : seconds % duration;
+  const t = seconds / durationOf(slide);
+  if (
+    t >= windows.at(-1).end &&
+    [
+      'strip',
+      'gallery',
+      'reel',
+      'deck',
+      'arc',
+      'vertical',
+      'carousel',
+    ].includes(slide.layout)
+  )
+    return 0;
+  const beat = windows.find((b) => t < b.end) || windows.at(-1);
+  const progress = Math.min(
+    1,
+    Math.max(0, (t - beat.start) / (beat.end - beat.start)),
+  );
+  // Continue a long clip where its previous appearance left off.
+  if (slide.passes > 1 && windows.length === slide.passes)
+    return ((windows.indexOf(beat) + progress) / windows.length) * duration;
+  return progress * duration;
+}
+
+function ease(x) {
+  const p = Math.min(1, Math.max(0, x));
+  // Zero velocity and acceleration at both ends of a glide.
+  return p * p * p * (p * (6 * p - 15) + 10);
+}
+
+export function placements(slide, t) {
+  const beats = beatsOf(slide);
+  if (!beats.length) return framesOf(slide).map((frame, i) => ({ i, frame }));
+  const n = beats.length;
+  const k = beats.findIndex((b) => t < b.end);
+  const current = k < 0 ? n - 1 : k;
+  const { i, start, end } = beats[current];
+  const phase = Math.min(1, Math.max(0, (t - start) / (end - start)));
+  const at = (offset) => beats[(((current + offset) % n) + n) % n].i;
+  const beatSeconds = (end - start) * durationOf(slide);
+  const hero = slide.materials[i].hero;
+  const linear = slide.motion === 'linear';
+  const glide = slide.motion === 'glide';
+  // Glide slows down but never comes to a full stop.
+  const travel = linear
+    ? phase
+    : glide
+      ? phase - Math.sin(phase * Math.PI * 2) * 0.105
+      : ease(phase);
+  if (slide.layout === 'overlay') {
+    if (slide.materials[i].solo) return [{ i, frame: page }];
+    const front = framesOf(slide)[0];
+    if (slide.materials[i].dockBottom) front[1] = 1350 - front[1] - front[3];
+    return [
+      { i, frame: page },
+      { i: 0, frame: front },
+    ];
+  }
+  if (slide.layout === 'grid' && slide.cuts)
+    return layouts.grid.frames.map((frame, cell) => ({
+      frame,
+      i: cell === 3 ? i : cell,
+    }));
+  if (slide.layout === 'rows')
+    return [
+      { i: 0, frame: layouts.rows.frames[0] },
+      { i, frame: layouts.rows.frames[1] },
+    ];
+  if (slide.layout === 'pan')
+    return [{ i, frame: page, pan: current % 2 ? 1 - travel : travel }];
+  if (slide.layout === 'shuffle') {
+    // Replace one quadrant on each cut, cycling small collections together.
+    return layouts.grid.frames.map((frame, j) => {
+      const offset =
+        n <= 4 ? j : j + 4 * Math.floor((current + 3 - j) / 4) - current;
+      return { i: at(offset), frame };
+    });
+  }
+  if (n === 1 && withType(slide.layout)) {
+    const list = arrange(slide.layout, at, n, travel);
+    list[0].typeBeat = { i, p: travel, k: 0, n };
+    return list;
+  }
+  if (n === 1 || slide.layout === 'sequence' || slide.layout === 'reverse')
+    return [{ i, frame: page }];
+  if (slide.layout === 'strip') {
+    const x = 120 - travel * 840;
+    return [-1, 0, 1, 2].map((d) => ({
+      i: at(d),
+      frame: [x + d * 840, 150, 840, 1050],
+    }));
+  }
+  const vertical = slide.layout === 'vertical';
+  const gallery = slide.layout === 'gallery' || slide.layout === 'reel';
+  const part = gallery
+    ? Math.min(hero ? 0.42 : 0.86, (slide.transition ?? 1.32) / beatSeconds)
+    : Math.min(0.76, (slide.transition ?? 1.21) / beatSeconds);
+  const push = linear || glide ? travel : ease(1 - (1 - phase) / part);
+  if (Object.hasOwn(motionNames, slide.layout)) {
+    const p = slide.layout === 'chapter' ? travel : push;
+    const list = arrange(slide.layout, at, n, p);
+    if (withType(slide.layout)) list[0].typeBeat = { i, p, k: current, n };
+    return list;
+  }
+  const print = printMotion(slide.layout, at, push);
+  if (print) return print;
+  if (slide.layout === 'arc') {
+    // Keep a constant gap along a shallow circular track.
+    return [-1, 0, 1, 2].map((d) => {
+      const angle = (d - push) * 0.345;
+      const x = 540 + 2020 * Math.sin(angle),
+        y = 648 + 2020 * (1 - Math.cos(angle));
+      return { i: at(d), frame: [x - 329, y - 411.25, 658, 822.5], angle };
+    });
+  }
+  if (slide.layout === 'deck') {
+    // Reveal the next print under the outgoing one. Far cards enter behind it.
+    return [3, 2, 1, 0]
+      .filter((d) => d < Math.min(n + 1, 4))
+      .map((d) => {
+        const depth = Math.min(Math.min(2, n - 1), Math.max(0, d - push));
+        const width = 750 - 66 * depth,
+          height = width * 1.25;
+        const x = 495 + 55 * depth - (d === 0 ? 1090 * push : 0);
+        const y = 731 - 72 * depth + (d === 0 ? 64 * push : 0);
+        return {
+          i: at(d),
+          frame: [x - width / 2, y - height / 2, width, height],
+          angle: depth * 0.068 - (d === 0 ? 0.17 * push : 0),
+          edge: 8,
+        };
+      });
+  }
+  if (gallery) {
+    const lift =
+      hero && !linear && !glide
+        ? ease(phase / 0.24) * ease((1 - part - phase) / 0.24)
+        : 0;
+    return [-1, 0, 1, 2].map((d) => ({
+      i: at(d),
+      frame: page,
+      offset: d - push,
+      vertical: slide.layout === 'reel' || !!slide.verticalGallery,
+      landscape: slide.layout === 'reel',
+      scale: 1 + (slide.layout === 'reel' ? 0.12 : 0.55) * lift,
+    }));
+  }
+  if (!push) return [{ i, frame: page }];
+  return [0, 1].map((d) => ({
+    i: at(d),
+    frame: [
+      vertical ? 0 : Math.round((d - push) * 1080),
+      vertical ? Math.round((d - push) * 1350) : 0,
+      1080,
+      1350,
+    ],
+  }));
+}
+
+export function drawLayout(ctx, slide, sources, background, seconds) {
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, 1080, 1350);
+  const t = Math.min(1, Math.max(0, seconds / durationOf(slide)));
+  const shots = placements(slide, t);
+  if (shots[0]?.offset !== undefined || shots[0]?.quad) {
+    for (const s of shots)
+      s.crop = JSON.stringify([slide.materials[s.i], slide.gap]);
+    drawGallery(ctx, shots, sources, (target, p) =>
+      drawMaterial(target, slide, sources, p),
+    );
+    return;
+  }
+  const typeBeat = shots[0]?.typeBeat || {
+    i: shots[0]?.i || 0,
+    p: t,
+    k: 0,
+    n: 1,
+  };
+  if (slide.layout === 'chapter') drawType(ctx, slide, background, typeBeat);
+  for (const p of shots) drawMaterial(ctx, slide, sources, p);
+  if (slide.layout === 'poster' || slide.layout === 'ticker')
+    drawType(ctx, slide, background, typeBeat);
+}
+
+// Draw a compact, opaque browser toolbar around the original capture.
+// Fit the entire viewport in its frame, including when the site is portrait.
+function browserWindow(ctx, frame, ratio, hostname) {
+  const [x, y, w, h] = frame;
+  const bar = Math.min(55, w * 0.065, h * 0.14);
+  const width = Math.min(w, (h - bar) * ratio),
+    height = width / ratio;
+  const left = x + (w - width) / 2,
+    top = y + (h - height - bar) / 2;
+  ctx.fillStyle = '#e9e9e8';
+  ctx.beginPath();
+  ctx.roundRect(left, top, width, bar + height, bar * 0.24);
+  ctx.fill();
+  ctx.save();
+  ctx.translate(left, top);
+  const unit = Math.min(bar, width / 9);
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = ['#fa625a', '#f8bb40', '#37bc53'][i];
+    ctx.beginPath();
+    ctx.arc((0.44 + 0.39 * i) * unit, bar / 2, unit * 0.124, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(
+    width * 0.207,
+    bar * 0.18,
+    width * 0.586,
+    bar * 0.64,
+    bar * 0.16,
+  );
+  ctx.fill();
+  ctx.fillStyle = '#242424';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font =
+    '500 ' + Math.min(bar * 0.38, width * 0.035) + 'px system-ui,sans-serif';
+  ctx.fillText(hostname, width / 2, bar * 0.514, width * 0.54);
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(left, top, width, height + bar, bar * 0.24);
+  ctx.clip();
+  return [left, top + bar, width, height];
+}
+
+function drawMaterial(
+  ctx,
+  slide,
+  sources,
+  { i, frame, pan, angle, edge, mask, circle },
+) {
+  const source = sources[i];
+  if (!source) return;
+  const [left, top, width, height] = frame;
+  const item = slide.materials[i],
+    pad = (slide.gap || 0) / 2;
+  let x = left + pad,
+    y = top + pad,
+    w = width - 2 * pad,
+    h = height - 2 * pad;
+  const sw = source.videoWidth || source.naturalWidth || source.width;
+  const sh =
+    (source.videoHeight || source.naturalHeight || source.height) *
+    (1 - (item.trim || 0));
+  ctx.save();
+  if (circle) {
+    ctx.beginPath();
+    ctx.arc(...circle, 0, 2 * Math.PI);
+    ctx.clip();
+  }
+  if (mask) {
+    ctx.beginPath();
+    ctx.rect(...mask);
+    ctx.clip();
+  }
+  if (angle) {
+    ctx.translate(left + width / 2, top + height / 2);
+    ctx.rotate(angle);
+    ctx.translate(-left - width / 2, -top - height / 2);
+  }
+  if (edge) {
+    ctx.fillStyle = '#fbfaf7';
+    ctx.fillRect(x - edge, y - edge, w + 2 * edge, h + 2 * edge);
+  }
+  if (item.browserFrame && item.website?.url) {
+    [x, y, w, h] = browserWindow(
+      ctx,
+      [x, y, w, h],
+      sw / sh,
+      new URL(item.website.url).hostname,
+    );
+  }
+  const fit = fitOf(slide, i);
+  let scale = (fit === 'contain' ? Math.min : Math.max)(w / sw, h / sh);
+  let fx = item.x ?? 0.5,
+    fy = item.y ?? 0.5;
+  scale *= item.zoom || 1;
+  if (pan !== undefined && fit === 'cover' && !item.browserFrame)
+    scale = Math.max(scale, 1.1 * Math.max(w / sw, h / sh));
+  const dw = sw * scale,
+    dh = sh * scale;
+  if (pan !== undefined && !item.browserFrame) {
+    // Move within the source, keeping the focal point and the frame covered.
+    const move = (f) => {
+      const start = Math.max(0, f - 0.18);
+      const end = Math.min(1, f + 0.18);
+      return start + (end - start) * pan;
+    };
+    if (Math.abs(dw - w) >= Math.abs(dh - h)) fx = move(fx);
+    else fy = move(fy);
+  }
+
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  if (item.matte) {
+    ctx.fillStyle = item.matte;
+    ctx.fillRect(x, y, w, h);
+  }
+  const dx = x + (w - dw) * fx,
+    dy = y + (h - dh) * fy;
+  if (item.extend && fit === 'contain') {
+    // Continue the edges of a plain studio backdrop past a landscape crop.
+    if (dh < h) {
+      ctx.drawImage(source, 0, 0, sw, 1, dx, y, dw, dy - y + 1);
+      ctx.drawImage(
+        source,
+        0,
+        sh - 1,
+        sw,
+        1,
+        dx,
+        dy + dh - 1,
+        dw,
+        y + h - dy - dh + 1,
+      );
+    }
+    if (dw < w) {
+      ctx.drawImage(source, 0, 0, 1, sh, x, dy, dx - x + 1, dh);
+      ctx.drawImage(
+        source,
+        sw - 1,
+        0,
+        1,
+        sh,
+        dx + dw - 1,
+        dy,
+        x + w - dx - dw + 1,
+        dh,
+      );
+    }
+  }
+  ctx.drawImage(source, 0, 0, sw, sh, dx, dy, dw, dh);
+  ctx.restore();
+}

@@ -1261,3 +1261,64 @@ dialog::backdrop {
   opacity: 0.35;
   pointer-events: none;
 }
+
+/* Keep a ten-slide series in view beside the full-size preview. */
+@media (min-width: 761px) {
+  .workspace-three {
+    grid-template-columns: clamp(148px, 16vw, 228px) minmax(0, 1fr) clamp(
+        254px,
+        22vw,
+        304px
+      );
+  }
+  .vertical-slides {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sidebar-slide {
+    min-width: 0;
+    padding: 4px !important;
+  }
+  .sidebar-slide[aria-pressed='true'] {
+    border-color: var(--ink);
+  }
+  .thumbnail-host {
+    width: 100%;
+  }
+  .slide-list-actions {
+    padding-bottom: 6px;
+  }
+  .right-panel {
+    padding: 20px 16px;
+  }
+}
+@media (max-width: 760px) {
+  .preview-panel {
+    height: 62dvh;
+    min-height: 370px;
+  }
+  .left-panel {
+    padding-inline: 5px;
+  }
+  .slide-list-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .right-panel {
+    padding-inline: 10px;
+  }
+  .canvas-toolbar {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .canvas-toolbar .tool-indicator {
+    display: none;
+  }
+  .document-title {
+    margin: 0;
+  }
+  .studio-topbar {
+    gap: 6px;
+  }
+}

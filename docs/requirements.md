@@ -14,15 +14,43 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 These decisions change the implementation approach and interface. They do not cancel Google authentication, shared storage, carousel editing, animated templates, video export, or publishing history. A minimal setup still has to deliver the requested cooperative publishing workflow.
 
-## Current design decisions
+## Unified Social workspace
 
-Latest instruction: each project uses a consistent layout; members do not switch templates during editing. They edit text directly and customize font, size, weight, alignment, text color, background or theme, for one slide or the whole series. This supersedes the earlier per-slide-template experiment. Shared content and existing source history remain preserved.
+The current request unifies the editing surface, keeps existing drafts and media in place, and separates the Mac folder from authenticated team storage. A common project picker shows covers, available edit timestamps, search and device favorites. The shared editor retains direct text, editable artwork and publication snapshots. The companion Mac host keeps its own version files, local backups and Finder exports. [Setup and recovery](desktop.md) describes storage boundaries.
+
+A layout candidate uses the selected slide's own media without changing the source until applied. Shared rendering drives thumbnails, the canvas and silent exports. The latest twelve motion layouts are Orbit 3D, Drum, Domino, Spiral, Rosette, Pivot, Weave, Iris, Split shift, Ticker, Intertitle and Poster. Text treatments accept a title and optional per-image copy where applicable. Clicking selects a visible material. Dragging reframes it and Shift-dragging zooms. Each panel can collapse independently.
+
+Verification included a disposable local project, mocked authenticated workspace, concurrent-save recovery, undo, reload, asset reuse, narrow viewport checks and a batch of twelve six-second 1080 × 1350 H.264 exports at 30 fps. Real team publishing was not exercised during this change.
+
+## Mixed media carousel
+
+The media inspector separates Materials, Motion and Layout. It shows the selected layout with the number of materials, labels distinct crops, and keeps secondary swap actions available on hover, keyboard focus and touch. The local Mac editor groups History with Save version and separates manual versions from recent edits. Slide numbers identify thumbnails and export targets. The preview has one playback bar. Play all is in the Slides menu. One Export action opens the choice of the current slide or the complete series.
+
+Members choose a layout, animation and replaceable materials for each feed slide. Project text and artwork stay intact when switching to media. The main choices include full-bleed and inset layouts. Overlay keeps the first material in front while the remaining images change behind it. Members can adjust its size and height or move it to the bottom for a particular photo. Website clips have an optional browser frame. A sequence cuts between individual materials with adjustable hold times. Other options include ping-pong, pan, horizontal or vertical carousels and a perspective gallery with separate images. The Layout tab also offers Arc, Card deck, Vertical reel, Filmstrip, Flip grid, Center, Stack, Split, Trio and Grid. Batch uploads default to individual cuts when the layout has too few slots.
+
+The latest direction uses hard cuts between images and eased movement for pans and carousels. Hero shots hold twice as long and expand in the perspective gallery. Smooth playback uses native decoding during preview with precise seeks for export. The Motion tab supports smooth, linear, glide, stepped, original and still playback. Duration is editable from 3 to 30 seconds independently of speed (0.25× to 4×). Linear keeps a moving carousel at constant speed. Glide slows at each image. Repeated passes fit inside the chosen duration. The Materials tab groups source replacement, crop, hero and hold settings. Dragging a row moves all of its settings. The handle also accepts the up and down arrow keys. Dragging a slide thumbnail reorders the carousel, including the numbered files in the export. An authenticated local Preview website action records a public page in the background, scrolls it and optionally follows a named same-site link. Members can reuse the take or record again. Each material can be swapped without losing its source. The feed supports individual PNG or silent H.264 MP4 downloads and ordered mixed-file archives. Existing text projects keep JPEG by default.
+
+The shared workspace asks for a save destination in browsers with a native file picker and falls back to a browser download elsewhere. Both single-slide and archive exports have a progress bar. The separate local Mac project also supports a folder picker, numbered files without an archive, size estimates, a choice of three video bitrates, cancellation and Finder reveal. Local exports use an isolated Chrome renderer. Disk saves, the 24-entry local undo history and 12 named versions in that project are separate from shared publishing history.
+
+Verified in desktop Chrome with mocked publication storage and a separate check of local capture with a signed test session. A ten-slide draft reopened with assets intact and exported a mix of MP4 videos and PNG images at 1080 × 1350. Original JPEG, membership and draft tests remain in place. Recording is local only and does not access signed-in sites. Remote Git writes with mixed files, hosted recording, CSS and p5 motion, audio, stories and cross-browser support remain unverified or outside this increment.
+
+### Local projects and motion studies
+
+The local Mac workspace keeps its original project URL. The title opens a searchable project list with New, Duplicate and Rename. The original document stays at its existing path. Each additional project has a UUID, its own JSON document, revision, undo history and named versions. Media files are shared on disk by content hash. Duplicating a project starts a fresh history without copying media. Slide count can change from 1 to 20. Opening another project waits for the pending save. A stale save is rejected. A previous document copy in the same folder is local recovery only.
+
+The authenticated workspace and the Mac editor use separate storage. Saving on the Mac does not send files to the private content repository. The shared Publications list currently fetches the full source for every entry. For larger libraries, use a small index, open documents on demand and provide explicit shared-save and conflict-resolution actions. Keep published snapshots independent. The local launch scripts still depend on this Mac's checkout.
+
+The Kinetic group adds Fan, Helix, Echo and Shutters. All four use the existing slide timeline, crop and frame renderer. An isolated Chrome test created, duplicated, edited and reopened local projects and checked a rejected stale save. The four studies exported to silent 1080 × 1350 H.264, each ten seconds long. No project data or test images belong in this repository.
+
+## Earlier project design decisions
+
+Each project keeps its handcrafted template. Members can now use the media layouts described above for individual slides. They edit text directly and customize font, size, weight, alignment, text color, background or theme, for one slide or the whole series. This supersedes the earlier per-slide-template experiment. Shared content and existing source history remain preserved.
 
 There is no duplicated text inspector, caption editor or More panel. Actual thumbnails and the searchable library are on the left; direct editing is central; contextual appearance/artwork controls are on the right. Document actions belong at the top, insertion in the canvas toolbar, navigation/status at the bottom, and export/history in a focused dialog. Artwork can be inserted, moved, proportionally scaled, rotated and deleted on canvas; path editing is not required. The existing Protocol SVG library retains its source manifest.
 
 Schema 3 resolves global defaults and explicit per-slide appearance. Whole-series theme updates clear conflicting font/color overrides; new slides start empty. Old content and artwork survive migration. Legacy slide-template IDs may remain in old data but do not control the current renderer. Original published files and snapshots remain independent of these changes.
 
-## Latest requested increment
+## Previous increment
 
 The user has deferred stories and prioritized authentication, shared Git storage, carousel editing and immutable publishing snapshots, plus a CoAssembly feed series. The entire workspace requires sign-in. These latest decisions supersede the earlier framework choice and sequencing below. Original requirements remain preserved in the verbatim brief.
 

@@ -2,11 +2,11 @@ import { templates } from '../src/templates/index.js';
 import * as git from './git.js';
 import { member, signIn, cookie, firebaseConfig } from './auth.js';
 import { validate } from '../src/lib/publication.js';
-import { createHash } from 'node:crypto';
+import { stage, upload } from './upload.js';
 const idPattern = /^[a-f0-9-]{36}$/;
 async function bodyJson(request) {
   const text = await request.text();
-  if (text.length > 4_000_000)
+  if (text.length > (import.meta.env.DEV ? 12_000_000 : 4_000_000))
     fail('Request exceeds 4 MB. Use smaller optimized media.', 413);
   try {
     return JSON.parse(text);
@@ -54,6 +54,31 @@ export async function handle(request) {
         'Sign in to access the shared workspace. Your local draft is safe.',
         401,
       );
+    if (action === 'capture' && request.method === 'POST') {
+      if (
+        !import.meta.env.DEV ||
+        !['localhost', '127.0.0.1'].includes(url.hostname)
+      )
+        fail(
+          'Use the local Studio to record websites. Saved clips play anywhere.',
+          400,
+        );
+      const options = await bodyJson(request);
+      try {
+        const { capture } = await import('./capture.js');
+        const bytes = await capture(options, request.signal);
+        return new Response(bytes, {
+          headers: { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' },
+        });
+      } catch (e) {
+        fail(e.message.split('\n')[0]);
+      }
+    }
+    if (action === 'stage' && request.method === 'POST') {
+      const file = await bodyJson(request);
+      if (!idPattern.test(file.id)) fail('Invalid publication ID.');
+      return json(await stage(file, file.id, user));
+    }
     const state = await git.head();
     if (action === 'list') {
       const paths = state.entries.filter((e) =>
@@ -94,7 +119,7 @@ export async function handle(request) {
     }
     if (action === 'file') {
       if (
-        !/^(assets\/[a-f0-9]{64}\.(jpg|svg)|exports\/[a-f0-9-]{36}\/feed-\d{2}\.jpg)$/.test(
+        !/^(assets\/[a-f0-9]{64}\.(jpg|png|svg|mp4)|exports\/[a-f0-9-]{36}\/feed-\d{2}\.(jpg|mp4|png))$/.test(
           body.path,
         )
       )
@@ -105,9 +130,12 @@ export async function handle(request) {
       if (!entry) fail('File not found.', 404);
       return new Response(await git.bytes(entry.sha), {
         headers: {
-          'Content-Type': body.path.endsWith('.svg')
-            ? 'image/svg+xml'
-            : 'image/jpeg',
+          'Content-Type': {
+            jpg: 'image/jpeg',
+            png: 'image/png',
+            mp4: 'video/mp4',
+            svg: 'image/svg+xml',
+          }[body.path.slice(-3)],
           'Content-Security-Policy': "default-src 'none'; sandbox",
           'Cache-Control': 'private, max-age=86400',
           'X-Content-Type-Options': 'nosniff',
@@ -125,16 +153,18 @@ export async function handle(request) {
       git.checkRevision(state, `${base}/source.json`, body.revision);
       const files = [];
       for (const file of body.assets || []) {
-        if (!/^assets\/[a-f0-9]{64}\.(jpg|svg)$/.test(file.path))
-          fail('Invalid asset path.');
-        const data = Buffer.from(file.base64, 'base64');
-        if (data.length > 2_500_000) fail('Image exceeds 2.5 MB.');
         if (
-          createHash('sha256').update(data).digest('hex') !==
-          file.path.slice(7, -4)
+          !file.path ||
+          !body.publication.assets.some(
+            (a) => a.path === file.path && a.source !== 'library',
+          )
         )
-          fail('Asset hash mismatch.');
-        files.push({ path: `${base}/${file.path}`, sha: await git.blob(data) });
+          fail('Invalid asset path.');
+        if (!state.entries.some((e) => e.path === base + '/' + file.path))
+          files.push({
+            path: base + '/' + file.path,
+            sha: await upload(file, body.id, user),
+          });
       }
       for (const asset of body.publication.assets)
         if (
@@ -161,12 +191,19 @@ export async function handle(request) {
         fail('Export every slide.');
       const files = [];
       for (const [i, file] of body.files.entries()) {
-        const data = Buffer.from(file.base64, 'base64');
-        if (data.length > 2_500_000 || data[0] !== 255 || data[1] !== 216)
-          fail('Invalid JPEG.');
+        const format = file.format || 'jpg';
+        if (file.path !== undefined || !['jpg', 'png', 'mp4'].includes(format))
+          fail('Invalid export type.');
         files.push({
-          path: `${base}/exports/${exportId}/feed-${String(i + 1).padStart(2, '0')}.jpg`,
-          sha: await git.blob(data),
+          path:
+            base +
+            '/exports/' +
+            exportId +
+            '/feed-' +
+            String(i + 1).padStart(2, '0') +
+            '.' +
+            format,
+          sha: await upload({ ...file, format }, body.id, user),
         });
       }
       const record = {
@@ -179,6 +216,7 @@ export async function handle(request) {
         templates: source.slides.map((s) => ({
           slideId: s.id,
           id: source.templateId,
+          layout: s.layout || 'project',
           version:
             templates.find((t) => t.id === source.templateId)?.version || '1',
         })),

@@ -1,4 +1,5 @@
 import { findLibraryAsset, artworkDefaults } from './asset-library.js';
+import { mediaLayout, validateLayout } from './layouts.js';
 export const formats = {
   feed: { width: 1080, height: 1350 },
   story: { width: 1080, height: 1920 },
@@ -53,6 +54,8 @@ export function addSlide(p, index) {
     assetId: '',
     alt: '',
     focal: { x: 0.5, y: 0.5 },
+    ...(current.duration ? { duration: current.duration } : {}),
+    ...(mediaLayout(current) ? { layout: current.layout, materials: [] } : {}),
     templateId: current.templateId || p.templateId,
     settings: { ...p.settings, ...current.settings },
     templateSettings: {},
@@ -88,10 +91,14 @@ export function normalizePublication(input) {
     p.settings.font = 'serif';
   p.settings.theme ||= 'coassembly';
   for (const slide of p.slides) {
+    if (slide.layout === 'cube') slide.layout = 'gallery';
     if (previous < 3) {
       slide.headline ||= p.headline || '';
       slide.body ||= p.body || '';
     }
+    // Early preview files used continuous effects that have since been retired.
+    if (['zoom', 'pan', 'out', 'scroll', 'rise'].includes(slide.motion))
+      slide.motion = 'none';
     slide.templateId ||= p.templateId || 'together';
     slide.settings ||= {};
     if (previous < 3)
@@ -127,16 +134,53 @@ export function validate(p) {
     throw new Error('Use between 1 and 20 slides.');
   if (!Array.isArray(p.assets) || JSON.stringify(p).length > 200000)
     throw new Error('Publication is too large.');
-  for (const a of p.assets)
+  for (const a of p.assets) {
+    if (a.website) {
+      let url;
+      try {
+        url = new URL(a.website.url);
+      } catch {
+        throw new Error('Invalid website address.');
+      }
+      if (
+        a.type !== 'video/mp4' ||
+        url.protocol !== 'https:' ||
+        url.password ||
+        url.username ||
+        !['portrait', 'desktop', 'mobile'].includes(a.website.viewport) ||
+        typeof a.website.click !== 'string' ||
+        !Number.isInteger(a.website.depth) ||
+        a.website.depth < 0 ||
+        a.website.depth > 100
+      )
+        throw new Error('Invalid website recording.');
+    }
     if (
       a.source === 'library'
         ? findLibraryAsset(a.id)?.path !== a.path
-        : !/^assets\/[a-f0-9]{64}\.(jpg|svg)$/.test(a.path)
+        : !/^assets\/[a-f0-9]{64}\.(jpg|png|svg|mp4)$/.test(a.path) ||
+          a.id !== a.path.slice(7, -4) ||
+          a.type !==
+            {
+              jpg: 'image/jpeg',
+              png: 'image/png',
+              svg: 'image/svg+xml',
+              mp4: 'video/mp4',
+            }[a.path.slice(-3)]
     )
       throw new Error('Invalid asset.');
+  }
   if (new Set(p.slides.map((s) => s.id)).size !== p.slides.length)
     throw new Error('Slide IDs must be unique.');
   for (const s of p.slides) {
+    validateLayout(s, p.assets);
+    if (s.output !== undefined && !['mp4', 'png', 'jpg'].includes(s.output))
+      throw new Error('Invalid slide output.');
+    if (
+      s.poster !== undefined &&
+      (!Number.isFinite(s.poster) || s.poster < 0 || s.poster > 30)
+    )
+      throw new Error('Invalid still frame.');
     if (
       s.templateId &&
       !['together', 'announcement', 'media'].includes(s.templateId)

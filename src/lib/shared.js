@@ -27,6 +27,19 @@ export async function base64(blob) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(binary);
 }
+// Avoid a single oversized base64 request for a mixed carousel.
+export async function uploadBatch(id, files) {
+  const staged =
+    files.reduce((sum, file) => sum + file.blob.size, 0) > 2_700_000;
+  const result = [];
+  for (const { blob, ...file } of files) {
+    const body = { ...file, base64: await base64(blob) };
+    result.push(
+      staged ? { ...file, ...(await api('stage', { ...body, id })) } : body,
+    );
+  }
+  return result;
+}
 export async function login(config) {
   const [
     { initializeApp, getApps },

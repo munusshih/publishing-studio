@@ -1,4 +1,5 @@
 <script>
+  export let deskUrl = null;
   export let loading = false;
   export let busy = false;
   export let error = '';
@@ -18,5 +19,6 @@
       </button>
       <p class="subtle">For active CoAssembly members.</p>{/if}
     {#if error}<p role="alert" class="signin-error">{error}</p>{/if}
+    {#if deskUrl}<a class="quiet" href={deskUrl}>Back to This Mac</a>{/if}
   </main>
 </div>

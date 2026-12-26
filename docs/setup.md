@@ -12,6 +12,12 @@ Sessions are studio-specific signed, HTTP-only, SameSite cookies with a one-hour
 
 For local development only, `LOCAL_GITHUB_CLI=true` lets the server use the developer's existing `gh` login. The credential stays server-side and is not written to the client or copied into the repo. This mode is disabled in production. It is a development bridge, not a scoped production credential.
 
+## Local website recording
+
+Install Google Chrome and FFmpeg with the libx264 encoder on the machine running `npm run dev`. Use the configured localhost origin. Playwright launches a disposable headless Chrome session. The recorder requests public HTTPS pages, restricts requests to GET, and rejects private IPv4 destinations. It does not import browser sessions. A site may depend on sign-in, blocked resources or interactions that this recorder cannot replay. Review each result before saving.
+
+Select the target material, choose Website, enter a public URL, pick a viewport and scroll depth, and optionally enter the exact text of a visible same-site link. Preview website captures a silent clip and replaces the selected slot on success. Both the address and clip are stored in the project. Avoid links containing private tokens. Existing recordings play without FFmpeg. Website capture is disabled in production builds.
+
 ## Deployed instance
 
 Deploy Astro using its Vercel adapter and Node 22. Configure the Firebase authorized domain and set APP_ORIGIN to the deployed HTTPS origin. Set the Firebase public identifiers and a new SESSION_SECRET in the deployment environment.
@@ -24,9 +30,9 @@ The current local instance connects through the CLI bridge. A production GitHub 
 
 `publications/<id>/source.json` stores the shared schema. `assets/<sha256>.jpg` stores optimized images and `.svg` stores sanitized uploaded vectors. Built-in artwork references the versioned asset library. A save reads the current source blob revision, rejects a mismatched expected revision, creates source/media Git blobs and a tree, then advances the branch with a non-force update. A competing branch advance is also rejected. Related files share one commit. Drafts remain in member-scoped IndexedDB on conflicts; choose the shared revision explicitly rather than silently merging.
 
-`exports/<id>/manifest.json` and its exact ordered JPEG files are append-only. Publishing reads that saved export and writes a new `snapshots/<id>.json` with the caption, files, source snapshot/revision, per-slide template versions, artwork transforms, timestamp, member and optional platform URL. Later source saves touch only source/assets. Exporting does not mean published; the member records publication after posting manually.
+`exports/<id>/manifest.json` and its exact ordered JPEG, PNG and MP4 files are append-only. Publishing reads that saved export and writes a new `snapshots/<id>.json` with the caption, files, source snapshot/revision, per-slide template versions, artwork transforms, timestamp, member and optional platform URL. Later source saves touch only source/assets. Exporting does not mean published; the member records publication after posting manually.
 
-Requests are limited to 4 MB; individual JPEGs must be below 2.5 MB. Large carousels/media can exceed this initial serverless transport limit. The UI reports failure and retains the draft; larger-file staged uploads are not implemented. Media is private and fetched through the authenticated API on demand.
+Larger batches upload one file per request and return signed, short-lived receipts. The final save checks the source revision and commits all files at once. The local server accepts up to 12 MB of JSON per request, the deployment path up to 4 MB. This includes base64 overhead. Single files above roughly 3 MB may exceed the deployed limit. Motion assets use `assets/<sha256>.mp4`. Source and export files remain private.
 
 ## Verification
 

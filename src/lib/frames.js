@@ -1,0 +1,144 @@
+import { waitForEvent } from './dom.js';
+import {
+  drawLayout,
+  isMoving,
+  framesOf,
+  frameAt,
+  videoTime,
+  playbackTime,
+  beatsOf,
+  durationOf,
+} from './layouts.js';
+import { resolveAppearance } from './appearance.js';
+
+export function outputType(content, slide) {
+  return (
+    slide.output ||
+    (isMoving(content, slide) ? 'mp4' : framesOf(slide).length ? 'png' : 'jpg')
+  );
+}
+
+export async function loadFrames(canvas, content, slide, resolveAsset) {
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const background = resolveAppearance(content, slide).background;
+  // Enrich the render copy without editing the saved source.
+  slide = {
+    ...slide,
+    projectTitle: content.title,
+    materials: (slide.materials || []).map((item) => item && { ...item }),
+  };
+  const sources = [],
+    videos = [];
+  const destroy = () =>
+    videos.forEach(({ v }) => {
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+    });
+  try {
+    await Promise.all(
+      framesOf(slide).map(async (_, i) => {
+        const asset = content.assets.find(
+          (a) => a.id === slide.materials?.[i]?.assetId,
+        );
+        if (!asset) return;
+        if (asset.website && slide.materials[i].browserFrame)
+          slide.materials[i].website = asset.website;
+        if (asset.type === 'video/mp4') {
+          const v = document.createElement('video');
+          sources[i] = v;
+          videos.push({ v, i });
+          v.muted = true;
+          v.loop = false;
+          v.playsInline = true;
+          v.preload = 'auto';
+          const ready = waitForEvent(v, 'loadeddata');
+          v.src = resolveAsset(asset);
+          await ready;
+        } else {
+          const img = new Image();
+          sources[i] = img;
+          img.src = resolveAsset(asset);
+          await img.decode();
+        }
+      }),
+    );
+  } catch (e) {
+    destroy();
+    throw new Error('Unable to load a material. Replace the file or retry.');
+  }
+  const beats = slide.layout === 'shuffle' ? [] : beatsOf(slide);
+  const seconds = durationOf(slide);
+  const scaled = ['smooth', 'linear', 'glide'].includes(slide.motion);
+  // Let the browser decode consecutive video frames normally during playback.
+  // Seeking is reserved for scrubbing, edits, export and drift correction.
+  function preview(time) {
+    time = playbackTime(slide, time);
+    for (const { v, i } of videos) {
+      const beat = beats.find(
+        (b) => b.i === i && time >= seconds * b.start && time < seconds * b.end,
+      );
+      const active = beat || !beats.some((b) => b.i === i);
+      const rate = beat
+        ? v.duration /
+          ((beat.end - beat.start) *
+            seconds *
+            (slide.passes > 1 &&
+            beats.filter((b) => b.i === i).length === slide.passes
+              ? slide.passes
+              : 1))
+        : scaled
+          ? v.duration / seconds
+          : 1;
+      const target = Math.min(
+        v.duration - 0.001,
+        videoTime(slide, i, time, v.duration),
+      );
+      if (!active) {
+        if (!v.paused) v.pause();
+        if (!v.seeking && Math.abs(v.currentTime - target) > 0.04)
+          v.currentTime = target;
+        continue;
+      }
+      if (v.loop !== (!beat && !scaled)) v.loop = !beat && !scaled;
+      const speed = Math.max(0.1, Math.min(12, rate * (slide.speed || 1)));
+      if (Math.abs(v.playbackRate - speed) > 0.0001) v.playbackRate = speed;
+      if (!v.seeking && Math.abs(v.currentTime - target) > 0.16 * speed)
+        v.currentTime = target;
+      if (v.paused && (!v.ended || target < v.duration - 0.04))
+        v.play().catch(() => {});
+    }
+    draw(time);
+  }
+  const draw = (t) => drawLayout(ctx, slide, sources, background, t);
+  return {
+    destroy,
+    draw,
+    source: (i) => sources[i],
+    adjust(time, i, patch) {
+      Object.assign(slide.materials[i], patch);
+      draw(playbackTime(slide, frameAt(slide, time)));
+    },
+    layout: slide.layout,
+    slideId: slide.id,
+    motion: slide.motion,
+    preview,
+    pause: () => videos.forEach(({ v }) => v.pause()),
+    async seek(time) {
+      time = playbackTime(slide, frameAt(slide, time));
+      await Promise.all(
+        videos.map(async ({ v, i }) => {
+          const target = Math.min(
+            Math.max(0, v.duration - 0.001),
+            videoTime(slide, i, time, v.duration),
+          );
+          if (Math.abs(target - v.currentTime) < 0.0001 && !v.seeking) return;
+          const ready = waitForEvent(v, 'seeked');
+          v.currentTime = target;
+          await ready;
+        }),
+      );
+      draw(time);
+    },
+  };
+}
