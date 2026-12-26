@@ -247,7 +247,7 @@
     padding: 5px 7px;
     background: white;
     border: 1px solid var(--edge);
-    height: 29px;
+    height: 30px;
     border-radius: 4px;
   }
   small {

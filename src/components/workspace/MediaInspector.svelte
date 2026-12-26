@@ -387,7 +387,7 @@
   {#if mediaLayout(slide)}
     <div class="section timing" hidden={panel !== 'Motion'}>
       <h3>Playback</h3>
-      <div class="pair">
+      <div class="timing-fields">
         <label>
           Animation
           <select
@@ -420,8 +420,6 @@
               </option>{/each}
           </select>
         </label>
-      </div>
-      <div class="timing-fields">
         {#if slide.motion !== 'freeze'}
           <label>
             Speed
@@ -750,7 +748,7 @@
           </label>
         {/if}
 
-        <div class="fit">
+        <div class="fit segments">
           {#each [['contain', 'Fit'], ['cover', 'Fill']] as [fit, label]}
             <button
               aria-pressed={fitOf(slide, index) === fit}
@@ -872,36 +870,19 @@
     margin-top: 4px;
     font-size: 10px;
   }
-  .advanced {
-    margin-top: 16px;
-    border-top: 1px solid var(--edge);
-  }
   .advanced summary {
     font-size: 12px;
     font-weight: 550;
     padding: 13px 0;
     color: var(--ink);
   }
-  .timing-fields label select {
-    width: 55%;
-  }
-  .timing-fields select {
-    height: 30px;
-  }
-  .timing .pair {
-    margin-bottom: 15px;
-  }
-
   .inspector {
     font-size: 12px;
-    --edge: #dedfda;
-    --selected: #20241f;
-    --tint: #f4f5f2;
+    --selected: var(--ink);
+    --tint: var(--surface);
   }
   .section {
-    border-bottom: 1px solid var(--line);
-    padding: 0 0 16px;
-    margin-bottom: 16px;
+    padding: 0 0 10px;
   }
   h3 {
     margin: 0 0 11px;
@@ -953,7 +934,7 @@
     align-items: center;
     gap: 4px;
     border: 1px solid var(--edge);
-    border-radius: 6px;
+    border-radius: var(--radius);
     padding: 6px 0 5px;
     color: #545750;
     background: white;
@@ -968,19 +949,15 @@
     background: var(--selected);
     border-color: var(--selected);
   }
-  .pair {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(75px, 0.66fr);
-    gap: 8px;
-  }
   select {
     min-width: 0;
-    padding: 7px 8px;
-    border-radius: 5px;
+    padding: 5px 7px;
+    border-radius: var(--radius);
+    width: 55%;
     background: white;
     border: 1px solid var(--edge);
     font-size: 12px;
-    height: 34px;
+    height: 30px;
   }
   .inspector label.option {
     margin: 0 0 9px;
@@ -993,21 +970,11 @@
     max-height: 328px;
     position: relative;
     overscroll-behavior: contain;
-    padding: 2px;
-    margin: 0 -2px;
+    padding: 2px 0;
+    margin: 0;
     grid-auto-rows: 49px;
     overflow: auto;
     grid-template-columns: minmax(0, 1fr);
-  }
-  @media (max-height: 860px) {
-    .materials {
-      max-height: 273px;
-    }
-  }
-  @media (max-height: 730px) {
-    .materials {
-      max-height: 218px;
-    }
   }
   .hint {
     font-size: 11px;
@@ -1020,15 +987,11 @@
   .material {
     display: flex;
     align-items: center;
-    border-radius: 6px;
+    border-radius: var(--radius);
     border: 1px solid var(--edge);
     overflow: hidden;
     padding-right: 4px;
     min-width: 0;
-  }
-  .material.active {
-    border-color: var(--selected);
-    background: var(--tint);
   }
   .material.unused:not(.active) {
     color: #757873;
@@ -1083,30 +1046,12 @@
     padding: 8px;
     flex: 1;
     border-color: var(--edge);
-    border-radius: 5px;
+    border-radius: var(--radius);
   }
   .actions button:last-child {
     flex: 1;
   }
 
-  .fit {
-    display: flex;
-    background: var(--tint);
-    padding: 3px;
-    border-radius: 5px;
-  }
-  .fit button {
-    flex: 1;
-    border: none;
-    color: #63655f;
-    background: none;
-    padding: 5px;
-  }
-  .fit button[aria-pressed='true'] {
-    background: white;
-    color: #191b18;
-    box-shadow: 0 1px 3px #0002;
-  }
   label {
     display: flex;
     align-items: center;
@@ -1117,12 +1062,17 @@
   }
   @media (max-height: 900px) {
     .materials {
-      max-height: 238px;
+      max-height: 273px;
     }
   }
-  @media (max-height: 750px) {
+  @media (max-height: 770px) {
     .materials {
-      max-height: 178px;
+      max-height: 218px;
+    }
+  }
+  @media (max-height: 660px) {
+    .materials {
+      max-height: 163px;
     }
   }
   .switcher {
@@ -1173,18 +1123,6 @@
       opacity: 0;
     }
   }
-  .pair label {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    margin-top: 0;
-  }
-  .pair select {
-    width: 100%;
-  }
-  .timing > label select {
-    width: 51%;
-  }
   .material-section {
     border: 0;
     padding: 0;
@@ -1205,7 +1143,7 @@
     background: var(--surface);
   }
   .material.active {
-    background: #eff0ec;
+    background: var(--surface);
     border-color: transparent;
     border-radius: 3px;
   }
@@ -1285,14 +1223,10 @@
   }
   .fit {
     margin: 13px 0;
-    border-radius: 7px;
-  }
-  .fit button {
-    font-weight: 550;
   }
   .position button {
     padding: 6px 12px;
-    border-radius: 6px;
+    border-radius: var(--radius);
   }
 
   input[type='checkbox'] {
@@ -1329,14 +1263,20 @@
       font-size: 10px;
     }
   }
-  .timing {
-    border: 0;
-  }
   .timing label {
-    font-size: 12px;
+    margin: 0;
+    min-height: 37px;
   }
-  .timing .pair {
-    margin-bottom: 8px;
+  .advanced {
+    margin: 12px 0 0;
+    border-block: 1px solid var(--line);
+  }
+  .timing h3,
+  .material-section h3:first-child {
+    font-size: 15px;
+    letter-spacing: -0.025em;
+    height: 28px;
+    margin-bottom: 7px;
   }
   .layouts svg {
     height: 25px;

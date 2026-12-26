@@ -122,20 +122,22 @@
       </select>
     </label>
     <label>
-      Text color<input
-        type="color"
-        value={slide.ink ||
-          typeColor(resolveAppearance(publication, slide).background)}
-        on:input={(e) => {
-          slide.ink = e.currentTarget.value;
-          onChange();
-        }}
-      />
+      Text color<span>
+        {(
+          slide.ink ||
+          typeColor(resolveAppearance(publication, slide).background)
+        ).toUpperCase()}<input
+          type="color"
+          value={slide.ink ||
+            typeColor(resolveAppearance(publication, slide).background)}
+          on:input={(e) => {
+            slide.ink = e.currentTarget.value;
+            onChange();
+          }}
+        />
+      </span>
     </label>
-    <p>
-      Click text on the canvas to edit. Drag to move it. Use Shift + Enter for a
-      new line.
-    </p>
+    <p>Click text to edit, drag to move. Shift + Enter adds a line.</p>
   {/if}
 </div>
 
@@ -146,6 +148,12 @@
   h3 {
     font: 600 13px var(--font);
     margin: 0 0 12px;
+  }
+  h3:first-child {
+    font-size: 15px;
+    letter-spacing: -0.025em;
+    line-height: 28px;
+    margin-bottom: 7px;
   }
   h3:not(:first-child) {
     margin-top: 18px;
@@ -167,9 +175,10 @@
     border: 1px solid var(--line);
     background: white;
     border-radius: 4px;
-    padding: 8px;
+    padding: 5px 7px;
     min-width: 0;
-    max-width: 62%;
+    width: 55%;
+    height: 30px;
   }
   .edit button.quiet {
     flex: 1;
@@ -178,7 +187,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 100%;
-    padding: 10px;
+    height: 36px;
+    padding: 8px 10px;
   }
   .edit button.quiet:hover {
     border-color: var(--ink);
@@ -190,12 +200,13 @@
     color: var(--ink);
     font-size: 12px;
   }
-  input {
-    width: 35px;
-    height: 26px;
-    background: #fff;
-    border: 1px solid var(--line);
-    padding: 1px;
+  label span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font:
+      11px ui-monospace,
+      monospace;
   }
   p {
     line-height: 1.5;

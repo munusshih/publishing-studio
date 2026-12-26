@@ -250,8 +250,8 @@
     next.hash = '01';
     location.assign(next.href);
   };
-  async function listing(endpoint) {
-    const response = await fetch('./' + endpoint);
+  async function listing(endpoint, signal) {
+    const response = await fetch('./' + endpoint, { signal });
     if (!response.ok) throw Error('Could not open the project library.');
     return response.json();
   }
@@ -259,7 +259,7 @@
     label: 'This Mac',
     local: true,
     favorites: 'studio:stars:' + location.pathname,
-    list: () => listing('catalog'),
+    list: (signal) => listing('catalog', signal),
     backups: () => listing('backups' + suffix),
     openBackup: async (key) => {
       await flush();
@@ -272,7 +272,7 @@
       if (!r.ok) throw Error(result.error || 'Could not open this backup.');
       goProject(result.id);
     },
-    listMedia: async () => (await listing('library')).projects,
+    listMedia: async (signal) => (await listing('library', signal)).projects,
     src: fileUrl,
     attach: async (a) => {
       const r = await fetch(fileUrl(a));
@@ -281,20 +281,24 @@
     },
     go: (p) => goProject(p.projectId),
     create: async (input) => goProject(await createProject(input)),
-    switchLocation: async () => {
+    switchLocation: async (signal) => {
       let ok = false;
       try {
         const r = await fetch('./shared-status', {
-          signal: AbortSignal.timeout(6000),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
         });
         ok = r.ok && (await r.json()).available;
       } catch {}
       if (!ok) {
-        const started = await fetch('./start-shared', { method: 'POST' });
+        signal.throwIfAborted();
+        const started = await fetch('./start-shared', {
+          method: 'POST',
+          signal,
+        });
         if (started.ok)
           for (let n = 0; n < 18; n++) {
             await new Promise((resolve) => setTimeout(resolve, 500));
-            const response = await fetch('./shared-status');
+            const response = await fetch('./shared-status', { signal });
             if (response.ok && (await response.json()).available) {
               ok = true;
               break;
@@ -303,6 +307,7 @@
       }
       if (!ok)
         throw Error('Shared is offline. Your Mac projects are available here.');
+      signal.throwIfAborted();
       sessionStorage.setItem(
         'studio:last-local',
         location.pathname + location.search + location.hash,

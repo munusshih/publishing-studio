@@ -1,5 +1,8 @@
 <script>
-  import { tick } from 'svelte';
+  import { tick, onDestroy } from 'svelte';
+  import { lightDismiss } from '../../lib/light-dismiss.js';
+  let request;
+  onDestroy(() => request?.abort());
   import { X, Play } from 'lucide-svelte';
   export let publication, resolveAsset, library, onPick;
   let dialog,
@@ -16,22 +19,32 @@
   export async function open() {
     query = project = type = error = '';
     limit = 30;
+    pending = false;
     projects = [publication];
     loading = true;
     const seq = ++generation;
+    request?.abort();
+    const task = (request = new AbortController());
     dialog.showModal();
     await tick();
-    search.focus();
+    if (seq !== generation) return;
+    if (matchMedia('(pointer:fine)').matches) search.focus();
+    else dialog.focus();
+    const timeout = setTimeout(() => task.abort(), 15000);
     try {
-      const more = await library.listMedia();
+      const more = await library.listMedia(task.signal);
       if (seq === generation)
         projects = [
           publication,
           ...more.filter((p) => p.id !== publication.id),
         ];
     } catch (e) {
-      if (seq === generation) error = e.message;
+      if (seq === generation)
+        error = task.signal.aborted
+          ? 'Other projects took too long to load.'
+          : e.message;
     } finally {
+      clearTimeout(timeout);
       if (seq === generation) loading = false;
     }
   }
@@ -59,46 +72,49 @@
   $: entries = find(projects, project, type, query);
   async function choose(a, p) {
     if (pending) return;
+    const seq = generation;
     pending = true;
     error = '';
     try {
       if (!publication.assets.some((x) => x.id === a.id)) {
         await library.attach(a, p);
+        if (seq !== generation || !dialog.open) return;
         publication.assets.push(structuredClone(a));
       }
       onPick(a);
       dialog.close();
     } catch (e) {
-      error = e.message;
+      if (seq === generation) error = e.message;
     } finally {
-      pending = false;
+      if (seq === generation) pending = false;
     }
   }
 </script>
 
 <dialog
+  use:lightDismiss
   bind:this={dialog}
   aria-label="Media library"
-  on:cancel={(e) => {
-    if (pending) e.preventDefault();
-  }}
   on:close={() => {
+    if (dialog.open) return;
+    request?.abort();
+    pending = false;
     generation++;
     projects = [];
   }}
 >
-  <header>
+  <header class="dialog-heading">
     <div>
       <h2>Media library</h2>
       <span>{library.label} / {entries.length} materials</span>
     </div>
     <button
-      class="quiet"
+      class="icon-button"
       aria-label="Close library"
-      disabled={pending}
+      title="Close (Esc)"
       on:click={() => dialog.close()}
     >
-      <X size={16} />
+      <X size={18} />
     </button>
   </header>
   <div class="tools" on:input={() => (limit = 30)}>
@@ -163,37 +179,20 @@
 
 <style>
   dialog {
-    padding: 22px;
-    border: 0;
-    border-radius: 12px;
-    width: min(820px, 95vw);
-    max-height: 88dvh;
-    color: var(--ink);
+    width: min(790px, calc(100vw - 24px));
+    max-height: min(88dvh, calc(100dvh - 24px));
   }
-  dialog::backdrop {
-    background: #dfe1db;
-  }
-  header,
   .tools {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
     gap: 8px;
-  }
-  h2 {
-    font-size: 21px;
-    letter-spacing: -0.035em;
-    margin: 0;
-  }
-  .tools {
-    margin: 18px 0;
+    margin: 0 0 16px;
   }
   input,
   select {
-    border: 1px solid #d5d7d2;
+    border: 1px solid var(--edge);
     background: white;
     font-size: 13px;
-    border-radius: 5px;
+    border-radius: var(--radius);
     padding: 9px;
     min-width: 0;
     flex: 1;
@@ -204,9 +203,10 @@
   .results {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-    gap: 12px 6px;
+    gap: 14px 6px;
     overflow: auto;
-    max-height: 56dvh;
+    max-height: min(56dvh, 490px);
+    overscroll-behavior: contain;
   }
   .results button {
     padding: 4px;
@@ -217,7 +217,7 @@
     border: 1px solid white;
   }
   .results button:hover {
-    background: #f2f4f0;
+    background: var(--surface);
     border-color: #242721;
   }
   img,
@@ -261,6 +261,7 @@
       flex-basis: 100%;
     }
     .results {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       max-height: 48dvh;
     }
   }

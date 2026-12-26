@@ -54,45 +54,64 @@ const summary = (id, state) => ({
   slides: state.publication.slides.length,
   at: state.savedAt,
 });
-// Only read the compact project labels when opening the picker. A missing
-// or stale cache is rebuilt from the project document, never the reverse.
-const summaries = new Map();
-function readSummary(id) {
-  const file = pathFor(id),
-    stat = fs.statSync(file);
-  const tag = stat.mtimeMs + ':' + stat.size;
-  if (summaries.get(id)?.tag === tag) return summaries.get(id).value;
-  const value = summary(id, json(file));
-  summaries.set(id, { tag, value });
-  return value;
+// Loading a picker must not block editing or saving while iCloud fetches a
+// different project. Keep only labels and a cover in memory, never history.
+const catalogCache = new Map();
+async function catalogEntry(projectId, withMedia) {
+  const file = pathFor(projectId);
+  const stat = await fs.promises.stat(file);
+  const tag = [stat.ino, stat.mtimeMs, stat.size].join(':');
+  const cached = catalogCache.get(projectId);
+  if (!withMedia && cached?.tag === tag) return cached.value;
+  const { publication: p, savedAt } = JSON.parse(
+    await fs.promises.readFile(file, 'utf8'),
+  );
+  const first = p.slides[0];
+  const cover =
+    first.materials?.find(Boolean)?.assetId ||
+    first.assetId ||
+    first.artwork?.[0]?.assetId;
+  const image = p.assets.find((a) => a.id === cover) || p.assets[0];
+  const value = {
+    id: p.id,
+    projectId,
+    title: p.title,
+    at: savedAt,
+    slides: p.slides.map((s) => ({ headline: s.headline })),
+    assets: image ? [image] : [],
+  };
+  catalogCache.set(projectId, { tag, value });
+  return withMedia ? { ...value, slides: [], assets: p.assets } : value;
 }
-function catalog(withMedia) {
-  const ids = fs.existsSync('projects')
-    ? fs.readdirSync('projects').filter((k) => uuid.test(k))
-    : [];
-  const projects = [],
+async function catalog(path, res) {
+  let ids = [];
+  try {
+    ids = (await fs.promises.readdir('projects')).filter((i) => uuid.test(i));
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+  }
+  const keys = ['', ...ids],
+    projects = [],
     unavailable = [];
-  for (const projectId of ['', ...ids]) {
-    try {
-      const { publication: p, savedAt } = json(pathFor(projectId));
-      const first = p.slides[0];
-      const cover = first.materials?.find(Boolean)?.assetId || first.assetId;
-      const image = p.assets.find((a) => a.id === cover) || p.assets[0];
-      projects.push({
-        id: p.id,
-        projectId,
-        title: p.title,
-        at: savedAt,
-        slides: withMedia
-          ? []
-          : p.slides.map((s) => ({ headline: s.headline })),
-        assets: withMedia ? p.assets : image ? [image] : [],
-      });
-    } catch {
-      unavailable.push(projectId);
+  // Bound concurrent reads for large libraries and stop on dismissal.
+  let next = 0;
+  async function worker() {
+    while (next < keys.length && !res.destroyed) {
+      const key = keys[next++];
+      try {
+        const p = await catalogEntry(key, path === 'library');
+        projects.push(
+          path === 'projects'
+            ? { id: key, title: p.title, slides: p.slides.length, at: p.at }
+            : p,
+        );
+      } catch {
+        unavailable.push(key);
+      }
     }
   }
-  return { projects, unavailable };
+  await Promise.all(Array.from({ length: Math.min(4, keys.length) }, worker));
+  return { projects: projects.sort((a, b) => b.at - a.at), unavailable };
 }
 // Immutable checkpoints live outside the working project. Keep a rolling
 // window, including the first revision opened after each upgrade.
@@ -242,25 +261,10 @@ const server = createServer(async (req, res) => {
           list.sort((a, b) => b.at - a.at),
         );
       }
-      if (path === 'catalog' || path === 'library')
-        return send(res, 200, catalog(path === 'library'));
-      if (path === 'projects') {
-        const ids = fs.existsSync('projects')
-          ? fs.readdirSync('projects').filter((i) => uuid.test(i))
-          : [];
-        const projects = [],
-          unavailable = [];
-        for (const key of ['', ...ids]) {
-          try {
-            projects.push(readSummary(key));
-          } catch {
-            unavailable.push(key);
-          }
-        }
-        return send(res, 200, {
-          projects: projects.sort((a, b) => b.at - a.at),
-          unavailable,
-        });
+      if (['catalog', 'library', 'projects'].includes(path)) {
+        const result = await catalog(path, res);
+        if (!res.destroyed) send(res, 200, result);
+        return;
       }
       if (path === 'draft')
         return fs.existsSync(file)

@@ -19,6 +19,7 @@ Open `Open Studio.command` in the chosen folder. Use **New project** in the pick
 
 ## Editing and recovery
 
+- Click the project name to search, star or switch projects. To return to the same slide and preview, press Escape, click the backdrop or choose the current project. The list can be closed while it loads. Playback resumes if it was running when you opened the list.
 - **Layout** opens with the current composition's controls. Drag a slider or enter a number. Edits to the current layout save automatically. Choose another layout to preview it with your materials and adjust it before choosing **Apply layout**. **Cancel** or Escape discards the candidate. Each slide remembers its settings for each layout. **Reset** leaves crops, text, padding and background alone.
 - **Motion** controls duration, speed and playback. Expand the extra timing controls for presets and repeats.
 - Use **Type** or press **T** for a title on any media layout. Click the text on the canvas to edit, drag to move it, press Enter to finish or Shift + Enter for a line break. Escape cancels the current typing edit. The title defaults to the slide headline or project name. Intertitle and Poster also accept separate text per photo, with one caption position and size per layout.

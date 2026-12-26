@@ -1,5 +1,6 @@
 <script>
-  import { Folder, FolderOpen, Check, Download } from 'lucide-svelte';
+  import { lightDismiss } from 'studio/lib/light-dismiss.js';
+  import { Folder, FolderOpen, Check, Download, X } from 'lucide-svelte';
   import { outputType } from 'studio/lib/frames.js';
   import { durationOf } from 'studio/lib/layouts.js';
   export let publication, selected, time;
@@ -28,8 +29,12 @@
     batch ? outputType(publication, s) === 'mp4' : format === 'mp4',
   );
   $: seconds = videos.reduce((sum, s) => sum + durationOf(s), 0);
-  $: info =
-    videos.length + ' MP4 / ' + (slides.length - videos.length) + ' PNG';
+  $: info = [
+    videos.length && videos.length + ' MP4',
+    slides.length > videos.length && slides.length - videos.length + ' PNG',
+  ]
+    .filter(Boolean)
+    .join(' / ');
   $: estimate = mb((seconds * target[preset] * 1e6) / 8);
   export function open() {
     if (publication.slides.length === 1) scope = 'slide';
@@ -131,13 +136,15 @@
 </script>
 
 <dialog
+  use:lightDismiss
+  closedby={working || picking ? 'none' : 'closerequest'}
   bind:this={dialog}
   aria-labelledby="export-title"
   on:cancel={(e) => {
     if (working || picking) e.preventDefault();
   }}
 >
-  <div class="heading">
+  <div class="dialog-heading">
     <h2 id="export-title">
       {status.dest
         ? status.done + (status.done === 1 ? ' file saved' : ' files saved')
@@ -146,6 +153,14 @@
           : 'Export'}
     </h2>
     {#if status.dest}<span>{mb(status.bytes)}</span>{/if}
+    {#if !working}<button
+        class="icon-button"
+        aria-label="Close export"
+        disabled={picking}
+        on:click={() => dialog.close()}
+      >
+        <X size={18} />
+      </button>{/if}
   </div>
   {#if status.dest}
     <div class="path" role="status">
@@ -166,7 +181,7 @@
       </div>
     </div>
   {:else}
-    {#if publication.slides.length > 1}<div class="toggle">
+    {#if publication.slides.length > 1}<div class="toggle segments">
         <button aria-pressed={!batch} on:click={() => (scope = 'slide')}>
           Slide {two(selected + 1)}
         </button>
@@ -197,8 +212,7 @@
       </div>
     {/if}
     <p>
-      1080 × 1350{#if videos.length}
-        / H.264 / Silent<br />About {estimate}
+      1080 × 1350{#if videos.length}{' / H.264 / Silent'}<br />About {estimate}
         {batch ? 'for videos combined' : 'for ' + seconds + ' seconds'}{/if}
     </p>
     {#if missing.length}<p role="alert">
@@ -266,19 +280,8 @@
 
 <style>
   dialog {
-    background: white;
-    color: var(--ink);
-    border: none;
-    border-radius: 14px;
-    padding: 24px;
-    width: min(410px, calc(100vw - 24px));
-    box-shadow: 0 12px 70px #0002;
-    font-size: 13px;
+    width: min(420px, calc(100vw - 24px));
   }
-  dialog::backdrop {
-    background: #161a213d;
-  }
-  .heading,
   .row,
   .between,
   footer,
@@ -289,38 +292,16 @@
     align-items: center;
     gap: 10px;
   }
-  .heading {
-    margin-bottom: 20px;
-  }
-  h2 {
-    font-size: 19px;
-    letter-spacing: -0.035em;
-    margin: 0;
-    font-weight: 600;
+  .dialog-heading span {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 12px;
   }
   strong {
     font-weight: 550;
   }
   .toggle {
-    display: flex;
-    background: var(--surface);
-    padding: 3px;
-    border-radius: 8px;
-    margin-bottom: 16px;
-  }
-  .toggle button {
-    flex: 1;
-    border: none;
-    border-radius: 6px;
-    background: none;
-    color: var(--muted);
-    font-weight: 550;
-    padding: 8px;
-  }
-  .toggle button[aria-pressed='true'] {
-    background: white;
-    color: var(--ink);
-    box-shadow: 0 1px 4px #0002;
+    margin-bottom: 18px;
   }
   .row {
     margin-bottom: 10px;
@@ -329,10 +310,10 @@
   select {
     width: 54%;
     padding: 7px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     font-size: 13px;
     background: white;
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
   }
   p {
     margin: 6px 0 0;
@@ -351,7 +332,7 @@
     border: none;
   }
   .folder {
-    border-radius: 6px;
+    border-radius: var(--radius);
     padding: 10px 12px;
     margin-top: 9px;
     width: 100%;
@@ -374,7 +355,7 @@
     overflow-wrap: anywhere;
     justify-content: flex-start;
     background: #f4f5f2;
-    border-radius: 6px;
+    border-radius: var(--radius);
     font-size: 12px;
   }
   .progress {
@@ -391,15 +372,15 @@
     height: 8px;
     margin: 11px 0;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--radius);
     overflow: hidden;
-    accent-color: #245c40;
+    accent-color: var(--ink);
   }
   progress::-webkit-progress-bar {
     background: #e9ece8;
   }
   progress::-webkit-progress-value {
-    background: #245c40;
+    background: var(--ink);
   }
   footer {
     margin-top: 24px;
@@ -409,16 +390,16 @@
   footer button {
     display: flex;
     gap: 7px;
-    padding: 9px 15px;
+    padding: 8px 13px;
     align-items: center;
-    border-radius: 7px;
-    font-weight: 550;
+    border-radius: var(--radius);
+    font-weight: 500;
   }
   [role='alert'] {
     color: #9a311b;
     padding: 10px;
     background: #fff3ed;
-    border-radius: 6px;
+    border-radius: var(--radius);
     margin-top: 14px;
   }
 </style>

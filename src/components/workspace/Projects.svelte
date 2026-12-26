@@ -1,82 +1,158 @@
 <script>
-  import { tick } from 'svelte';
-  import { ChevronDown, Plus, Check } from 'lucide-svelte';
-  import { Star, Search, ArrowRight } from 'lucide-svelte';
-  export let library;
-  let favorites = [],
+  import { tick, onDestroy } from 'svelte';
+  import {
+    ChevronDown,
+    Plus,
+    Check,
+    Star,
+    Search,
+    ArrowRight,
+    X,
+    Monitor,
+  } from 'lucide-svelte';
+  import { lightDismiss } from '../../lib/light-dismiss.js';
+
+  export let library, publication, disabled, ready, flush, rename, suspend;
+  let trigger,
+    box,
+    search,
+    field,
+    opened = false,
+    resume;
+  let projects = [],
+    source = '',
+    favorites = [],
     onlyFavorites = false;
-  const timeFormat = new Intl.DateTimeFormat(undefined, {
+  let mode = '',
+    name = '',
+    query = '',
+    count = 1;
+  let request,
+    navigation,
+    loading = false,
+    pending = '',
+    error = '',
+    listError = '',
+    missing = 0;
+  const date = new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
   });
   function star(id) {
+    const next = favorites.includes(id)
+      ? favorites.filter((n) => n !== id)
+      : [...favorites, id];
     try {
-      const updated = favorites.includes(id)
-        ? favorites.filter((n) => n !== id)
-        : [...favorites, id];
-      localStorage.setItem(library.favorites, JSON.stringify(updated));
-      favorites = updated;
+      localStorage.setItem(library.favorites, JSON.stringify(next));
+      favorites = next;
     } catch {
       error = 'This browser cannot save favorites.';
     }
   }
   function cover(p) {
-    const slide = p.slides[0];
+    const s = p.slides[0];
     const id =
-      slide?.materials?.find(Boolean)?.assetId ||
-      slide?.assetId ||
-      slide?.artwork?.[0]?.assetId;
+      s?.materials?.find(Boolean)?.assetId ||
+      s?.assetId ||
+      s?.artwork?.[0]?.assetId;
     return p.assets.find((a) => a.id === id) || p.assets[0];
   }
-  async function switchLibrary() {
-    await flush();
-    await library.switchLocation();
-  }
-  export let publication, disabled, ready, flush, rename, pause;
-  let box,
-    projects = [],
-    mode = '',
-    name = '',
-    query = '',
-    count = 1,
-    field,
-    pending = false,
-    error = '',
+  async function refresh() {
+    request?.abort();
+    const task = (request = new AbortController());
+    loading = true;
+    listError = '';
     missing = 0;
-  async function run(fn) {
-    if (pending) return;
-    pending = true;
-    error = '';
+    const timeout = setTimeout(() => task.abort(), 15000);
     try {
-      await fn();
-    } catch (e) {
-      error = e.message;
-    } finally {
-      pending = false;
-    }
-  }
-  async function open() {
-    pause();
-    mode = '';
-    query = '';
-    projects = [];
-    missing = 0;
-    box.showModal();
-    await run(async () => {
-      if (ready) await flush();
-      const list = await library.list();
-      try {
-        favorites = JSON.parse(localStorage.getItem(library.favorites) || '[]');
-      } catch {
-        favorites = [];
-      }
-      onlyFavorites = false;
+      const list = await library.list(task.signal);
+      if (request !== task || task.signal.aborted) return;
       projects = list.projects;
       missing = list.unavailable?.length || 0;
-    });
+    } catch (e) {
+      if (request === task) listError = e.message;
+    } finally {
+      clearTimeout(timeout);
+      if (request === task) {
+        if (task.signal.aborted) listError = 'Loading took too long.';
+        loading = false;
+      }
+    }
+  }
+  function stopLoading() {
+    request?.abort();
+    request = null;
+    loading = false;
+  }
+  onDestroy(() => {
+    stopLoading();
+    navigation?.abort();
+  });
+  async function open() {
+    if (opened) return;
+    resume = suspend();
+    mode = query = error = '';
+    if (source !== library.favorites) {
+      source = library.favorites;
+      projects = library.recent || [];
+    }
+    try {
+      const stored = JSON.parse(localStorage.getItem(source));
+      favorites = Array.isArray(stored) ? stored : [];
+    } catch {
+      favorites = [];
+    }
+    onlyFavorites = false;
+    opened = true;
+    const bounds = trigger.getBoundingClientRect();
+    box.style.setProperty('--anchor', Math.max(12, bounds.left) + 'px');
+    await tick();
+    box.showModal();
+    box.querySelector('.list').scrollTop = 0;
+    if (matchMedia('(pointer:fine)').matches)
+      search.focus({ preventScroll: true });
+    else box.focus({ preventScroll: true });
+    // Browsing never waits on a disk save or a remote library.
+    refresh();
+  }
+  function close() {
+    if (pending && !navigation) return;
+    navigation?.abort();
+    navigation = null;
+    pending = '';
+    stopLoading();
+    opened = false;
+    box.close();
+    trigger.focus({ preventScroll: true });
+    resume?.();
+    resume = null;
+  }
+  async function run(label, fn, canCancel = false) {
+    if (pending) return;
+    const controller = canCancel ? new AbortController() : null;
+    navigation = controller;
+    pending = label;
+    error = '';
+    try {
+      if (ready) await flush();
+      controller?.signal.throwIfAborted();
+      await fn(controller?.signal);
+      controller?.signal.throwIfAborted();
+      navigation = null;
+      pending = '';
+      close();
+    } catch (e) {
+      if (controller?.signal.aborted) return;
+      error = e.message;
+      navigation = null;
+      pending = '';
+    }
+  }
+  function choose(p) {
+    if (p.id === publication.id) close();
+    else
+      run('Opening ' + p.title + '…', (signal) => library.go(p, signal), true);
   }
   async function edit(action) {
     name =
@@ -94,24 +170,24 @@
   }
   function submit() {
     if (!name.trim() || pending) return;
-    run(async () => {
-      await flush();
+    run(mode === 'Rename' ? 'Renaming…' : 'Creating project…', async () => {
       if (mode === 'Rename') {
         rename(name.trim());
         await flush();
-        box.close();
-        return;
-      }
-      await library.create({
-        title: name.trim(),
-        copy: mode === 'Duplicate',
-        count,
-      });
-
-      box.close();
+      } else
+        await library.create({
+          title: name.trim(),
+          copy: mode === 'Duplicate',
+          count,
+        });
     });
   }
-  $: visible = projects
+  $: current = ready ? publication : null;
+  $: visible = (
+    current
+      ? [current, ...projects.filter((p) => p.id !== current.id)]
+      : [...projects]
+  )
     .filter(
       (p) =>
         (!onlyFavorites || favorites.includes(p.id)) &&
@@ -119,174 +195,187 @@
     )
     .sort(
       (a, b) =>
+        Number(b.id === current?.id) - Number(a.id === current?.id) ||
         Number(favorites.includes(b.id)) - Number(favorites.includes(a.id)) ||
         (b.at || 0) - (a.at || 0),
     );
 </script>
 
 <button
+  bind:this={trigger}
   title={library.label + ' projects'}
   aria-label="Projects"
   class="current"
+  aria-haspopup="dialog"
+  aria-expanded={opened}
   {disabled}
   on:click={open}
 >
   <span>{ready ? publication.title : 'Projects'}</span><ChevronDown size={15} />
 </button>
 <dialog
-  aria-label="Projects"
+  aria-label={mode ? mode + ' project' : 'Projects'}
   bind:this={box}
-  on:cancel={(e) => {
-    if (pending) e.preventDefault();
-  }}
-  on:close={() => (projects = [])}
+  use:lightDismiss
+  closedby={pending && !navigation ? 'none' : 'closerequest'}
+  on:cancel|preventDefault={close}
 >
-  {#if !mode}
-    <div class="line">
-      <h2>Projects</h2>
-      <button disabled={!ready || pending} on:click={() => edit('New')}>
+  <header class="dialog-heading">
+    <h2>{mode ? mode + ' project' : 'Projects'}</h2>
+    {#if !mode}
+      <button
+        class="new"
+        disabled={!ready || !!pending}
+        on:click={() => edit('New')}
+      >
         <Plus size={14} />New project
       </button>
-    </div>
-    <div class="locations">
-      <strong>{library.label}</strong>
-      {#if library.switchLocation}<button
-          class="quiet"
-          disabled={pending}
-          on:click={() => run(switchLibrary)}
-        >
-          {library.local ? 'Shared' : 'This Mac'}
-          <ArrowRight size={14} />
-        </button>{/if}
-    </div>
+    {/if}
+    <button
+      class="icon-button"
+      aria-label="Close projects"
+      title="Back to editor (Esc)"
+      on:click={close}
+      disabled={!!pending && !navigation}
+    >
+      <X size={18} />
+    </button>
+  </header>
+  {#if !mode}
     <div class="filter">
       <label class="search">
         <Search size={15} /><input
           type="search"
           aria-label="Search projects"
           placeholder="Search projects"
+          bind:this={search}
           bind:value={query}
         />
       </label>
       <button
         class="quiet"
+        title="Show favorites"
         aria-label="Show favorites"
         aria-pressed={onlyFavorites}
         on:click={() => (onlyFavorites = !onlyFavorites)}
       >
-        <Star size={15} />Favorites
+        <Star size={15} fill={onlyFavorites ? 'currentColor' : 'none'} /><span>
+          Favorites
+        </span>
       </button>
     </div>
-    <div class="list">
-      {#each visible as p (p.id)}
-        {@const asset = cover(p)}
-        <div class="row" class:chosen={p.id === publication.id}>
-          <button
-            class="entry"
-            aria-current={p.id === publication.id ? 'page' : undefined}
-            disabled={pending}
-            on:click={() =>
-              run(async () => {
-                if (p.id !== publication.id) {
-                  if (ready) await flush();
-                  await library.go(p);
-                }
-                box.close();
-              })}
+    <div class="list" aria-busy={loading}>
+      {#if opened}
+        {#each visible as p (p.id)}
+          {@const asset = cover(p)}
+          {@const active = p.id === current?.id}
+          <div class="row" class:active>
+            <button
+              class="entry"
+              aria-current={active ? 'page' : undefined}
+              disabled={!!pending}
+              on:click={() => choose(p)}
+            >
+              <span class="cover">
+                {#if asset}
+                  {#if asset.type === 'video/mp4'}<video
+                      src={library.src(asset, p)}
+                      preload="metadata"
+                      muted
+                      playsinline
+                    ></video>
+                  {:else}<img
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      src={library.src(asset, p)}
+                    />{/if}
+                {:else}<b>
+                    {(p.slides[0]?.headline || p.title).slice(0, 2)}
+                  </b>{/if}
+              </span>
+              <span class="name">
+                <strong>{p.title}</strong><small>
+                  {p.slides.length}
+                  {p.slides.length === 1 ? 'slide' : 'slides'}{!active && p.at
+                    ? ' / ' + date.format(new Date(p.at))
+                    : ''}
+                </small>
+              </span>
+              {#if active}<Check size={16} />{/if}
+            </button>
+            <button
+              class="icon-button star"
+              aria-label={'Favorite ' + p.title}
+              aria-pressed={favorites.includes(p.id)}
+              on:click={() => star(p.id)}
+            >
+              <Star
+                size={16}
+                fill={favorites.includes(p.id) ? 'currentColor' : 'none'}
+              />
+            </button>
+            {#if active}<div class="manage">
+                <button disabled={!!pending} on:click={() => edit('Rename')}>
+                  Rename
+                </button>
+                <button disabled={!!pending} on:click={() => edit('Duplicate')}>
+                  Duplicate
+                </button>
+              </div>{/if}
+          </div>
+        {:else}
+          {#if !loading && !listError}<p>
+              {onlyFavorites ? 'No matching favorites' : 'No matching projects'}
+            </p>{/if}
+        {/each}
+      {/if}
+      {#if loading}<p role="status">Updating projects…</p>{/if}
+      {#if listError || missing}
+        <p class="retry" role="alert">
+          {listError
+            ? 'Couldn’t update projects.'
+            : missing + ' unavailable. Check local files.'}<button
+            class="quiet"
+            on:click={refresh}
           >
-            <div class="cover">
-              {#if asset}
-                {#if asset.type === 'video/mp4'}<video
-                    src={library.src(asset, p)}
-                    preload="metadata"
-                    muted
-                    playsinline
-                  ></video>{:else}<img
-                    alt=""
-                    loading="lazy"
-                    src={library.src(asset, p)}
-                  />{/if}
-              {:else}<b>{(p.slides[0].headline || p.title).slice(0, 2)}</b>{/if}
-            </div>
-            <div class="name">
-              <span>{p.title}</span>
-              <small>
-                {p.slides.length}
-                {p.slides.length === 1 ? 'slide' : 'slides'}{p.at
-                  ? ' / ' + timeFormat.format(new Date(p.at))
-                  : ''}
-              </small>
-            </div>
-            {#if p.id === publication.id}<Check size={15} />{/if}
+            Retry
           </button>
-          <button
-            class="star"
-            aria-label={'Favorite ' + p.title}
-            aria-pressed={favorites.includes(p.id)}
-            on:click={() => star(p.id)}
-          >
-            <Star
-              size={16}
-              fill={favorites.includes(p.id) ? 'currentColor' : 'none'}
-            />
-          </button>
-        </div>
-      {:else}<p>
-          {pending
-            ? 'Loading…'
-            : onlyFavorites
-              ? 'No matching favorites'
-              : 'No matching projects'}
-        </p>{/each}
+        </p>
+      {/if}
     </div>
-    {#if missing}<p role="alert">
-        {missing} project unavailable. Check that your project files are downloaded.
-      </p>{/if}
-    <div class="actions">
-      <button
-        class="quiet"
-        disabled={!ready || pending}
-        on:click={() => edit('Duplicate')}
-      >
-        Duplicate
-      </button>
-      <button
-        class="quiet"
-        disabled={!ready || pending}
-        on:click={() => edit('Rename')}
-      >
-        Rename
-      </button>
+    <footer>
+      <span>
+        {#if library.local}<Monitor size={15} />{/if}{library.label}
+      </span>
       {#if library.importFile}<button
-          class="quiet"
-          disabled={pending}
+          disabled={!!pending}
           on:click={() => {
-            box.close();
+            close();
             library.importFile();
           }}
         >
           Import
         </button>{/if}
-      <button class="quiet end" disabled={pending} on:click={() => box.close()}>
-        Close
-      </button>
-    </div>
+      {#if library.switchLocation}<button
+          class="other"
+          disabled={!!pending}
+          on:click={() => run('Connecting…', library.switchLocation, true)}
+        >
+          {library.local ? 'Shared' : 'This Mac'}<ArrowRight size={14} />
+        </button>{/if}
+    </footer>
     {#if library.signOut}<div class="account">
         <span>{library.email}</span><button
-          class="quiet"
-          on:click={() =>
-            run(async () => {
-              await flush();
-              await library.signOut();
-            })}
+          disabled={!!pending}
+          on:click={() => run('Signing out…', library.signOut)}
         >
           Sign out
         </button>
       </div>{/if}
   {:else}
-    <h2>{mode} project</h2>
     <form on:submit|preventDefault={submit}>
-      <label>
+      <label class="field">
         Project name<input
           required
           maxlength="75"
@@ -295,7 +384,8 @@
           placeholder="Untitled"
         />
       </label>
-      {#if mode === 'New'}<label>
+      {#if mode === 'New'}
+        <label class="field">
           Slides<input
             type="number"
             min="1"
@@ -304,33 +394,44 @@
             bind:value={count}
           />
         </label>
-      {:else if mode === 'Duplicate'}<p>
-          Keep the slides and materials. Start a separate edit history.
-        </p>{/if}
+      {:else if mode === 'Duplicate'}
+        <p>Keep the slides and materials. Start a separate edit history.</p>
+      {/if}
       <div class="actions">
         <button
           type="button"
-          class="quiet end"
-          disabled={pending}
-          on:click={() => {
+          class="quiet"
+          disabled={!!pending}
+          on:click={async () => {
             mode = '';
             error = '';
+            await tick();
+            search.focus();
           }}
         >
           Cancel
-        </button><button disabled={!name.trim() || pending}>
+        </button>
+        <button disabled={!name.trim() || !!pending}>
           {mode === 'New' ? 'Create' : mode}
         </button>
       </div>
     </form>
   {/if}
+  {#if pending}<p role="status">{pending}</p>{/if}
   {#if error}<p role="alert">{error}</p>{/if}
 </dialog>
 
 <style>
   .current,
-  .line,
+  .filter,
+  .search,
+  .row,
+  .entry,
+  .manage,
   .actions,
+  footer,
+  .account,
+  footer span,
   button {
     display: flex;
     align-items: center;
@@ -341,250 +442,283 @@
     max-width: 32vw;
     color: inherit;
     font-weight: 600;
-    letter-spacing: -0.035em;
+    letter-spacing: -0.03em;
     white-space: nowrap;
     font-size: 16px;
     background: none;
-    border: none;
+    border: 0;
     padding: 6px;
     margin-left: -6px;
   }
+  .icon-button {
+    justify-content: center;
+  }
   .current:hover,
-  .entry:hover {
-    background: #f2f4ef;
+  .current[aria-expanded='true'],
+  .row:hover,
+  .active {
+    background: var(--surface);
   }
-  .current :global(svg) {
-    flex: none;
+  button :global(svg) {
+    flex-shrink: 0;
   }
-  span {
+  .name,
+  .current span,
+  .account span,
+  .name strong,
+  .name small {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    min-width: 0;
   }
   dialog {
-    padding: 22px;
-    border: none;
-    border-radius: 12px;
-    width: min(548px, 95vw);
-    font-size: 13px;
-    color: var(--ink);
-  }
-  dialog::backdrop {
-    background: #dfe1db;
-  }
-  .line {
-    justify-content: space-between;
-  }
-  button {
-    font-size: 13px;
-    padding: 9px 12px;
-  }
-  h2 {
-    font-size: 20px;
-    letter-spacing: -0.03em;
+    --menu-width: min(434px, 100vw - 24px);
+    position: fixed;
+    inset: calc(var(--bar) - 3px) auto auto
+      min(var(--anchor, 12px), 100vw - var(--menu-width) - 12px);
+    width: var(--menu-width);
     margin: 0;
+    padding: 0;
+    max-height: calc(100dvh - var(--bar) - 12px);
+    font-size: 13px;
   }
-  .list {
-    margin: 18px 0 0;
-    max-height: 48dvh;
-    overflow: auto;
-  }
-  .entry {
-    width: 100%;
-    min-height: 48px;
-    border: none;
-    border-radius: 5px;
-    padding: 8px 10px;
-    background: none;
-    color: inherit;
-    text-align: left;
-  }
-  .entry[aria-current] {
-    background: #ecf1e9;
-  }
-  small {
-    white-space: nowrap;
-    font-size: 12px;
-    color: #596153;
-    margin-left: auto;
-  }
-  i {
-    display: grid;
-    place-items: center;
-    width: 16px;
-  }
-  label,
-  input {
-    display: block;
-  }
-  label,
-  input[type='search'] {
-    margin-top: 16px;
-  }
-  input {
-    padding: 9px;
-    border: 1px solid #c9ccc4;
-    border-radius: 6px;
-    width: 100%;
-    margin-top: 5px;
-  }
-  .actions {
-    margin-top: 20px;
-    border-top: 1px solid #e1e3de;
-    padding-top: 16px;
-  }
-  .end {
-    margin-left: auto;
-  }
-  p {
-    color: #565c54;
-  }
-  p[role='alert'] {
-    color: #923d29;
-  }
-  @media (max-width: 690px) {
-    .current {
-      font-size: 14px;
-      gap: 3px;
-      max-width: min(31vw, calc(100vw - 263px));
-    }
-  }
-
-  .locations,
-  .filter,
-  .search,
-  .row,
-  .account {
+  dialog[open] {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
   }
-  .locations,
-  .account {
-    margin-top: 15px;
-    justify-content: space-between;
+  .dialog-heading {
+    padding: 16px 16px 14px 20px;
+    margin: 0;
+    gap: 10px;
   }
-  .locations strong {
-    font-weight: 550;
-    color: #515750;
+  .dialog-heading h2 {
+    margin-right: auto;
   }
-  .locations button,
-  .account button {
-    padding: 4px 8px;
+  .new,
+  .filter button,
+  .retry button {
     font-size: 12px;
-    border: none;
+    font-weight: 500;
+    height: 32px;
+    padding: 0 10px;
+    gap: 5px;
   }
   .filter {
-    margin-top: 12px;
-  }
-  .filter button {
-    padding: 8px 10px;
-    font-size: 12px;
-  }
-  .filter button[aria-pressed='true'] {
-    background: #20231f;
-    color: white;
+    margin: 0 20px 12px;
+    gap: 8px;
   }
   .search {
-    flex: 1;
-    border: 1px solid #d5d8d2;
-    border-radius: 5px;
     padding: 0 10px;
     min-width: 0;
-    margin: 0;
+    flex: 1;
+    background: var(--surface);
+    border-radius: var(--radius);
+    height: 34px;
+    color: var(--muted);
+  }
+  .search:focus-within {
+    box-shadow: inset 0 0 0 1px var(--edge);
   }
   .search input {
+    color: var(--ink);
     margin: 0;
-    border: none;
-    padding: 8px 0;
-    min-width: 0;
-    outline-offset: 0;
-  }
-  .list {
-    max-height: 42dvh;
-    margin: 12px 0 0;
-  }
-  .row {
-    border-radius: 6px;
-    gap: 2px;
-  }
-  .row.chosen,
-  .entry[aria-current] {
-    background: #eef1ea;
-  }
-  .entry {
-    min-width: 0;
-    gap: 13px;
-  }
-  .entry :global(svg) {
-    flex: none;
-  }
-  .entry .name {
-    min-width: 0;
+    padding: 0;
     flex: 1;
-  }
-  .name span,
-  .name small {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .name span {
-    font-weight: 550;
-    font-size: 14px;
-  }
-  .name small {
-    margin-top: 3px;
-    font-size: 11px;
-  }
-  .star {
+    min-width: 0;
     border: 0;
     background: none;
-    color: #686e64;
-    margin-right: 6px;
-    padding: 9px;
+    outline: 0;
+    font-size: 13px;
   }
-  .star:hover,
-  .star[aria-pressed='true'] {
-    color: #151912;
-    background: #e7ebe3;
+  .search:has(input:focus-visible) {
+    outline: 1px solid var(--ink);
+  }
+  .filter button {
+    height: 34px;
+  }
+  .filter button[aria-pressed='true'] {
+    color: var(--paper);
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+  .list {
+    min-height: 60px;
+    max-height: min(465px, 52dvh);
+    overscroll-behavior: contain;
+    overflow: auto;
+    padding: 0 10px 10px;
+    scroll-padding: 6px;
+  }
+  .row {
+    position: relative;
+    border-radius: var(--radius);
+    padding: 0 7px 0 0;
+    gap: 0;
+  }
+  .row + .row {
+    margin-top: 2px;
+  }
+  .entry {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    gap: 12px;
+    color: inherit;
+    background: none;
+    text-align: left;
+    padding: 10px;
   }
   .cover {
-    width: 48px;
-    height: 60px;
     flex: none;
     display: grid;
     place-items: center;
+    width: 40px;
+    height: 50px;
+    background: var(--line);
     overflow: hidden;
-    border-radius: 3px;
-    background: #e3e7df;
+    border-radius: 2px;
   }
   .cover img,
   .cover video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    min-width: 0;
+    min-height: 0;
+  }
+  .active .cover {
     width: 48px;
     height: 60px;
-    object-fit: cover;
+  }
+  .name {
+    flex: 1;
+  }
+  .active .name {
+    padding-bottom: 22px;
+  }
+  .name strong,
+  .name small {
+    display: block;
+  }
+  strong {
+    font-size: 14px;
+    font-weight: 550;
+    letter-spacing: -0.01em;
+  }
+  small {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+  .manage {
+    position: absolute;
+    bottom: 5px;
+    left: 64px;
+    gap: 2px;
+  }
+  .manage button,
+  footer button,
+  .account button {
+    font-weight: 500;
+    font-size: 12px;
+    padding: 4px 6px;
+    background: none;
+    border: 0;
+    color: inherit;
+  }
+  .manage button:hover,
+  footer button:hover,
+  .account button:hover {
+    text-decoration: underline;
+  }
+  .star {
+    color: var(--muted);
+    flex: none;
+  }
+  .star[aria-pressed='true'] {
+    color: var(--ink);
+  }
+  footer,
+  .account {
+    border-top: 1px solid var(--line);
+    padding: 10px 14px 10px 20px;
+    justify-content: space-between;
+  }
+  footer span,
+  .account span {
+    font-size: 12px;
+    color: var(--muted);
+    margin-right: auto;
+  }
+  .other {
+    gap: 5px;
+  }
+  form {
+    padding: 0 20px 20px;
+    overflow: auto;
   }
   .actions {
-    flex-wrap: wrap;
+    justify-content: flex-end;
   }
-  @media (max-width: 490px) {
-    .actions button {
-      padding: 7px 8px;
+  p {
+    font-size: 12px;
+    color: var(--muted);
+    padding: 0 20px;
+    margin: 0 0 14px;
+  }
+  .list p {
+    margin: 12px 0 4px;
+    padding-inline: 10px;
+  }
+  .retry {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  form p {
+    padding: 0;
+  }
+  @media (max-width: 690px) {
+    .current {
+      margin-left: 0;
+      font-size: 14px;
+      gap: 3px;
+      padding-inline: 3px;
+      max-width: min(33vw, calc(100vw - 242px));
+    }
+    dialog {
+      left: 12px;
+    }
+  }
+  @media (max-width: 425px) {
+    .filter button span {
+      display: none;
+    }
+    .dialog-heading .icon-button {
+      width: 34px;
+      height: 34px;
     }
     .filter button {
-      font-size: 0;
-      gap: 0;
+      padding: 0 9px;
     }
-    .entry {
-      padding: 6px;
+    .star {
+      width: 34px;
+      height: 36px;
+      justify-content: center;
     }
-    .cover,
-    .cover img,
-    .cover video {
-      width: 36px;
-      height: 45px;
+    .dialog-heading {
+      gap: 6px;
+    }
+  }
+  @media (max-height: 520px) {
+    dialog {
+      top: 8px;
+      max-height: calc(100dvh - 16px);
+    }
+    .dialog-heading,
+    footer {
+      padding-block: 7px;
     }
   }
 </style>

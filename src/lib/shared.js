@@ -1,4 +1,4 @@
-export async function api(action, body) {
+export async function api(action, body, signal) {
   const response = await fetch(
     `/api/studio?action=${action}`,
     body
@@ -7,7 +7,7 @@ export async function api(action, body) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         }
-      : {},
+      : { signal },
   );
   const data = await response.json();
   if (!response.ok) {

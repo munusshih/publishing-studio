@@ -68,6 +68,15 @@ try {
   assert.equal(await page.locator('.tile').count(), 5);
   await page.locator('.tile .template-together').nth(4).waitFor();
   assert.equal(await page.locator('.tile .template-together').count(), 5);
+  const picker = page.getByRole('dialog', { name: 'Projects', exact: true });
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await picker.locator('[aria-current="page"]').waitFor();
+  await picker.getByText('Shared', { exact: true }).waitFor();
+  await picker.getByLabel('Search projects').fill('no match');
+  await picker.getByText('No matching projects').waitFor();
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.tile .template-together').count(), 5);
   await page.getByRole('button', { name: /Slide 2:/ }).click();
   const text = page.getByRole('textbox', {
     name: 'Edit headline on slide',

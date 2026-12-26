@@ -101,6 +101,8 @@ const r = await build({
             'X',
             'ArrowUpDown',
             'Plus',
+            'Copy',
+            'Trash',
             'Upload',
             'Play',
             'Pause',

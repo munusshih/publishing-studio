@@ -146,12 +146,7 @@
       await open(data.value, data.revision);
     } else await open(example(), null, true);
   }
-  async function open(content, rev = null, isDirty = false) {
-    conflict = false;
-    notice = '';
-    error = '';
-    leftTab = 'slides';
-    time = 0;
+  async function open(content, rev = null, isDirty = false, signal) {
     content = normalizePublication(content);
     validate(content);
     for (const asset of content.assets) {
@@ -159,6 +154,12 @@
       if (blob && !urls.has(asset.id))
         urls.set(asset.id, URL.createObjectURL(blob));
     }
+    signal?.throwIfAborted();
+    conflict = false;
+    notice = '';
+    error = '';
+    leftTab = 'slides';
+    time = 0;
     savedPaths = new Set(
       rev && !isDirty ? content.assets.map((a) => a.path) : [],
     );
@@ -475,22 +476,27 @@
     await open(content, null, true);
     await flush();
   }
-  async function listProjects() {
-    library = await api('list');
-    const byId = new Map(library.map((p) => [p.id, { ...p, at: p.updatedAt }]));
+  async function listProjects(signal) {
+    const items = await api('list', undefined, signal);
+    signal?.throwIfAborted();
+    const byId = new Map(items.map((p) => [p.id, { ...p, at: p.updatedAt }]));
     for (const draft of await memberDrafts(user.id)) {
       if (draft.dirty)
         byId.set(draft.publication.id, { ...draft.publication, at: draft.at });
     }
+    signal?.throwIfAborted();
+    library = items;
     if (!byId.has(publication.id)) byId.set(publication.id, publication);
     return { projects: [...byId.values()] };
   }
-  async function loadShared(p) {
+  async function loadShared(p, signal) {
     const cached = await read('drafts', user.id + ':publication:' + p.id);
-    if (cached?.dirty) await open(cached.publication, cached.revision, true);
+    signal?.throwIfAborted();
+    if (cached?.dirty)
+      await open(cached.publication, cached.revision, true, signal);
     else {
-      const data = await api('load&id=' + p.id);
-      await open(data.value, data.revision);
+      const data = await api('load&id=' + p.id, undefined, signal);
+      await open(data.value, data.revision, false, signal);
     }
     await flush();
   }
@@ -508,10 +514,11 @@
     switchLocation: deskUrl ? () => location.assign(deskUrl) : null,
     src: (a, p) =>
       a.source === 'library' ? a.path : urls.get(a.id) || fileUrl(p.id, a.path),
+    recent: library,
     list: listProjects,
     go: loadShared,
     create: createDraft,
-    listMedia: async () => (await listProjects()).projects,
+    listMedia: async (signal) => (await listProjects(signal)).projects,
     attach: copyAsset,
     importFile: () => importInput.click(),
     signOut,

@@ -677,26 +677,108 @@ main {
 .record-block input {
   padding: 6px 8px;
 }
-/* Native dialogs keep library and history navigation small. */
+.controls input[type='color'] {
+  width: 33px;
+  height: 25px;
+  padding: 1px;
+  border: 1px solid var(--edge);
+  background: white;
+  cursor: pointer;
+}
+.controls input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.controls input[type='color']::-webkit-color-swatch {
+  border: none;
+}
+.segments {
+  display: flex;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.segments button {
+  flex: 1;
+  border: none;
+  border-radius: 0;
+  padding: 7px 4px;
+  color: var(--muted);
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 500;
+}
+.segments button:hover {
+  color: var(--ink);
+  background: var(--surface);
+}
+.segments button[aria-pressed='true'] {
+  color: var(--paper);
+  background: var(--ink);
+}
+.segments button:focus-visible {
+  outline-offset: -3px;
+}
+/* Modals keep the artwork visible. No overlays enter the exported slide. */
+body:has(dialog[open]) {
+  overflow: hidden;
+}
 dialog {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 25px;
-  width: min(600px, 90vw);
+  border: 0;
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--panel-shadow);
+  width: min(560px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  font-size: 13px;
+  padding: 20px;
+  overscroll-behavior: contain;
 }
 dialog::backdrop {
-  background: #0004;
+  background: rgb(17 19 16 / 28%);
 }
 .dialog-heading {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 24px;
-  margin-bottom: 18px;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 0 16px;
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  background: var(--paper);
 }
-.dialog-heading h2 {
+dialog h2 {
+  margin: 0;
   font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+dialog .field {
+  font-size: 12px;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+dialog .field input:not([type='range']),
+dialog .field select {
+  border-color: var(--edge);
+  border-radius: var(--radius);
+  font-size: 13px;
+  padding: 8px 10px;
+}
+dialog button {
   font-weight: 500;
+}
+dialog button.quiet {
+  border-color: var(--edge);
+}
+dialog [role='alert'] {
+  color: #962909;
+}
+dialog .icon-button {
+  flex-shrink: 0;
 }
 .library-item,
 .snapshot-item {
@@ -1083,12 +1165,6 @@ dialog::backdrop {
   z-index: 60;
   box-shadow: 0 3px 18px #0001;
   max-width: 600px;
-}
-.dialog-heading {
-  margin-bottom: 20px;
-}
-.dialog-heading h2 {
-  margin: 0;
 }
 .workspace-menu > summary.brand {
   gap: 10px;

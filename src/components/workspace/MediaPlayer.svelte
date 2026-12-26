@@ -355,6 +355,15 @@
       if (v === version) error = e.message;
     }
   }
+  // A temporary menu should preserve both a paused frame and a playing loop.
+  export function suspend() {
+    const wasPlaying = running;
+    const atVersion = version;
+    stop();
+    return () => {
+      if (wasPlaying && version === atVersion && !running) play();
+    };
+  }
   export function stop() {
     cancelAnimationFrame(raf);
     frames?.pause();

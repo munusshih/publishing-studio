@@ -114,7 +114,116 @@ try {
   await btn('Orbit 3D').click();
   assert.equal(await field('Angle value').inputValue(), '57');
   await btn('Cancel').click();
-  await btn('Projects').click();
+  // Opening a picker is reversible, even with a stalled storage provider.
+  const picker = page.getByRole('dialog', { name: 'Projects', exact: true });
+  const projects = btn('Projects');
+  const current = picker.locator('[aria-current="page"]');
+  const originalTitle = state().publication.title;
+  const savedDraft = state();
+  const search = page.getByLabel('Search projects');
+  const hide = async () => {
+    await picker.waitFor({ state: 'hidden', timeout: 1200 });
+    assert.ok(await projects.evaluate((el) => el === document.activeElement));
+    assert.deepEqual(state(), savedDraft);
+  };
+  let release;
+  const stalled = new Promise((resolve) => (release = resolve));
+  await page.route('**/catalog', async (route) => {
+    await stalled;
+    await route.abort().catch(() => {});
+  });
+  for (const close of ['escape', 'backdrop', 'button', 'current']) {
+    await projects.click();
+    await current.waitFor({ timeout: 1200 });
+    assert.ok(await btn('Close projects').isEnabled());
+    assert.ok(await btn('New project').isEnabled());
+    assert.ok(
+      await picker.evaluate((node) => {
+        const color = getComputedStyle(node, '::backdrop').backgroundColor;
+        const a = Number(color.split(',')[3]?.replace(')', ''));
+        return a > 0 && a < 0.6;
+      }),
+    );
+    if (close === 'escape') {
+      await search.fill('not a project');
+      await page.keyboard.press('Escape');
+    } else if (close === 'backdrop') await page.mouse.click(4, 194);
+    else if (close === 'current') await current.click();
+    else await btn('Close projects').click();
+    await hide();
+  }
+  release();
+  await page.unroute('**/catalog');
+  await page.route(
+    '**/catalog',
+    (route) => route.fulfill({ status: 503, body: '{}' }),
+    { times: 1 },
+  );
+  await projects.click();
+  await btn('Retry').click();
+  await picker.locator('.list[aria-busy=false]').waitFor();
+  assert.equal(await btn('Retry').count(), 0);
+  await btn('Favorite ' + originalTitle).click();
+  await btn('Show favorites').click();
+  await current.waitFor();
+  await btn('Favorite ' + originalTitle).click();
+  await picker.getByText('No matching favorites').waitFor();
+  await btn('Show favorites').click();
+  await btn('Rename').click();
+  await page.getByLabel('Project name').fill('Dismiss this name');
+  await btn('Cancel').click();
+  await page.keyboard.press('Escape');
+  await hide();
+
+  await page.setViewportSize({ width: 360, height: 715 });
+  await projects.click();
+  const fits = () =>
+    page.getByRole('dialog').evaluate((d) => {
+      const r = d.getBoundingClientRect();
+      return (
+        r.left >= 0 &&
+        r.right <= innerWidth &&
+        r.top >= 0 &&
+        r.bottom <= innerHeight &&
+        d.scrollWidth <= d.clientWidth
+      );
+    });
+  assert.ok(await fits());
+  await btn('Duplicate').click();
+  assert.ok(await fits());
+  await page.keyboard.press('Escape');
+  await hide();
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await btn('Materials').click();
+  for (const trigger of ['Website', 'Reuse a material', 'Export']) {
+    await btn(trigger).click();
+    assert.ok(await fits());
+    await page.mouse.click(5, 125);
+    await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+    assert.deepEqual(state(), savedDraft);
+  }
+
+  // Accidental dismissal cannot hide progress. Explicit cancellation is available.
+  let finishExport;
+  const waiting = new Promise((resolve) => (finishExport = resolve));
+  await page.route('**/export', async (route) => {
+    await waiting;
+    await route.abort().catch(() => {});
+  });
+  await btn('Export').click();
+  await btn('Export MP4').click();
+  const progress = page.getByRole('progressbar', { name: 'Export progress' });
+  await progress.waitFor();
+  await page.mouse.click(6, 8);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  assert.ok(await progress.isVisible());
+  await btn('Cancel export').click();
+  finishExport();
+  await page.getByText('Export cancelled.', { exact: false }).waitFor();
+  await btn('Close export').click();
+  await page.unroute('**/export');
+  await projects.click();
   await btn('New project').click();
   await page.getByLabel('Project name').fill('Second project');
   await btn('Create').click();
@@ -131,9 +240,35 @@ try {
   assert.equal(next.publication.assets.length, 1);
   assert.equal(fs.readdirSync(join(dir, 'assets')).length, 2);
   assert.equal(state().publication.slides[0].layout, 'poster');
+  const secondUrl = page.url();
+  await projects.click();
+  await btn('Rename').click();
+  await page.getByLabel('Project name').fill('Another project');
+  await btn('Rename').click();
+  await picker.waitFor({ state: 'hidden' });
+  await projects.getByText('Another project').waitFor();
+  await saved();
+  await projects.click();
+  await btn('Duplicate').click();
+  await btn('Duplicate').click();
+  await page.waitForURL((url) => url.href !== secondUrl);
+  await saved();
+  await projects.getByText('Another project copy').waitFor();
+  await projects.click();
+  await search.fill('Another project');
+  await picker.locator('.entry').nth(1).waitFor();
+  assert.equal(await picker.locator('.entry').count(), 2);
+  await picker.locator('.entry').nth(1).click();
+  await page.waitForURL(secondUrl);
+  await saved();
+  await projects.click();
+  await picker.getByText(originalTitle, { exact: true }).click();
+  await page.waitForURL((url) => !url.searchParams.has('project'));
+  await saved();
+  assert.deepEqual(state(), savedDraft);
   assert.deepEqual(errors, []);
   console.log(
-    'Verified isolated desk, real material gallery, preview cancellation, typing, canvas controls, reload and cross-project reuse.',
+    'Verified isolated desk, real material gallery, preview cancellation, typing, canvas controls, reload, cross-project reuse, slow picker dismissal, offline retry, search, favorites, rename, duplication and return.',
   );
 } finally {
   await b?.close();

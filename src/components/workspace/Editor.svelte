@@ -1,4 +1,5 @@
 <script>
+  import { lightDismiss } from '../../lib/light-dismiss.js';
   import SocialMark from './SocialMark.svelte';
   import { PanelLeft, PanelRight } from 'lucide-svelte';
   let inspector,
@@ -45,6 +46,9 @@
   import { tick } from 'svelte';
   import {
     Play,
+    Plus,
+    Copy,
+    Trash,
     Download,
     Pause,
     RotateCcw,
@@ -252,6 +256,10 @@
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
+  function suspend() {
+    closeMenus();
+    return player?.suspend();
+  }
   export function pause() {
     closeMenus();
     player?.stop();
@@ -439,7 +447,7 @@
     ready={connected}
     disabled={opening || !!busy}
     {flush}
-    {pause}
+    {suspend}
     {rename}
     {library}
   />
@@ -666,13 +674,13 @@
                 disabled={publication.slides.length >= 20}
                 on:click={() => slideAction('Add slide')}
               >
-                Add slide
+                <Plus size={14} />Add slide
               </button>
               <button
                 disabled={publication.slides.length >= 20}
                 on:click={() => slideAction('Duplicate slide')}
               >
-                Duplicate slide
+                <Copy size={14} />Duplicate slide
               </button>
               <button
                 aria-label="Move slide earlier"
@@ -706,7 +714,7 @@
                   removeDialog.showModal();
                 }}
               >
-                Remove slide…
+                <Trash size={14} />Remove slide…
               </button>
             </div>
           </details>
@@ -850,7 +858,7 @@
       {/key}
     </aside>
   </main>{/if}
-<dialog bind:this={removeDialog} aria-label="Remove slide">
+<dialog use:lightDismiss bind:this={removeDialog} aria-label="Remove slide">
   <h2>Remove slide {two(selected + 1)}?</h2>
   <p>You can undo this from Recent edits.</p>
   <div>
@@ -862,7 +870,7 @@
   </div>
 </dialog>
 
-<dialog bind:this={resetDialog} aria-labelledby="reset-title">
+<dialog use:lightDismiss bind:this={resetDialog} aria-labelledby="reset-title">
   <h2 id="reset-title">Reset slide {two(selected + 1)}?</h2>
   <p>
     Restore the original layout, materials and timing for this slide. You can
@@ -952,7 +960,7 @@
   .undogroup button,
   summary {
     height: 34px;
-    border-radius: 6px;
+    border-radius: var(--radius);
   }
   summary {
     padding: 0 11px;
@@ -983,7 +991,7 @@
     padding: 8px 15px;
     margin-left: 9px;
     font-weight: 550;
-    border-radius: 7px;
+    border-radius: var(--radius);
     font-size: 13px;
     line-height: 18px;
   }
@@ -992,13 +1000,11 @@
     right: 0;
     top: calc(100% + 7px);
     border: 1px solid #dadcd7;
-    border-radius: 10px;
+    border-radius: var(--panel-radius);
     z-index: 6;
     width: min(315px, calc(100vw - 22px));
     background: white;
-    box-shadow:
-      0 6px 26px #151c1714,
-      0 2px 4px #151c1708;
+    box-shadow: var(--panel-shadow);
   }
   .naming form {
     padding: 16px;
@@ -1016,7 +1022,7 @@
   .naming button {
     padding: 7px 10px;
     font-size: 13px;
-    border-radius: 6px;
+    border-radius: var(--radius);
   }
   .naming input {
     flex: 1;
@@ -1056,13 +1062,19 @@
     overflow: auto;
     overscroll-behavior: contain;
   }
+  .records p {
+    margin: 0;
+    padding: 12px 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
   .records button {
     width: 100%;
     gap: 10px;
     min-height: 38px;
   }
   .records button[aria-pressed='true'] {
-    background: #edf1e9;
+    background: var(--surface);
   }
   .records time,
   .records small {
@@ -1115,6 +1127,9 @@
   .rail-title b {
     font-weight: 600;
   }
+  .slideMenu button :global(svg) {
+    flex: none;
+  }
   .rail-title summary {
     width: 30px;
     height: 30px;
@@ -1130,17 +1145,19 @@
     max-height: 48dvh;
     overflow: auto;
     top: calc(100% + 3px);
-    width: 143px;
+    width: min(144px, calc(100vw - 24px));
     padding: 5px;
   }
   .slideMenu button {
+    display: flex;
     width: 100%;
     gap: 9px;
     font-size: 12px;
-    padding: 10px 8px;
+    padding: 10px 6px;
   }
   .slideMenu button:last-child {
     border-top: 1px solid var(--line);
+    color: #9d3327;
     margin-top: 3px;
     border-radius: 0;
   }
@@ -1218,17 +1235,7 @@
     box-shadow: 0 1px 3px #242a200e;
   }
   dialog {
-    width: min(352px, calc(100vw - 24px));
-    border: none;
-    border-radius: 12px;
-    padding: 23px;
-  }
-  dialog::backdrop {
-    background: #15171b40;
-  }
-  h2 {
-    font-size: 17px;
-    margin: 0;
+    width: min(360px, calc(100vw - 24px));
   }
   dialog p {
     font-size: 13px;
@@ -1262,6 +1269,9 @@
     }
     main {
       grid-template-columns: 155px minmax(0, 1fr) 269px;
+    }
+    .slideMenu .popover {
+      width: 141px;
     }
     summary {
       padding-inline: 7px;
@@ -1307,6 +1317,7 @@
       display: none;
     }
     .slideMenu .popover {
+      width: 152px;
       right: auto;
       left: 0;
       top: auto;
@@ -1357,7 +1368,7 @@
       content: '';
       width: 7px;
       height: 7px;
-      border-radius: 7px;
+      border-radius: var(--radius);
       background: #8b783a;
     }
     .sync.warning::before {

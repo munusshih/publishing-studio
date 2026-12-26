@@ -1,6 +1,7 @@
 <script>
   import { onDestroy } from 'svelte';
-  import { Globe, X } from 'lucide-svelte';
+  import { lightDismiss } from '../../lib/light-dismiss.js';
+  import { X } from 'lucide-svelte';
   import { durationOf } from '../../lib/layouts.js';
   export let onCapture;
   export let endpoint = '/api/studio?action=capture';
@@ -81,14 +82,15 @@
 </script>
 
 <dialog
+  use:lightDismiss
   bind:this={node}
   on:cancel|preventDefault={cancel}
   aria-label="Website recording"
 >
   <div class="dialog-heading">
-    <h2><Globe size={19} /> Website</h2>
+    <h2>Record website</h2>
     <button class="icon-button" aria-label="Close website" on:click={cancel}>
-      <X size={17} />
+      <X size={18} />
     </button>
   </div>
   <form on:submit|preventDefault={submit}>
@@ -97,7 +99,7 @@
         Website address<input
           required
           maxlength="2048"
-          placeholder="https://munusshih.com"
+          placeholder="https://"
           bind:value={url}
         />
       </label>
@@ -120,22 +122,26 @@
         </label>
       </div>
       <label class="field">
-        Link to click first (optional)<input
+        Follow link (optional)<input
           maxlength="120"
           placeholder="Visible link text, such as Work"
           bind:value={click}
         />
       </label>
       <p>
-        Preview records {duration} seconds in the background. Use a public page and
-        a link on the same site. The URL is saved with the clip.
+        Record {duration} seconds from a public page. Links must stay on the same
+        site. The clip includes its source URL.
       </p>
     </fieldset>
     {#if error}<p role="alert">{error}</p>{/if}
     {#if recording}<progress></progress>
       <p role="status">Recording the page…</p>
       <button type="button" class="quiet" on:click={cancel}>Cancel</button>
-    {:else}<button type="submit">Preview website</button>{/if}
+    {:else}<footer>
+        <button class="quiet" type="button" on:click={cancel}>
+          Cancel
+        </button><button type="submit">Preview website</button>
+      </footer>{/if}
   </form>
 </dialog>
 
@@ -176,8 +182,9 @@
     width: 100%;
     accent-color: var(--ink);
   }
-  form button {
-    width: 100%;
-    padding: 12px;
+  footer {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
   }
 </style>

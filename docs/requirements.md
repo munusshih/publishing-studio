@@ -14,6 +14,14 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 These decisions change the implementation approach and interface. They do not cancel Google authentication, shared storage, carousel editing, animated templates, video export, or publishing history. A minimal setup still has to deliver the requested cooperative publishing workflow.
 
+## Returning to the canvas
+
+The project picker opens below the project title over a translucent backdrop. It shows the working project immediately, keeps the last available list in memory and refreshes separately from autosave. Dismiss it with the close button, Escape, the backdrop or the current project. Returning preserves the selected slide, layout preview and playback state. Switching projects waits for a successful draft save. The Mac service caches cover metadata and reads changed documents asynchronously with up to four concurrent reads. Browsing alone does not write project data.
+
+Inspector sections share field alignments, headings and selection styles. Dialogs share a backdrop, typography and dismissal behavior. An active Mac export requires explicit cancellation.
+
+Tested in Chrome at nine viewport sizes, including delayed and failed reads, canceled edits, switching, keyboard focus restoration, favorites and batch export on an isolated copy. Browser tests use simulated team storage.
+
 ## Layout controls and direct text editing
 
 All 35 media layouts have controls specific to their composition. For example, Orbit 3D exposes angle, spacing, image size, tilt, depth and rotation. Gallery supports horizontal and vertical movement. The inspector shows the selected layout's controls first. Numeric parameters have both a slider and an exact input. A candidate uses the same controls, with an explicit apply or cancel. A slide keeps its overrides by layout, so switching back recovers the previous adjustments. Older slides use the existing geometry until edited.

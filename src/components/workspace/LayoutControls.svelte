@@ -197,7 +197,7 @@
     width: 55%;
     padding: 5px 7px;
     border-radius: 4px;
-    height: 29px;
+    height: 30px;
   }
   .paper {
     border-top: 1px solid var(--line);
@@ -209,20 +209,6 @@
     font:
       11px ui-monospace,
       monospace;
-  }
-  input[type='color'] {
-    width: 33px;
-    height: 25px;
-    border: 1px solid #cdcfc8;
-    background: white;
-    cursor: pointer;
-    padding: 1px;
-  }
-  input[type='color']::-webkit-color-swatch-wrapper {
-    padding: 0;
-  }
-  input[type='color']::-webkit-color-swatch {
-    border: none;
   }
   input[type='checkbox'] {
     margin: 0;
