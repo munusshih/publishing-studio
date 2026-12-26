@@ -6,6 +6,12 @@
     setOptions,
   } from '../../lib/layout-options.js';
   import { resolveAppearance } from '../../lib/appearance.js';
+  import BackgroundControls from './BackgroundControls.svelte';
+  export let library, resolveAsset, onApply;
+  let background;
+  export function editBackground() {
+    return background?.open();
+  }
   import ValueSlider from './ValueSlider.svelte';
   export let slide, publication, onChange;
   $: specs = controlsFor[slide.layout];
@@ -130,21 +136,16 @@
       value={slide.gap || 0}
       onValue={(v) => change('gap', v)}
     />
-    <label>
-      Background
-      <span>
-        {resolveAppearance(publication, slide).background.toUpperCase()}
-        <input
-          type="color"
-          value={resolveAppearance(publication, slide).background}
-          on:input={(e) =>
-            change('settings', {
-              ...slide.settings,
-              background: e.currentTarget.value,
-            })}
-        />
-      </span>
-    </label>
+    <BackgroundControls
+      bind:this={background}
+      {library}
+      {resolveAsset}
+      {publication}
+      {slide}
+      base={resolveAppearance(publication, slide).background}
+      temporaryAsset={slide.trialAsset}
+      {onApply}
+    />
   </div>
 </section>
 
@@ -153,8 +154,7 @@
     padding: 0 0 12px;
   }
   header,
-  label,
-  span {
+  label {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -203,12 +203,6 @@
     border-top: 1px solid var(--line);
     padding-top: 8px;
     margin-top: 10px;
-  }
-  span {
-    gap: 10px;
-    font:
-      11px ui-monospace,
-      monospace;
   }
   input[type='checkbox'] {
     margin: 0;

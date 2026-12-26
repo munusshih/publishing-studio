@@ -201,6 +201,7 @@
       data.doc.slides.find((s) => s.id === slide.id) || {
         ...slide,
         materials: [],
+        backdrop: undefined,
         layout: 'sequence',
         motion: 'smooth',
         duration: 10,
@@ -271,6 +272,11 @@
       const result = await r.json();
       if (!r.ok) throw Error(result.error || 'Could not open this backup.');
       goProject(result.id);
+    },
+    storeBackground: async (file) => {
+      const entry = await prepareFile(file);
+      await attach([entry]);
+      return entry.asset;
     },
     listMedia: async (signal) => (await listing('library', signal)).projects,
     src: fileUrl,

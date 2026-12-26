@@ -1,3 +1,4 @@
+import { drawPaper, marginOf, movingPaper, validatePaper } from './backdrop.js';
 import { optionsOf, reversePath, validateOptions } from './layout-options.js';
 import {
   arrange,
@@ -201,18 +202,20 @@ export function fitOf(slide, index) {
 }
 export function isMoving(content, slide) {
   return (
-    mediaLayout(slide) &&
     slide.motion !== 'freeze' &&
-    (beatsOf(slide).length > 1 ||
-      (slide.layout === 'chapter' && slide.materials?.some(Boolean)) ||
-      (slide.layout === 'ticker' && slide.materials?.some(Boolean)) ||
-      (slide.layout === 'pan' && slide.materials?.some(Boolean)) ||
-      framesOf(slide).some((_, i) =>
-        content.assets.some(
-          (a) =>
-            a.id === slide.materials?.[i]?.assetId && a.type === 'video/mp4',
-        ),
-      ))
+    (movingPaper(content, slide.backdrop) ||
+      (mediaLayout(slide) &&
+        (beatsOf(slide).length > 1 ||
+          (slide.layout === 'chapter' && slide.materials?.some(Boolean)) ||
+          (slide.layout === 'ticker' && slide.materials?.some(Boolean)) ||
+          (slide.layout === 'pan' && slide.materials?.some(Boolean)) ||
+          framesOf(slide).some((_, i) =>
+            content.assets.some(
+              (a) =>
+                a.id === slide.materials?.[i]?.assetId &&
+                a.type === 'video/mp4',
+            ),
+          ))))
   );
 }
 export function setLayout(slide, layout) {
@@ -250,6 +253,7 @@ export function putMaterial(slide, index, asset) {
 }
 export function validateLayout(slide, assets) {
   validateOptions(slide.layoutOptions);
+  validatePaper(slide.backdrop, assets);
   const positions = slide.textPositions;
   if (
     positions !== undefined &&
@@ -624,30 +628,45 @@ function compose(slide, t, o) {
   }));
 }
 
-export function drawLayout(ctx, slide, sources, background, seconds) {
-  ctx.fillStyle = background;
-  ctx.fillRect(0, 0, 1080, 1350);
+export function drawLayout(
+  ctx,
+  slide,
+  sources,
+  background,
+  seconds,
+  paperSource,
+) {
   const t = Math.min(1, Math.max(0, seconds / durationOf(slide)));
+  drawPaper(ctx, slide.backdrop, background, t, paperSource);
+  if (!mediaLayout(slide)) return [];
   const shots = placements(slide, t);
-  if (shots[0]?.offset !== undefined || shots[0]?.quad) {
-    for (const s of shots)
-      s.crop = JSON.stringify([slide.materials[s.i], slide.gap]);
-    drawGallery(ctx, shots, sources, (target, p) =>
-      drawMaterial(target, slide, sources, p),
-    );
-    return hasTitle(slide)
-      ? drawType(ctx, slide, background, { i: 0, p: t, k: 0, n: 1 })
-      : [];
-  }
+  const gallery = shots[0]?.offset !== undefined || shots[0]?.quad;
   const typeBeat = shots[0]?.typeBeat || {
-    i: shots[0]?.i || 0,
+    i: gallery ? 0 : shots[0]?.i || 0,
     p: t,
     k: 0,
     n: 1,
   };
   const chapter = slide.layout === 'chapter';
   const boxes = chapter ? drawType(ctx, slide, background, typeBeat) : [];
-  for (const p of shots) drawMaterial(ctx, slide, sources, p);
+  const inset = marginOf(slide);
+  if (inset) {
+    ctx.save();
+    ctx.translate(inset, inset * 1.25);
+    const scale = 1 - inset / 540;
+    ctx.scale(scale, scale);
+    ctx.beginPath();
+    ctx.rect(0, 0, 1080, 1350);
+    ctx.clip();
+  }
+  if (gallery) {
+    for (const s of shots)
+      s.crop = JSON.stringify([slide.materials[s.i], slide.gap]);
+    drawGallery(ctx, shots, sources, (target, p) =>
+      drawMaterial(target, slide, sources, p),
+    );
+  } else for (const p of shots) drawMaterial(ctx, slide, sources, p);
+  if (inset) ctx.restore();
   if (!chapter && (withType(slide.layout) || hasTitle(slide)))
     return drawType(ctx, slide, background, typeBeat);
   return boxes;

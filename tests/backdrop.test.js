@@ -1,0 +1,156 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  palettes,
+  gradients,
+  patterns,
+  drawPaper,
+  validatePaper,
+  marginOf,
+  paperTone,
+  pairForTone,
+} from '../src/lib/backdrop.js';
+import { photoColors } from '../src/lib/photo-colors.js';
+import { outputType } from '../src/lib/frames.js';
+import { beatsOf, videoTime, frameAt, isMoving } from '../src/lib/layouts.js';
+import { duplicateSlide } from '../src/lib/publication.js';
+import { applyAppearance, applyTheme } from '../src/lib/appearance.js';
+import { materialAt, paperDelta } from '../src/lib/canvas-edit.js';
+
+const assets = [
+  { id: 'a', type: 'image/jpeg' },
+  { id: 'b', type: 'video/mp4' },
+];
+const photo = { style: 'media', assetId: 'a' };
+const video = { style: 'media', assetId: 'b' };
+const slide = {
+  layout: 'full',
+  duration: 10,
+  motion: 'smooth',
+  materials: [{ assetId: 'a' }],
+};
+const colors = palettes[0];
+test('a moving background animates a static or empty composition without a new beat', () => {
+  const p = { assets };
+  for (const style of [...Object.keys(gradients), ...Object.keys(patterns)]) {
+    const backdrop = { style, colors };
+    validatePaper(backdrop, assets);
+    const s = { ...slide, backdrop };
+    assert.equal(outputType(p, s), style in patterns ? 'mp4' : 'png');
+    assert.equal(outputType(p, { ...s, output: 'png' }), 'png');
+    assert.equal(outputType(p, { ...s, motion: 'freeze' }), 'png');
+    assert.equal(isMoving(p, { backdrop }), style in patterns);
+  }
+  const s = { ...slide, backdrop: video };
+  assert.equal(outputType(p, s), 'mp4');
+  assert.equal(outputType(p, { ...s, backdrop: photo }), 'png');
+  const sequence = {
+    ...slide,
+    layout: 'sequence',
+    materials: [...slide.materials, ...slide.materials],
+  };
+  assert.deepEqual(
+    beatsOf(sequence),
+    beatsOf({ ...sequence, backdrop: video }),
+  );
+  assert.equal(videoTime({ ...sequence, backdrop: video }, -1, 7, 20), 14);
+  assert.equal(frameAt({ ...s, motion: 'steps', rate: 4 }, 3.64), 3.5);
+});
+test('paper inputs only allow known assets, colors and bounded controls', () => {
+  validatePaper(
+    { ...video, effect: 'soft', x: 40, y: 32, zoom: 160, margin: 8 },
+    assets,
+  );
+  for (const bad of [
+    null,
+    [],
+    {},
+    { ...video, assetId: 'unknown' },
+    { ...photo, zoom: 70 },
+    { ...photo, effect: 'url(foo)' },
+    { ...photo, x: NaN },
+    { ...video, margin: 300 },
+    { style: 'linear', colors: ['red', '#123456'] },
+    { style: 'rings', colors, cycles: 0 },
+    { style: 'linear', colors, angle: 370 },
+    { style: 'toString', colors },
+    { style: 'halo', colors, assetId: 'a' },
+  ])
+    assert.throws(() => validatePaper(bad, assets), /background/);
+});
+test('margin hit testing and media crops agree with the drawing surface', () => {
+  const s = { ...slide, backdrop: photo };
+  assert.equal(marginOf(slide), 0);
+  assert.ok(marginOf(s) > 0);
+  assert.equal(materialAt(s, 0, 10, 20), undefined);
+  assert.equal(materialAt(s, 0, 540, 675).i, 0);
+  assert.equal(
+    materialAt({ ...s, backdrop: { ...photo, margin: 0 } }, 0, 10, 20).i,
+    0,
+  );
+  assert.equal(
+    marginOf({
+      ...s,
+      layout: 'orbit',
+      materials: [...slide.materials, ...slide.materials],
+    }),
+    0,
+  );
+  const source = { naturalWidth: 2000, naturalHeight: 1000 };
+  assert.deepEqual(paperDelta(photo, source, 162, -50, false), {
+    x: 40,
+    y: 50,
+  });
+  assert.deepEqual(paperDelta(photo, source, 0, -600, true), { zoom: 200 });
+});
+test('animated patterns loop seamlessly and accept an early animation timestamp', () => {
+  const record = (style, t) => {
+    const commands = [];
+    const ctx = new Proxy(
+      {},
+      {
+        get:
+          (_, key) =>
+          (...args) => {
+            if (key === 'arc') assert.ok(args[2] >= 0);
+            commands.push([key, ...args]);
+            return { addColorStop() {} };
+          },
+      },
+    );
+    drawPaper(ctx, { style, colors }, '#ffffff', t);
+    return JSON.stringify(commands);
+  };
+  for (const style of Object.keys(patterns)) {
+    assert.equal(record(style, 0), record(style, 1));
+    assert.equal(record(style, 0), record(style, -0.00001));
+    assert.notEqual(record(style, 0), record(style, 0.42));
+  }
+});
+test('the sampled palette skips transparent pixels, has distinct values and leaves custom colors alone', () => {
+  const pair = photoColors(
+    new Uint8ClampedArray([255, 0, 0, 0, 24, 45, 108, 255]),
+  );
+  assert.equal(photoColors(new Uint8ClampedArray(12)), undefined);
+  assert.notEqual(pair[0], pair[1]);
+  assert.notDeepEqual(pair, pairForTone(pair, paperTone('#ffffff')));
+  assert.notDeepEqual(pair, pairForTone(pair, paperTone('#101010')));
+  assert.deepEqual(pair, pairForTone(pair, paperTone('')));
+});
+test('copying or resetting a single background does not change another slide', () => {
+  const p = { settings: {}, slides: [{ ...slide, settings: {} }] };
+  applyAppearance(p, 0, 'slide', { backdrop: { style: 'drift', colors } });
+  duplicateSlide(p, 0);
+  p.slides[0].backdrop.colors[0] = '#000000';
+  assert.equal(p.slides[1].backdrop.colors[0], colors[0]);
+  applyTheme(p, 0, 'slide', 'ink');
+  assert.equal(p.slides[0].backdrop, undefined);
+  assert.equal(p.slides[1].backdrop.style, 'drift');
+  applyAppearance(p, 0, 'series', { backdrop: photo });
+  assert.deepEqual(
+    p.slides.map((s) => s.backdrop),
+    [photo, photo],
+  );
+  applyAppearance(p, 0, 'series', { background: '#ffaa55' });
+  assert.equal(p.slides[1].backdrop, undefined);
+});

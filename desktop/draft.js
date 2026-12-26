@@ -231,7 +231,8 @@ function label(a, b) {
   if (a.motion !== b.motion) return 'Animation';
   if (a.speed !== b.speed) return 'Speed';
   if (a.transition !== b.transition) return 'Transition';
-  if (!equal(a.settings, b.settings)) return 'Background';
+  if (!equal(a.settings, b.settings) || !equal(a.backdrop, b.backdrop))
+    return 'Background';
   if (a.duration !== b.duration) return 'Duration';
   if (a.passes !== b.passes) return 'Repeats';
   if (a.output !== b.output) return 'Output';

@@ -54,6 +54,7 @@
     const s = p.slides[0];
     const id =
       s?.materials?.find(Boolean)?.assetId ||
+      s?.backdrop?.assetId ||
       s?.assetId ||
       s?.artwork?.[0]?.assetId;
     return p.assets.find((a) => a.id === id) || p.assets[0];

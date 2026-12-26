@@ -69,6 +69,7 @@ async function catalogEntry(projectId, withMedia) {
   const first = p.slides[0];
   const cover =
     first.materials?.find(Boolean)?.assetId ||
+    first.backdrop?.assetId ||
     first.assetId ||
     first.artwork?.[0]?.assetId;
   const image = p.assets.find((a) => a.id === cover) || p.assets[0];

@@ -3,8 +3,10 @@ import { exportMaterial } from 'studio/lib/materials.js';
 globalThis.renderSlide = async ({ doc, i, format, time, bitrate }) => {
   const slide = doc.slides[i],
     urls = new Map();
-  const assets = doc.assets.filter((a) =>
-    slide.materials.some((m) => m?.assetId === a.id),
+  const assets = doc.assets.filter(
+    (a) =>
+      a.id === slide.backdrop?.assetId ||
+      slide.materials.some((m) => m?.assetId === a.id),
   );
   try {
     await Promise.all(

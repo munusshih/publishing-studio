@@ -220,6 +220,18 @@ try {
   await panel('Layout');
   await page.getByRole('button', { name: 'Text', exact: true }).click();
   await page.locator('.preview-viewport .template-together').waitFor();
+  const clickButton = (name) =>
+    page.getByRole('button', { name, exact: true }).click();
+  await clickButton('Background options');
+  await clickButton('Rings background');
+  const paper = page.locator('.preview-viewport .paper-layer');
+  await paper.waitFor();
+  await clickButton('Export');
+  const textClip = await downloadSlide('mp4');
+  assert.equal(textClip.toString('ascii', 4, 8), 'ftyp');
+  await clickButton('Close dialog');
+  await clickButton('Solid');
+  await paper.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Horizontal', exact: true }).click();
   await panel('Materials');
   await page.locator('.material img').nth(1).waitFor();

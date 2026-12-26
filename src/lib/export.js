@@ -31,22 +31,46 @@ export async function exportImage(
       palettes,
       { scaled: false },
     );
-    await preview.renderAt(0);
+    await preview.renderAt(time);
     const { toCanvas } = await import('html-to-image');
     const canvas = await toCanvas(preview.root, {
       width: preview.root.offsetWidth,
       height: preview.root.offsetHeight,
       pixelRatio: 1,
       skipFonts: true,
-      filter: (node) => !node.dataset?.editor,
+      filter: (node) =>
+        !node.dataset?.editor && node !== preview.backgroundCanvas,
       style: { transform: 'none' },
     });
+    // Rasterize the editable text and artwork once, then composite each
+    // background frame behind it. Never include the editor or its controls.
+    const output = preview.backgroundCanvas
+      ? document.createElement('canvas')
+      : canvas;
+    if (output !== canvas) {
+      output.width = canvas.width;
+      output.height = canvas.height;
+    }
+    const composite = async (at) => {
+      if (!preview.backgroundCanvas) return;
+      await preview.renderAt(at);
+      const ctx = output.getContext('2d');
+      ctx.drawImage(
+        preview.backgroundCanvas,
+        0,
+        0,
+        output.width,
+        output.height,
+      );
+      ctx.drawImage(canvas, 0, 0);
+    };
     if (type === 'mp4') {
       const { encode } = await import('./motion.js');
-      return await encode(canvas, durationOf(slide), () => {}, progress);
+      return await encode(output, durationOf(slide), composite, progress);
     }
+    await composite(time);
     return await new Promise((resolve, reject) =>
-      canvas.toBlob(
+      output.toBlob(
         (b) => (b ? resolve(b) : reject(new Error('Image export failed.'))),
         type === 'png' ? 'image/png' : 'image/jpeg',
         0.92,

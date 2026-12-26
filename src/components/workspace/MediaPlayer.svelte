@@ -1,5 +1,7 @@
 <script>
   import { onMount, onDestroy, tick } from 'svelte';
+  import { movingPaper, marginOf } from '../../lib/backdrop.js';
+  import { hasTitle } from '../../lib/choreography.js';
   import { loadFrames } from '../../lib/frames.js';
   import {
     framesOf,
@@ -22,7 +24,7 @@
   export let resolveAsset;
   export let thumbnail = false;
   export let time = 0;
-  import { materialAt, cropDelta } from '../../lib/canvas-edit.js';
+  import { materialAt, cropDelta, paperDelta } from '../../lib/canvas-edit.js';
   import { optionsOf, setOptions } from '../../lib/layout-options.js';
   import { resolveAppearance } from '../../lib/appearance.js';
   import { titleOf } from '../../lib/choreography.js';
@@ -154,6 +156,7 @@
     setOptions(copy, gesture.patch);
     restyle(copy);
   }
+  export let onBackground = null;
   export let onEdit = null,
     onSelect = null;
   let gesture = null;
@@ -168,6 +171,7 @@
     if (!onEdit || !frames || thumbnail || e.button !== 0 || !e.isPrimary)
       return;
     const [x, y] = point(e);
+    const resume = running;
     stop();
     if (editor) {
       input?.blur();
@@ -181,9 +185,25 @@
       return;
     }
     hot = null;
-    const hit = materialAt(slide, time, x, y);
-    if (!hit) return;
-    if (!frames.source(hit.i)) return;
+    const hit = materialAt(slide, time, x, y, frames.source);
+    if (!hit || !frames.source(hit.i)) {
+      if (frames.paperSource && onBackground) {
+        canvas.setPointerCapture(e.pointerId);
+        gesture = {
+          id: e.pointerId,
+          paper: true,
+          x,
+          y,
+          zoom: e.shiftKey,
+          resume,
+          patch: null,
+        };
+      } else {
+        onBackground?.();
+        if (resume) play();
+      }
+      return;
+    }
     canvas.setPointerCapture(e.pointerId);
     gesture = { id: e.pointerId, hit, x, y, zoom: e.shiftKey, patch: null };
   }
@@ -195,14 +215,31 @@
     if (!gesture.patch && Math.hypot(dx, dy) < 4) return;
     if (gesture.box) return dragType(dx, dy);
     const { hit, zoom } = gesture;
+    if (gesture.paper) {
+      gesture.patch = paperDelta(
+        slide.backdrop,
+        frames.paperSource,
+        dx,
+        dy,
+        zoom,
+      );
+      restyle({ ...slide, backdrop: { ...slide.backdrop, ...gesture.patch } });
+      return;
+    }
     const patch = cropDelta(slide, hit, frames.source(hit.i), dx, dy, zoom);
     gesture.patch = patch;
     frames.adjust(time, hit.i, patch);
   }
   function endEdit(e, cancel = false) {
     if (!gesture || e.pointerId !== gesture.id) return;
-    const { hit, patch, box } = gesture;
+    const { hit, patch, box, paper, resume } = gesture;
     gesture = null;
+    if (paper) {
+      if (cancel) restyle(slide);
+      else onBackground?.(patch);
+      if (resume) play();
+      return;
+    }
     if (box) {
       if (cancel) {
         restyle(slide);
@@ -248,8 +285,12 @@
   let ready = false,
     lastFrame = -1;
   $: duration = durationOf(slide);
+
+  $: placed = slide.materials?.some(Boolean);
   $: signature = JSON.stringify([
     slide.id,
+    slide.backdrop?.assetId,
+    movingPaper(publication, slide.backdrop),
     slide.layout,
     slide.materials?.map((m) => {
       if (!m) return null;
@@ -281,10 +322,12 @@
     slide.overlayWidth,
     slide.overlayY,
     slide.settings,
+    slide.backdrop,
     publication.settings,
   ]);
   $: if (ready && (signature || appearance)) refresh(signature, appearance);
-  let loadedSignature = '',
+  let loadedMoving = false,
+    loadedSignature = '',
     thumbnailTimer;
   function refresh(next) {
     if (loadedSignature === next && frames && !thumbnail) {
@@ -319,12 +362,14 @@
     gesture = null;
     const v = ++version;
     const keepTime =
+      loadedMoving === isMoving(publication, slide) &&
       frames &&
       !running &&
       !thumbnail &&
       frames.slideId === slide.id &&
       frames.motion === slide.motion &&
       frames.layout === slide.layout;
+    loadedMoving = isMoving(publication, slide);
     const initial = keepTime ? Math.min(time, duration) : 0;
     stop();
     frames?.destroy();
@@ -481,16 +526,18 @@
   {/if}
   {#if error}<p class="problem" role="alert">{error}</p>
   {:else if !thumbnail}
+    {@const inset = marginOf(slide)}
+    {@const scale = 1 - inset / 540}
     {#each framesOf(slide) as [x, y, w, h], i}
-      {#if !slide.materials?.[i] && !(cycleStart(slide) === 1 && i > 0 && slide.materials
+      {#if (placed || (!slide.backdrop && !hasTitle(slide))) && !slide.materials?.[i] && !(cycleStart(slide) === 1 && i > 0 && slide.materials
             ?.slice(1)
             .some(Boolean)) && (cycleStart(slide) !== 0 || (!slide.materials?.some(Boolean) && i === 0))}
         <button
           class="empty"
-          style:left={x / 10.8 + '%'}
-          style:top={y / 13.5 + '%'}
-          style:width={w / 10.8 + '%'}
-          style:height={h / 13.5 + '%'}
+          style:left={(inset + x * scale) / 10.8 + '%'}
+          style:top={(inset * 1.25 + y * scale) / 13.5 + '%'}
+          style:width={(w * scale) / 10.8 + '%'}
+          style:height={(h * scale) / 13.5 + '%'}
           on:click={() => onSlot(i)}
         >
           + Add material {i + 1}

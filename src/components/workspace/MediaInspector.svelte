@@ -58,7 +58,28 @@
   import TypeControls from './TypeControls.svelte';
   export let onType = () => {},
     collapse;
-  let picker, root;
+  let picker, root, layoutTools;
+  export async function focusBackground() {
+    panel = 'Layout';
+    await tick();
+    await layoutTools?.editBackground();
+  }
+  function background(paper, solid, asset, enabled) {
+    const target = preview || slide;
+    if (asset && !publication.assets.some((a) => a.id === asset.id)) {
+      if (preview) preview.trialAsset = asset;
+      else publication.assets.push(structuredClone(asset));
+    }
+    if (preview && preview.trialAsset?.id !== paper?.assetId)
+      delete preview.trialAsset;
+    target.backdrop = paper;
+    if (enabled) {
+      if (target.motion === 'freeze') target.motion = 'smooth';
+      target.output = undefined;
+    }
+    if (solid) target.settings = { ...target.settings, background: solid };
+    changeOptions();
+  }
   function top() {
     const pane = root?.closest('.controls');
     if (pane) pane.scrollTop = 0;
@@ -213,7 +234,10 @@
         'cuts',
       ])
         if (!(k in preview)) delete slide[k];
-      Object.assign(slide, preview);
+      const { trialAsset, ...choice } = preview;
+      if (trialAsset && !publication.assets.some((a) => a.id === trialAsset.id))
+        publication.assets.push(structuredClone(trialAsset));
+      Object.assign(slide, choice);
     } else setLayout(slide, id);
     index = 0;
     top();
@@ -295,6 +319,10 @@
           </p>{/if}
       {/if}
       <LayoutControls
+        bind:this={layoutTools}
+        {library}
+        {resolveAsset}
+        onApply={background}
         slide={preview || slide}
         {publication}
         onChange={changeOptions}
@@ -313,13 +341,15 @@
     {/if}
     {#if mediaLayout(slide) && items.some(Boolean)}
       {#if panel === 'Layout'}
-        <LayoutGallery
-          {slide}
-          {publication}
-          {resolveAsset}
-          {preview}
-          onPreview={startPreview}
-        />
+        {#key slide.backdrop?.assetId}
+          <LayoutGallery
+            {slide}
+            {publication}
+            {resolveAsset}
+            {preview}
+            onPreview={startPreview}
+          />
+        {/key}
       {/if}
     {:else}
       <div class="layouts">
@@ -706,13 +736,15 @@
           {new URL(chosen.website.url).hostname} requires sign-in. Showing the saved
           image.
         </p>{/if}
-      <MediaLibrary
-        bind:this={libraryDialog}
-        {library}
-        {publication}
-        {resolveAsset}
-        onPick={choose}
-      />
+      {#if panel === 'Materials'}
+        <MediaLibrary
+          bind:this={libraryDialog}
+          {library}
+          {publication}
+          {resolveAsset}
+          onPick={choose}
+        />
+      {/if}
       {#if !current}
         <small>Choose an image, GIF, video or website.</small>
       {/if}

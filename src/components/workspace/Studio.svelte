@@ -518,6 +518,11 @@
     list: listProjects,
     go: loadShared,
     create: createDraft,
+    storeBackground: async (file) => {
+      const { asset, blob } = await prepareFile(file);
+      await storeAsset(asset, blob);
+      return asset;
+    },
     listMedia: async (signal) => (await listProjects(signal)).projects,
     attach: copyAsset,
     importFile: () => importInput.click(),
@@ -651,6 +656,8 @@
             />
           {:else}
             <SlideStyleInspector
+              library={projectLibrary}
+              {resolveAsset}
               {publication}
               {selected}
               onApply={(scope, patch) => {

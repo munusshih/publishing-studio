@@ -39,11 +39,22 @@ export function resolveAppearance(publication, slide) {
   };
 }
 export function applyAppearance(publication, index, scope, patch) {
+  if ('backdrop' in patch || 'background' in patch) {
+    const { backdrop, ...rest } = patch;
+    patch = rest;
+    for (const s of scope === 'series'
+      ? publication.slides
+      : [publication.slides[index]]) {
+      if (backdrop) s.backdrop = structuredClone(backdrop);
+      else delete s.backdrop;
+    }
+  }
   if (scope === 'series') {
     Object.assign(publication.settings, patch);
     for (const slide of publication.slides)
-      for (const key of Object.keys(patch)) delete slide.settings[key];
-  } else Object.assign(publication.slides[index].settings, patch);
+      for (const key of Object.keys(patch))
+        if (slide.settings) delete slide.settings[key];
+  } else Object.assign((publication.slides[index].settings ||= {}), patch);
 }
 export function applyTheme(publication, index, scope, themeId) {
   const theme = themes[themeId];

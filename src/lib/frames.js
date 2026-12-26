@@ -1,3 +1,4 @@
+import { backdropAsset } from './backdrop.js';
 import { waitForEvent } from './dom.js';
 import {
   drawLayout,
@@ -27,6 +28,7 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
     projectTitle: content.title,
     materials: (slide.materials || []).map((item) => item && { ...item }),
   };
+  let paperSource;
   const sources = [],
     videos = [];
   const destroy = () =>
@@ -37,16 +39,21 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
     });
   try {
     await Promise.all(
-      framesOf(slide).map(async (_, i) => {
-        const asset = content.assets.find(
-          (a) => a.id === slide.materials?.[i]?.assetId,
-        );
+      [
+        backdropAsset(content, slide),
+        ...framesOf(slide).map((_, i) =>
+          content.assets.find((a) => a.id === slide.materials?.[i]?.assetId),
+        ),
+      ].map(async (asset, slot) => {
         if (!asset) return;
-        if (asset.website && slide.materials[i].browserFrame)
+        // The background runs for the whole slide and never takes up a sequence slot.
+        const i = slot - 1;
+        if (i >= 0 && asset.website && slide.materials[i].browserFrame)
           slide.materials[i].website = asset.website;
         if (asset.type === 'video/mp4') {
           const v = document.createElement('video');
-          sources[i] = v;
+          if (i < 0) paperSource = v;
+          else sources[i] = v;
           videos.push({ v, i });
           v.muted = true;
           v.loop = false;
@@ -57,7 +64,8 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
           await ready;
         } else {
           const img = new Image();
-          sources[i] = img;
+          if (i < 0) paperSource = img;
+          else sources[i] = img;
           img.src = resolveAsset(asset);
           await img.decode();
         }
@@ -119,12 +127,14 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
       sources,
       background,
       t,
+      paperSource,
     );
   };
   return {
     destroy,
     draw,
     source: (i) => sources[i],
+    paperSource,
     textBoxes: () => textBoxes,
     editType(key, time) {
       if (key === editingType) return;

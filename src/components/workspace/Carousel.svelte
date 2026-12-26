@@ -94,6 +94,7 @@
         next.root.style.transform = `scale(${host.clientWidth / 1080})`;
         preview = next;
         await preview.renderAt(0);
+        if (current === version) next.playPaper();
         if (selectedArtworkId)
           next.root
             .querySelector(`[data-artwork-id="${selectedArtworkId}"]`)

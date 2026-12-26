@@ -5,6 +5,7 @@
   onDestroy(() => request?.abort());
   import { X, Play } from 'lucide-svelte';
   export let publication, resolveAsset, library, onPick;
+  export let addToProject = true;
   let dialog,
     search,
     projects = [],
@@ -79,7 +80,7 @@
       if (!publication.assets.some((x) => x.id === a.id)) {
         await library.attach(a, p);
         if (seq !== generation || !dialog.open) return;
-        publication.assets.push(structuredClone(a));
+        if (addToProject) publication.assets.push(structuredClone(a));
       }
       onPick(a);
       dialog.close();

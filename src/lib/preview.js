@@ -1,5 +1,7 @@
 import { resolveAppearance } from './appearance.js';
 import { renderArtwork } from './artwork.js';
+import { loadFrames } from './frames.js';
+import { durationOf, isMoving, frameAt } from './layouts.js';
 import { element } from './dom.js';
 import { formats } from './publication.js';
 import { templates } from '../templates/index.js';
@@ -39,13 +41,30 @@ export async function mountPreview(
     observer.observe(host);
     root.style.transform = `scale(${host.clientWidth / size.width})`;
   }
-  let template;
+  let template, paper, backgroundCanvas, raf;
   try {
     const definition = templates.find((t) => t.id === props.content.templateId);
     template = await (await definition.load()).mount(root, props);
     for (const node of root.querySelectorAll('[data-editable]')) {
       const xy = props.slide.textPositions?.[node.dataset.editable];
       if (xy) node.style.translate = xy[0] + 'px ' + xy[1] + 'px';
+    }
+    if (props.slide.backdrop) {
+      // Keep the editable DOM above the same canvas used for media backgrounds.
+      root.style.setProperty('--background', 'transparent');
+      backgroundCanvas = element('canvas', 'paper-layer');
+      backgroundCanvas.width = 1080;
+      backgroundCanvas.height = 1350;
+      backgroundCanvas.style.cssText =
+        'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1';
+      root.style.isolation = 'isolate';
+      root.prepend(backgroundCanvas);
+      paper = await loadFrames(
+        backgroundCanvas,
+        props.content,
+        { ...props.slide, layout: 'project', materials: [] },
+        props.resolveAsset,
+      );
     }
     const layer = element('div', 'artwork-layer');
     for (const artwork of props.slide.artwork || [])
@@ -55,12 +74,43 @@ export async function mountPreview(
     root.append(layer);
   } catch (error) {
     observer?.disconnect();
+    paper?.destroy();
+    template?.destroy();
     root.remove();
     throw error;
   }
   return {
     root,
+    backgroundCanvas,
+    playPaper() {
+      if (
+        !paper ||
+        !isMoving(props.content, props.slide) ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches
+      )
+        return;
+      const start = performance.now();
+      let prev = -1;
+      const draw = async (now) => {
+        const t = (Math.max(0, now - start) / 1000) % durationOf(props.slide);
+        if (props.slide.motion === 'steps') {
+          const frame = frameAt(props.slide, t);
+          if (prev !== frame) {
+            prev = frame;
+            try {
+              await paper.seek(frame);
+            } catch {
+              return;
+            }
+            if (!paper) return;
+          }
+        } else paper.preview(t);
+        raf = requestAnimationFrame(draw);
+      };
+      raf = requestAnimationFrame(draw);
+    },
     async renderAt(time) {
+      await paper?.seek(time);
       await template.renderAt(time);
       // CSS animation never runs on a wall clock, even in preview.
       for (const animation of root.getAnimations({ subtree: true })) {
@@ -70,6 +120,9 @@ export async function mountPreview(
       await document.fonts.ready;
     },
     destroy() {
+      cancelAnimationFrame(raf);
+      paper?.destroy();
+      paper = null;
       observer?.disconnect();
       template.destroy();
       root.remove();

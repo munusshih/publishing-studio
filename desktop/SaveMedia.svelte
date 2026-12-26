@@ -23,7 +23,9 @@
   $: batch = scope === 'all';
   $: slides = batch ? publication.slides : [publication.slides[selected]];
   $: missing = slides.flatMap((s, i) =>
-    s.materials?.some(Boolean) ? [] : [two(batch ? i + 1 : selected + 1)],
+    s.materials?.some(Boolean) || s.backdrop || s.motionText?.trim()
+      ? []
+      : [two(batch ? i + 1 : selected + 1)],
   );
   $: videos = slides.filter((s) =>
     batch ? outputType(publication, s) === 'mp4' : format === 'mp4',

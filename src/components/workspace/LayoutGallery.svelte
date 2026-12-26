@@ -31,6 +31,7 @@
     since = 0;
   const sources = [];
   const samples = new Map();
+  let paperSource;
   $: background = resolveAppearance(publication, slide).background;
   function candidate(id) {
     const copy = structuredClone(slide);
@@ -58,7 +59,14 @@
           ? 0.84
           : 0) /
         Math.max(1, item.materials.filter(Boolean).length * (item.passes || 1));
-    drawLayout(ctx, item, sources, background, position * durationOf(item));
+    drawLayout(
+      ctx,
+      item,
+      sources,
+      background,
+      position * durationOf(item),
+      paperSource,
+    );
   }
   function remember(node, id) {
     tiles.set(id, node);
@@ -90,7 +98,7 @@
   // Decode each distinct asset once, then share small stills across every layout.
   onMount(() => {
     let closed = false;
-    const items = slide.materials || [],
+    const items = [...(slide.materials || []), slide.backdrop],
       jobs = new Map();
     const videos = new Set();
     const pending = [...new Set(items.map((m) => m?.assetId).filter(Boolean))];
@@ -144,6 +152,7 @@
     }
     Promise.all([worker(), worker(), worker()]).then(() => {
       if (closed) return;
+      paperSource = jobs.get(items.pop()?.assetId);
       items.forEach((m, i) => (sources[i] = jobs.get(m?.assetId)));
       ready = true;
       for (const id of tiles.keys()) render(id);
@@ -162,6 +171,7 @@
     slide.layout,
     slide.layoutOptions,
     slide.gap,
+    slide.backdrop,
     background,
     slide.settings,
     slide.fullHeight,
@@ -182,6 +192,7 @@
       Object.assign(item, {
         layoutOptions: slide.layoutOptions,
         gap: slide.gap,
+        backdrop: slide.backdrop,
         fullHeight: slide.fullHeight,
         overlayWidth: slide.overlayWidth,
         overlayY: slide.overlayY,

@@ -14,6 +14,12 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 These decisions change the implementation approach and interface. They do not cancel Google authentication, shared storage, carousel editing, animated templates, video export, or publishing history. A minimal setup still has to deliver the requested cooperative publishing workflow.
 
+## Backgrounds
+
+A slide can keep its original solid color, use a photo or silent video, or render a two-color gradient or loop. Presets should produce a finished composition in one click. The background picker samples a photograph locally and adjusts suggested colors for title contrast. Custom colors remain literal. A margin reveals backgrounds under full-bleed photos without changing their crop, position, order or timing. A background asset plays independently of foreground beats and reuses the project media store. Selecting Solid restores the underlying color. Existing projects require no migration.
+
+The layout gallery, thumbnails, editor and exporter share the background drawing code. Motion and video trigger automatic MP4 output. Explicit stills and freeze mode remain in force until the member changes them. Tests in desktop Chrome on disposable projects and with simulated team storage covered canceling layout previews, direct crop and zoom, history and reload, a text composition and H.264 video exports.
+
 ## Returning to the canvas
 
 The project picker opens below the project title over a translucent backdrop. It shows the working project immediately, keeps the last available list in memory and refreshes separately from autosave. Dismiss it with the close button, Escape, the backdrop or the current project. Returning preserves the selected slide, layout preview and playback state. Switching projects waits for a successful draft save. The Mac service caches cover metadata and reads changed documents asynchronously with up to four concurrent reads. Browsing alone does not write project data.

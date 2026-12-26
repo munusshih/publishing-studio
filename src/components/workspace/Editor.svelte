@@ -5,6 +5,16 @@
   let inspector,
     hideLeft = false,
     hideRight = false;
+  async function selectBackground(patch) {
+    if (patch) {
+      slide.backdrop = { ...slide.backdrop, ...patch };
+      change();
+    }
+    hideRight = false;
+    panel = 'Layout';
+    await tick();
+    await inspector?.focusBackground();
+  }
   async function selectOnCanvas(i) {
     all = false;
     hideRight = false;
@@ -96,7 +106,8 @@
   $: saved = saving === (local ? 'Saved on Mac' : 'Saved to Shared');
   $: slide = publication.slides[selected];
   $: if (connected && !opening && !panel)
-    panel = slide.materials?.some(Boolean) ? 'Layout' : 'Materials';
+    panel =
+      slide.materials?.some(Boolean) || slide.backdrop ? 'Layout' : 'Materials';
   $: if (preview && (preview.id !== slide.id || panel !== 'Layout'))
     preview = null;
   $: document.title = (connected ? publication.title + ' / ' : '') + 'Studio';
@@ -792,7 +803,13 @@
           {#key slide.id + ':' + review}
             <MediaPlayer
               bind:this={player}
-              {publication}
+              publication={preview?.trialAsset
+                ? {
+                    ...publication,
+                    assets: [...publication.assets, preview.trialAsset],
+                  }
+                : publication}
+              onBackground={preview || all ? null : selectBackground}
               slide={preview || slide}
               {resolveAsset}
               onEdit={preview || all ? null : adjust}

@@ -54,6 +54,9 @@ try {
     await input.press('Enter');
   };
   await btn('Orbit 3D').click();
+  await btn('Background options').click();
+  await btn('Halo background').click();
+  await setValue('Background margin', 64);
   await setValue('Angle', 43);
   await btn('Cancel').click();
   assert.deepEqual(state(), before);
@@ -241,6 +244,38 @@ try {
   assert.equal(fs.readdirSync(join(dir, 'assets')).length, 2);
   assert.equal(state().publication.slides[0].layout, 'poster');
   const secondUrl = page.url();
+  await projects.click();
+  await btn('Close projects').click();
+  await btn('Layout').click();
+  await btn('Background options').click();
+  await btn('Drift background').click();
+  await btn('Adjust colors and motion').click();
+  await setValue('Background cycles', 2);
+  await saved();
+  const readPaper = async () =>
+    (
+      await page.evaluate(
+        async () =>
+          (await (await fetch('./draft' + location.search)).json()).publication
+            .slides[0],
+      )
+    ).backdrop;
+  assert.equal((await readPaper()).cycles, 2);
+  await page.reload();
+  await saved();
+  await btn('Pause preview').waitFor();
+  await btn('Background options').click();
+  assert.equal(
+    await btn('Drift background').getAttribute('aria-pressed'),
+    'true',
+  );
+  await btn('Photo or video').click();
+  await page.getByLabel('Search materials').fill('tzu');
+  await page.locator('dialog[open] .results button').first().click();
+  await btn('Mono').click();
+  await saved();
+  assert.equal((await readPaper()).effect, 'mono');
+  assert.equal(fs.readdirSync(join(dir, 'assets')).length, 2);
   await projects.click();
   await btn('Rename').click();
   await page.getByLabel('Project name').fill('Another project');

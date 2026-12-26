@@ -1,7 +1,21 @@
 <script>
   import { AlignLeft, AlignCenter, AlignRight } from 'lucide-svelte';
   import { themes, resolveAppearance } from '../../lib/appearance.js';
-  export let publication;
+  import BackgroundControls from './BackgroundControls.svelte';
+  export let publication, library, resolveAsset;
+  function background(paper, solid, asset, enabled) {
+    if (enabled) {
+      for (const s of scope === 'series'
+        ? publication.slides
+        : [publication.slides[selected]]) {
+        if (s.motion === 'freeze') s.motion = 'smooth';
+        delete s.output;
+      }
+    }
+    if (asset && !publication.assets.some((a) => a.id === asset.id))
+      publication.assets.push(structuredClone(asset));
+    apply(solid ? { backdrop: paper, background: solid } : { backdrop: paper });
+  }
   export let selected;
   export let onApply;
   export let onTheme;
@@ -92,12 +106,15 @@
       value={settings.textColor}
       on:input={(e) => apply({ textColor: e.currentTarget.value })}
     />
-  </label><label class="field color-control">
-    Background<input
-      aria-label="Background"
-      type="color"
-      value={settings.background}
-      on:input={(e) => apply({ background: e.currentTarget.value })}
-    />
   </label>
+  {#key publication.slides[selected].id + scope}
+    <BackgroundControls
+      {publication}
+      {library}
+      {resolveAsset}
+      slide={publication.slides[selected]}
+      base={settings.background}
+      onApply={background}
+    />
+  {/key}
 </section>
