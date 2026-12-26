@@ -16,9 +16,10 @@
     fontName,
     chineseFaces,
     groupFonts,
+    fontRows,
     searchFonts,
   } from '../../lib/fonts.js';
-  import { loadFace } from '../../lib/display-fonts.js';
+  import { loadFace, releaseUnusedFonts } from '../../lib/display-fonts.js';
   import {
     filters,
     library,
@@ -52,7 +53,12 @@
     project = [],
     installed = [],
     hot = -1,
-    limit = 50;
+    scroll = 0;
+  const rowHeight = 39,
+    windowSize = 20;
+  let pinned = new Set(),
+    previewTimer,
+    previewed = '';
   let generation = 0,
     statusVersion = 0;
   $: check(value);
@@ -70,24 +76,22 @@
           ? starred
           : filter === 'Recent'
             ? recent
-            : filter === 'Installed'
-              ? installed
-              : [...recent, ...starred, ...project, ...curated, ...installed];
-  $: groups = open ? groupFonts(list, template) : [];
+            : [...recent, ...starred, ...project, ...curated];
+  $: groups = !open
+    ? []
+    : filter === 'Installed'
+      ? installed
+      : groupFonts(list, template, filter === 'All fonts' ? installed : []);
   $: hits = searchFonts(groups, query);
-  $: rows = hits.slice(0, limit).flatMap((group) => {
-    const first =
-      (query.trim() ? null : group.find((face) => face.key === value)) ||
-      group[0];
-    return [
-      { face: first, group },
-      ...(expanded === first.family
-        ? group
-            .filter((f) => f !== first)
-            .map((face) => ({ face, child: true }))
-        : []),
-    ];
-  });
+  $: rows = fontRows(hits, expanded, query.trim() ? null : value);
+  $: start = Math.max(
+    0,
+    Math.min(rows.length - windowSize, Math.floor(scroll / rowHeight) - 4),
+  );
+  $: visible = Array.from(
+    { length: Math.min(windowSize, rows.length) },
+    (_, i) => rows.row(start + i),
+  );
   function position() {
     if (!open) return;
     const b = trigger.getBoundingClientRect(),
@@ -111,11 +115,13 @@
     recent = preferences('recent');
     starred = preferences('favorites');
     project = context.used();
+    pinned = new Set([...project, value]);
+    releaseUnusedFonts(pinned);
     installed = library.installed;
     filter = library.filter;
     query = '';
     expanded = '';
-    limit = 50;
+    scroll = 0;
     hot = -1;
     error = '';
     open = true;
@@ -125,20 +131,24 @@
     scroller.scrollTop = 0;
     search.focus({ preventScroll: true });
   }
-  function clear() {
+  function clear(keep) {
     generation++;
+    clearTimeout(previewTimer);
+    releaseUnusedFonts(pinned, keep);
+    previewed = '';
     hot = -1;
     error = '';
     context.preview(null);
   }
-  function dismiss() {
+  function dismiss(keep) {
     if (!open) return;
     menu.hidePopover();
     open = false;
-    clear();
+    clear(keep);
   }
   onDestroy(() => {
     if (open) clear();
+    open = false;
   });
   async function findInstalled() {
     if (pending) return;
@@ -161,7 +171,7 @@
   }
   function reset() {
     clear();
-    limit = 50;
+    scroll = 0;
     expanded = '';
     scroller.scrollTop = 0;
   }
@@ -177,39 +187,51 @@
     preferences('favorites', starred);
     clear();
   }
-  async function tryFace(index, commit = false) {
-    const item = rows[index]?.face;
+  function tryFace(index, commit = false) {
+    const item = rows.row(index)?.face;
     if (!item) return;
     const { key } = item;
     hot = index;
     error = '';
     const run = ++generation;
-    const ok = await loadFace(key);
-    if (run !== generation || !open) return;
-    if (!ok) {
-      context.preview(null);
-      error = fontName(key, template) + ' is unavailable on this device.';
-      return;
-    }
-    if (commit) {
-      preferences(
-        'recent',
-        [key, ...recent.filter((k) => k !== key)].slice(0, 8),
-      );
-      dismiss();
-      if (value !== key) onPick(key);
-      trigger?.focus({ preventScroll: true });
-    } else context.preview({ target, key });
+    clearTimeout(previewTimer);
+    const apply = async () => {
+      releaseUnusedFonts(pinned, key);
+      const ok = await loadFace(key);
+      if (run !== generation || !open) return;
+      if (!ok) {
+        previewed = '';
+        context.preview(null);
+        error = fontName(key, template) + ' is unavailable on this device.';
+        return;
+      }
+      if (commit) {
+        preferences(
+          'recent',
+          [key, ...recent.filter((k) => k !== key)].slice(0, 8),
+        );
+        dismiss(key);
+        if (value !== key) onPick(key);
+        trigger?.focus({ preventScroll: true });
+      } else {
+        previewed = key;
+        context.preview({ target, key });
+      }
+    };
+    if (commit || !item.ps) apply();
+    else previewTimer = setTimeout(apply, 120);
   }
-  function more() {
+  function moveWindow() {
+    if (!open || !scroller) return;
+    scroll = scroller.scrollTop;
     if (
-      scroller.scrollTop + scroller.clientHeight >
-        scroller.scrollHeight - 100 &&
-      limit < hits.length
+      hot >= 0 &&
+      ((hot + 1) * rowHeight <= scroll ||
+        hot * rowHeight >= scroll + scroller.clientHeight)
     )
-      limit += 50;
+      clear();
   }
-  async function keys(e) {
+  function keys(e) {
     if (e.key === 'Escape') {
       e.preventDefault();
       dismiss();
@@ -228,15 +250,22 @@
       0,
       Math.min(rows.length - 1, hot + (e.key === 'ArrowDown' ? 1 : -1)),
     );
+    const top = next * rowHeight;
+    if (top < scroller.scrollTop) scroller.scrollTop = top;
+    else if (top + rowHeight > scroller.scrollTop + scroller.clientHeight)
+      scroller.scrollTop = top + rowHeight - scroller.clientHeight;
+    scroll = scroller.scrollTop;
     tryFace(next);
-    await tick();
-    scroller
-      .querySelector('[data-index="' + next + '"]')
-      ?.scrollIntoView({ block: 'nearest' });
   }
   function sample(node, face) {
     let disposed = false;
-    // Only decode a local sample if its family is visible.
+    // Installed styles only get a sample after explicit preview or selection.
+    // Never request a local font from a scroll or visibility event.
+    if (face.ps) {
+      node.style.fontFamily =
+        '"' + fontFamily(face.key, template) + '", sans-serif';
+      return;
+    }
     const observer = new IntersectionObserver((entries) => {
       if (!entries[0].isIntersecting) return;
       observer.disconnect();
@@ -343,12 +372,13 @@
     <div
       class="list"
       bind:this={scroller}
-      on:scroll={more}
+      on:scroll={moveWindow}
       on:pointerleave={() => {
         if (!error) clear();
       }}
     >
-      {#each rows as { face, group, child }, i (face.key)}
+      <div aria-hidden="true" style:height={start * rowHeight + 'px'}></div>
+      {#each visible as { face, group, child, index: i } (face.key)}
         <div class="item" data-index={i} class:child class:hot={hot === i}>
           <button
             class="option"
@@ -378,16 +408,17 @@
                   {face.style}
                 </span>{/if}
             </span>
-            <span
-              class="sample"
-              aria-hidden="true"
-              use:sample={face}
-              style:font-style={face.key === 'serif' && !template
-                ? 'italic'
-                : 'normal'}
-            >
-              {chineseFaces.includes(face.key) ? '字' : 'Aa'}
-            </span>
+            {#if !face.ps || face.key === value || face.key === previewed}
+              <span
+                class="sample"
+                aria-hidden="true"
+                use:sample={face}
+                style:font-style={face.key === 'serif' && !template
+                  ? 'italic'
+                  : 'normal'}
+              >
+                {chineseFaces.includes(face.key) ? '字' : 'Aa'}
+              </span>{/if}
           </button>
           {#if group?.length > 1}
             <button
@@ -428,12 +459,10 @@
                 : 'No fonts in this collection yet.'}
         </p>
       {/each}
-      {#if hits.length > limit}<button
-          class="more"
-          on:click={() => (limit += 50)}
-        >
-          Show more
-        </button>{/if}
+      <div
+        aria-hidden="true"
+        style:height={(rows.length - start - visible.length) * rowHeight + 'px'}
+      ></div>
     </div>
     {#if error}<p class="warning" role="alert">{error}</p>{/if}
     {#if !installed.length && ['All fonts', 'Installed'].includes(filter)}
@@ -492,8 +521,7 @@
   }
   .trigger:hover,
   .picker .icon:hover,
-  .picker .connect:hover,
-  .picker .more:hover {
+  .picker .connect:hover {
     background: var(--edge);
   }
   span {
@@ -583,9 +611,10 @@
     min-height: 0;
     overflow: auto;
     overscroll-behavior: contain;
+    overflow-anchor: none;
   }
   .item {
-    min-height: 39px;
+    height: 39px;
     border-radius: 4px;
   }
   .item.hot,
@@ -630,8 +659,7 @@
   .picker .star:not(.on) {
     color: #93958f;
   }
-  .picker .connect,
-  .picker .more {
+  .picker .connect {
     width: 100%;
     justify-content: center;
     gap: 8px;

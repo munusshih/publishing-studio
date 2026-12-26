@@ -1,4 +1,4 @@
-import { validFace, localFace } from './fonts.js';
+import { validFace, indexFonts } from './fonts.js';
 
 export const library = { installed: [], filter: 'All fonts' };
 export const filters = [
@@ -21,7 +21,14 @@ export function preferences(key, values) {
   } catch {}
   return [];
 }
-export async function requestFonts(local) {
+// A second picker may open while the system permission sheet is still up.
+let reading;
+export function requestFonts(local) {
+  return (reading ||= readFonts(local).finally(() => {
+    reading = undefined;
+  }));
+}
+async function readFonts(local) {
   let list;
   if (local) {
     const response = await fetch('./fonts', { method: 'POST' });
@@ -30,15 +37,8 @@ export async function requestFonts(local) {
   } else {
     list = await window.queryLocalFonts();
   }
-  const keys = list
-    .filter((item) => item.family)
-    .sort(
-      (a, b) =>
-        a.family.localeCompare(b.family) || a.style?.localeCompare(b.style),
-    )
-    .map(localFace)
-    .filter(Boolean);
-  if (!keys.length) throw Error('No installed fonts found.');
-  library.installed = keys;
-  return keys;
+  const groups = await indexFonts(list);
+  if (!groups.length) throw Error('No installed fonts found.');
+  library.installed = groups;
+  return groups;
 }

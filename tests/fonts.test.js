@@ -9,8 +9,11 @@ import {
   fontFamily,
   localFace,
   groupFonts,
+  indexFonts,
+  fontRows,
   searchFonts,
 } from '../src/lib/fonts.js';
+import { loadFace, releaseUnusedFonts } from '../src/lib/display-fonts.js';
 import { slideFaces, trialFont, missingMessage } from '../src/lib/font-use.js';
 import { socialProject, validate } from '../src/lib/publication.js';
 const heavy = localFace({
@@ -110,4 +113,82 @@ test('all-card preview respects other overrides and never changes source or inac
     ),
     [italic],
   );
+});
+test('the installed index merges favorites without reindexing and supports sparse access inside a large family', async () => {
+  const fonts = Array.from({ length: 5000 }, (_, i) => ({
+    family: 'Specimen',
+    style: 'Style ' + String(i).padStart(4, '0'),
+    postscriptName: 'Specimen-' + i,
+  }));
+  const groups = await indexFonts([
+    ...fonts,
+    fonts[1],
+    { family: '.Private', postscriptName: 'Hidden' },
+    { family: 'A', postscriptName: 'A' },
+  ]);
+  const key = localFace(fonts[6]);
+  const all = groupFonts([key], false, groups);
+  assert.equal(groups.length, 2);
+  assert.equal(all[0].length, 5000);
+  const compact = fontRows(all, '', key);
+  assert.equal(compact.length, 2);
+  assert.equal(compact.row(0).face.key, key);
+  const expanded = fontRows(all, 'Specimen', key);
+  assert.equal(expanded.length, 5001);
+  assert.equal(expanded.row(7).face.style, 'Style 0007');
+  assert.equal(expanded.row(4999).face.style, 'Style 4999');
+  assert.equal(expanded.row(5000).face.family, 'A');
+  assert.equal(expanded.row(5001), undefined);
+  const collisions = groupFonts([
+    'local:Number49999|Test Family 24999|Italic',
+    'local:Other|Test Family 49999|Italic',
+  ]);
+  assert.equal(
+    searchFonts(collisions, 'test family 49999 italic')[0][0].family,
+    'Test Family 49999',
+  );
+});
+test('slow, discarded, queued and failed previews never accumulate or unregister a project font', async (t) => {
+  const pending = [],
+    registered = new Set();
+  const keys = Array.from(
+    { length: 12 },
+    (_, i) => 'local:Preview' + i + '|Preview ' + i + '|Regular',
+  );
+  globalThis.document = { fonts: registered };
+  globalThis.FontFace = class {
+    load() {
+      return new Promise((resolve, reject) =>
+        pending.push({ resolve, reject }),
+      );
+    }
+  };
+  t.after(() => {
+    releaseUnusedFonts(new Set());
+    delete globalThis.FontFace;
+    delete globalThis.document;
+  });
+  const first = loadFace(keys[0]);
+  assert.equal(first, loadFace(keys[0]));
+  pending.shift().resolve();
+  assert.equal(await first, true);
+  const project = new Set([keys[0]]);
+  const loads = keys.slice(1).map(loadFace);
+  assert.equal(pending.length, 3);
+  releaseUnusedFonts(project);
+  assert.ok((await Promise.all(loads)).every((ok) => !ok));
+  const retry = loadFace(keys[1]);
+  for (const p of pending.splice(0)) p.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(registered.size, 1);
+  assert.equal(pending.length, 1);
+  pending.shift().reject(new Error('unavailable'));
+  assert.equal(await retry, false);
+  const chosen = loadFace(keys[1]);
+  pending.shift().resolve();
+  assert.equal(await chosen, true);
+  releaseUnusedFonts(project, keys[1]);
+  assert.equal(registered.size, 2);
+  releaseUnusedFonts(project);
+  assert.equal(registered.size, 1);
 });

@@ -14,29 +14,82 @@ const bundled = {
     import('../fonts/fraunces-latin-400-italic.woff2?inline'),
   plex: () => import('../fonts/ibm-plex-mono-latin-400-normal.woff2?inline'),
 };
-const sources = new Map(),
-  loading = new Map();
+// Each entry owns a single registration, shared by preview, slides and export.
+// Keep the amount of simultaneous decoding bounded even for an entire deck.
+const cache = new Map();
+const queue = [];
+let running = 0;
+function pump() {
+  while (running < 3 && queue.length) {
+    const job = queue.shift();
+    if (cache.get(job.key) !== job) {
+      job.done(false);
+      continue;
+    }
+    running++;
+    decode(job).then((ok) => {
+      running--;
+      job.done(ok);
+      pump();
+    });
+  }
+}
+async function decode(job) {
+  const { key, ps } = job;
+  let timer;
+  try {
+    const src = ps
+      ? 'local("' + ps + '")'
+      : 'url("' + (await bundled[key]()).default + '")';
+    const font = new FontFace(fontFamily(key), src);
+    // Do not let a broken system font hold a queue slot or block save/export indefinitely.
+    await Promise.race([
+      font.load(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('Font unavailable')), 12000);
+      }),
+    ]);
+    // A discarded preview may finish after the menu closes or another load starts.
+    if (cache.get(key) !== job) return false;
+    document.fonts.add(font);
+    job.font = font;
+    job.source = src;
+    return true;
+  } catch {
+    if (cache.get(key) === job) cache.delete(key);
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 export function loadFace(key) {
   if (!validFace(key)) return Promise.resolve(false);
-  if (!loading.has(key)) {
-    const { ps } = describeFace(key);
-    if (!ps && !bundled[key]) return Promise.resolve(true);
-    const promise = (async () => {
-      const src = ps
-        ? 'local("' + ps + '")'
-        : 'url("' + (await bundled[key]()).default + '")';
-      const font = new FontFace(fontFamily(key), src);
-      await font.load();
-      document.fonts.add(font);
-      sources.set(key, src);
-      return true;
-    })().catch(() => {
-      loading.delete(key);
-      return false;
-    });
-    loading.set(key, promise);
+  if (cache.has(key)) return cache.get(key).ready;
+  const { ps } = describeFace(key);
+  if (!ps && !bundled[key]) return Promise.resolve(true);
+  const job = { key, ps };
+  job.ready = new Promise((resolve) => {
+    job.done = resolve;
+  });
+  cache.set(key, job);
+  queue.push(job);
+  pump();
+  return job.ready;
+}
+
+// Keep project styles usable for playback. Only one other local style can
+// be previewed at a time. A committed choice is kept through the save tick.
+export function releaseUnusedFonts(project, keep) {
+  for (const [key, job] of cache) {
+    if (!job.ps || key === keep || project.has(key)) continue;
+    cache.delete(key);
+    if (job.font) document.fonts.delete(job.font);
+    else {
+      const waiting = queue.indexOf(job);
+      if (waiting >= 0) queue.splice(waiting, 1);
+      job.done(false);
+    }
   }
-  return loading.get(key);
 }
 export async function prepareFonts(doc, slide) {
   const keys = slideFaces(doc, slide);
@@ -59,13 +112,13 @@ export async function checkFonts(doc, slides) {
 // html-to-image renders template slides in a separate SVG font context.
 export function embedFonts(doc, slide) {
   return slideFaces(doc, slide)
-    .filter((key) => sources.has(key))
+    .filter((key) => cache.get(key)?.source)
     .map(
       (key) =>
         '@font-face{font-family:"' +
         fontFamily(key) +
         '";src:' +
-        sources.get(key) +
+        cache.get(key).source +
         '}',
     )
     .join('\n');

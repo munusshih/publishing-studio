@@ -369,6 +369,49 @@ try {
   await btn('Layer typeface').click();
   await field('Font collection').selectOption('Favorites');
   assert.equal(await btn('Fraunces Italic').count(), 1);
+  // Browsing installed names must never register every face it passes.
+  await field('Font collection').selectOption('Installed');
+  await page.route('**/fonts', (route) =>
+    route.fulfill({
+      json: [
+        ...Array.from({ length: 5000 }, (_, i) => ({
+          family: 'Catalog ' + String(i).padStart(4, '0'),
+          postscriptName: 'Missing' + i,
+          style: 'Regular',
+        })),
+        { family: 'Zulu', postscriptName: 'HelveticaNeue-Bold', style: 'Bold' },
+      ],
+    }),
+  );
+  const registered = () =>
+    [...document.fonts].filter((f) => f.family.startsWith('SocialLocal-'))
+      .length;
+  const count = await page.evaluate(registered);
+  await btn('Find fonts on this Mac').click();
+  await btn('Refresh installed fonts').waitFor();
+  await page
+    .locator('div.picker .list')
+    .evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await btn('Zulu Bold').waitFor();
+  assert.ok((await page.locator('div.picker .item').count()) <= 20);
+  assert.equal(await page.evaluate(registered), count);
+  await fontSearch.fill('zulu bold');
+  await fontSearch.press('ArrowDown');
+  await page.waitForFunction(
+    (n) =>
+      [...document.fonts].filter((f) => f.family.startsWith('SocialLocal-'))
+        .length ===
+      n + 1,
+    count,
+  );
+  await fontSearch.press('Escape');
+  assert.equal(await page.evaluate(registered), count);
+  assert.equal(await btn('Layer typeface').innerText(), initialFont);
+  await btn('Layer typeface').click();
+  await fontSearch.fill('catalog 4999');
+  await fontSearch.press('Enter');
+  await page.locator('div.picker [role=alert]').waitFor();
+  assert.equal(await btn('Layer typeface').innerText(), initialFont);
   await field('Font collection').selectOption('All fonts');
   await fontSearch.fill('serif italic');
   await fontSearch.press('Enter');

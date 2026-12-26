@@ -60,37 +60,72 @@ const simplify = (s) =>
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '');
-export function groupFonts(keys, template = false) {
+function indexedFace(key, template) {
+  const item = describeFace(key, template);
+  item.styleIndex = simplify(item.style);
+  item.nameIndex = simplify(item.family) + item.styleIndex;
+  item.index = item.nameIndex + simplify(item.ps || '');
+  if (chineseFaces.includes(key))
+    item.index +=
+      '繁體中文traditionalchinese' +
+      (key === chineseFaces[0] ? '蘋方' : '宋體');
+  return item;
+}
+const rank = ({ style }) =>
+  style === 'Regular'
+    ? 0
+    : /(?:Roman|Normal|Book|Medium)$/i.test(style)
+      ? 1
+      : 2;
+const byStyle = (a, b) => rank(a) - rank(b) || a.style.localeCompare(b.style);
+
+// Build a reusable index once on opt-in. Yield regularly while reading native
+// FontData properties so opening a large catalog leaves the editor interactive.
+export async function indexFonts(list) {
   const groups = new Map(),
     seen = new Set();
-  for (const key of new Set(keys.filter(validFace))) {
-    const item = describeFace(key, template);
-    if (item.ps && seen.has(item.ps)) continue;
-    if (item.ps) seen.add(item.ps);
+  for (let i = 0; i < list.length; i++) {
+    if (i && i % 500 === 0) {
+      if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+      else await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    const font = list[i];
+    if (!font?.family || seen.has(font.postscriptName)) continue;
+    const key = localFace(font);
+    if (!key) continue;
+    seen.add(font.postscriptName);
+    const item = indexedFace(key, false);
     const group = groups.get(item.family) || [];
-    item.index = simplify(
-      [
-        item.family,
-        item.style,
-        item.ps || '',
-        chineseFaces.includes(key)
-          ? '繁體中文 Traditional Chinese ' +
-            (key === chineseFaces[0] ? '蘋方' : '宋體')
-          : '',
-      ].join(' '),
-    );
     group.push(item);
     groups.set(item.family, group);
   }
-  const rank = ({ style }) =>
-    style === 'Regular'
-      ? 0
-      : /(?:Roman|Normal|Book|Medium)$/i.test(style)
-        ? 1
-        : 2;
-  return [...groups.values()].map((items) =>
-    items.sort((a, b) => rank(a) - rank(b)),
-  );
+  const families = [...groups.values()];
+  for (const group of families) if (group.length > 1) group.sort(byStyle);
+  return families.sort((a, b) => a[0].family.localeCompare(b[0].family));
+}
+
+export function groupFonts(keys, template = false, installed = []) {
+  const groups = new Map(),
+    seen = new Set();
+  for (const key of new Set(keys.filter(validFace))) {
+    const item = indexedFace(key, template);
+    if (item.ps && seen.has(item.ps)) continue;
+    if (item.ps) seen.add(item.ps);
+    const group = groups.get(item.family) || [];
+    group.push(item);
+    groups.set(item.family, group);
+  }
+  // Put the small curated and project lists first, sharing the rest by reference.
+  const rest = [];
+  for (const family of installed) {
+    const group = groups.get(family[0].family);
+    if (!group) {
+      rest.push(family);
+      continue;
+    }
+    for (const item of family) if (!seen.has(item.ps)) group.push(item);
+  }
+  return [...groups.values()].map((group) => group.sort(byStyle)).concat(rest);
 }
 export function searchFonts(groups, query) {
   const words = query
@@ -100,20 +135,52 @@ export function searchFonts(groups, query) {
     .map(simplify)
     .filter(Boolean);
   if (!words.length) return groups;
-  const top = [],
+  const phrase = words.join('');
+  const exact = [],
+    top = [],
     rest = [];
   for (const items of groups) {
-    const matches = items.filter((item) =>
-      words.every((w) => item.index.includes(w)),
-    );
-    if (!matches.length) continue;
-    // “Bold” should choose Bold over Bold Italic or ExtraBold.
-    const exact = (item) =>
-      words.includes(simplify(item.style)) ||
-      simplify(item.family + item.style) === words.join('');
-    if (matches.length > 1)
-      matches.sort((a, b) => Number(exact(b)) - Number(exact(a)));
-    (matches[0].index.startsWith(words[0]) ? top : rest).push(matches);
+    let matches, best;
+    for (const item of items) {
+      if (!words.every((w) => item.index.includes(w))) continue;
+      (matches ||= []).push(item);
+      if (
+        item.nameIndex === phrase ||
+        (!best && words.includes(item.styleIndex))
+      )
+        best = item;
+    }
+    if (!matches) continue;
+    if (best && best !== matches[0]) {
+      matches.splice(matches.indexOf(best), 1);
+      matches.unshift(best);
+    }
+    if (matches[0].nameIndex === phrase) exact.push(matches);
+    else (matches[0].index.startsWith(words[0]) ? top : rest).push(matches);
   }
-  return [...top, ...rest];
+  return exact.concat(top, rest);
+}
+
+// Address rows by their scroll position without flattening a whole catalog.
+// This also bounds the number of rendered styles within one large family.
+export function fontRows(groups, expanded, selected) {
+  const first = (group) =>
+    (selected && group.find((f) => f.key === selected)) || group[0];
+  const at = expanded
+    ? groups.findIndex((group) => group[0].family === expanded)
+    : -1;
+  const group = groups[at];
+  const extra = group ? group.length - 1 : 0;
+  const skip = group ? group.indexOf(first(group)) : -1;
+  return {
+    length: groups.length + extra,
+    row(index) {
+      if (index > at && index <= at + extra) {
+        const i = index - at - 1;
+        return { index, face: group[i >= skip ? i + 1 : i], child: true };
+      }
+      const family = groups[index > at ? index - extra : index];
+      return family && { index, face: first(family), group: family };
+    },
+  };
 }
