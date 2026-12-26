@@ -22,6 +22,7 @@ import {
   letters,
   pen,
   reorderCardStyles,
+  setTextFit,
   setLetters,
 } from '../src/lib/lettering.js';
 import { drawType } from '../src/lib/choreography.js';
@@ -211,6 +212,65 @@ test('Word roll and Type loop can reproduce their default or use a member style'
     );
     assert.equal(pen(letters(slide, 'card1', '#ff6035')).weight, 0);
   }
+});
+
+test('Editing fitted text preserves scale and anchor until automatic sizing is requested', () => {
+  const { ctx } = surface();
+  const slide = {
+    layout: 'splitType',
+    textCards: ['OPEN\nSOURCE', 'ART'],
+    lettering: { card0: { typeface: 'barlow', x: -27, y: 12, scale: 89 } },
+  };
+  const card = () =>
+    drawKinetic(ctx, slide, '#ffffff', 0, formats.feed).find(
+      (b) => b.key === 'card0',
+    );
+  const first = card();
+  setTextFit(slide, 'card0', 0, first.fit);
+  slide.textCards[0] = 'NEW\nTYPE';
+  const edited = card();
+  assert.equal(edited.size, first.size);
+  assert.equal(edited.typeface, first.typeface);
+  assert.equal(edited.y, first.y);
+  assert.equal(edited.x + edited.w / 2, first.x + first.w / 2);
+  validateText(slide);
+  slide.textCards[0] = 'INDEPENDENT PUBLISHING';
+  assert.ok(card().size < first.size);
+  slide.textCards[0] = 'NEW\nTYPE';
+  setTextFit(slide, 'card0', 0, undefined);
+  assert.ok(card().size > first.size);
+  assert.deepEqual(slide.lettering.card0, {
+    typeface: 'barlow',
+    x: -27,
+    y: 12,
+    scale: 89,
+  });
+  setTextFit(slide, 'card0', 0, { layout: 'splitType', sizes: [-1] });
+  assert.throws(() => validateText(slide), /Invalid lettering/);
+});
+
+test('Shorter text stays on the first line of a left aligned display title', () => {
+  const { ctx } = surface();
+  const slide = {
+    layout: 'headline',
+    materials: [],
+    motionText: 'The Long Tide',
+  };
+  const box = () =>
+    drawType(
+      ctx,
+      slide,
+      '#ffffff',
+      { i: 0, p: 0, k: 0, n: 1 },
+      formats.feed,
+    ).find((b) => b.key === 'title');
+  const before = box();
+  setTextFit(slide, 'title', 0, before.fit);
+  slide.motionText = 'A';
+  assert.deepEqual(
+    [box().x, box().y, box().size],
+    [before.x, before.y, before.size],
+  );
 });
 
 test('Distinct card overrides follow matching words on reorder and removal', () => {

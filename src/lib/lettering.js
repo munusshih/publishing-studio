@@ -95,7 +95,41 @@ export function setLetters(slide, key, patch) {
   slide.lettering = all;
 }
 
-// Resolve the stroke once for both the canvas and its editable text overlay.
+// Preserve fitted sizes in design units, before applying the user's size
+// sliders. Only record numbers, never a copy of the previous wording.
+export function getTextFit(slide, key, i) {
+  if (key.startsWith('layer')) return slide.textLayers?.[i]?.fit;
+  if (key === 'caption') return slide.materials?.[i]?.labelFit;
+  return slide.lettering?.[key]?.fit;
+}
+export function setTextFit(slide, key, i, fit) {
+  if (getTextFit(slide, key, i) === fit) return;
+  if (key.startsWith('layer') || key === 'caption') {
+    const caption = key === 'caption';
+    const item = caption ? slide.materials[i] : slide.textLayers[i];
+    const field = caption ? 'labelFit' : 'fit';
+    if (fit) item[field] = fit;
+    else delete item[field];
+  } else setLetters(slide, key, { fit });
+}
+export function validTextFit(fit) {
+  return (
+    fit === undefined ||
+    (fit &&
+      typeof fit.layout === 'string' &&
+      /^[a-zA-Z0-9]{1,40}$/.test(fit.layout) &&
+      Array.isArray(fit.sizes) &&
+      fit.sizes.length > 0 &&
+      fit.sizes.length <= 121 &&
+      fit.sizes.every((n) => Number.isFinite(n) && n > 0 && n <= 5000))
+  );
+}
+// A layer has its own geometry independent of the layout.
+export function fitLimit(fit, layout, row = 0) {
+  return fit?.layout === layout ? (fit.sizes[row] ?? Infinity) : Infinity;
+}
+
+// Resolve the stroke once for both previews and exports.
 export function pen(style, alternate = false, autoWidth = 3) {
   const outline =
     style.mode === 'outline' || (style.mode === 'alternate' && alternate);
@@ -178,9 +212,11 @@ export function validateLetters(slide) {
       typeof s !== 'object' ||
       Array.isArray(s) ||
       !validPen(s) ||
+      !validTextFit(s.fit) ||
       Object.keys(s).some(
         (k) =>
           ![
+            'fit',
             'ink',
             'typeface',
             'mode',

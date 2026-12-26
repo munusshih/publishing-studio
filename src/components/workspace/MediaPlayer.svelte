@@ -1,7 +1,12 @@
 <script>
   import { samplePosition } from '../../lib/layout-menu.js';
-  import { displayFaces } from '../../lib/lettering.js';
-  import { automaticLabels, shapes, setLetters } from '../../lib/lettering.js';
+  import { offsetAt, selectionRects } from '../../lib/canvas-text.js';
+  import {
+    getTextFit,
+    automaticLabels,
+    shapes,
+    setLetters,
+  } from '../../lib/lettering.js';
   import { detailNames } from '../../lib/marks.js';
   import { sizeOf, axes, fitShot } from '../../lib/size.js';
   $: dimensions = sizeOf(publication);
@@ -40,8 +45,10 @@
     input,
     hot = null;
   function boxFor(key) {
-    const y = hot?.key === key ? hot.y + hot.h / 2 : 675;
-    const distance = (b) => Math.abs(b.y + b.h / 2 - y);
+    const target = hot?.key === key ? hot : null;
+    const x = target ? target.x + target.w / 2 : 540,
+      y = target ? target.y + target.h / 2 : 675;
+    const distance = (b) => Math.hypot(b.x + b.w / 2 - x, b.y + b.h / 2 - y);
     return frames
       ?.textBoxes()
       .filter((b) => b.key === key)
@@ -69,30 +76,50 @@
     if (gesture || !onType || editor) return;
     hot = typeAt(...point(e));
   }
-  export async function editType(key = 'title', index = 0, reveal = true) {
+  export async function editType(
+    key = 'title',
+    index = 0,
+    reveal = true,
+    anchor = null,
+  ) {
     if (!onType) return;
     stop();
     await tick();
     if (!frames) return;
+    const shown = boxFor(key);
+    const intertitle = ['chapter', 'broadside'].includes(slide.layout);
+    // The type may already be painted behind an opaque photo.
+    const covered =
+      reveal &&
+      shown &&
+      intertitle &&
+      [0.1, 0.9].some((u) =>
+        materialAt(
+          slide,
+          time,
+          shown.x + shown.w * u,
+          shown.y + shown.h / 2,
+          frames.source,
+          dimensions,
+        ),
+      );
     if (
       reveal &&
-      !key.startsWith('layer') &&
-      (['chapter', 'broadside'].includes(slide.layout) || key === 'caption')
+      ((key === 'caption' && (shown?.i !== index || covered)) ||
+        (key === 'title' && intertitle && (!shown || covered)))
     ) {
       const beat = beatsOf(slide).find((b) => b.i === index);
       if (beat && slide.motion !== 'freeze')
         await seek(
           (duration *
             (beat.start +
-              (beat.end - beat.start) *
-                (['chapter', 'broadside'].includes(slide.layout)
-                  ? 0.5
-                  : 0.04))) /
+              (beat.end - beat.start) * (intertitle ? 0.5 : 0.04))) /
             (slide.speed || 1),
         );
     }
     if (
       reveal &&
+      !shown &&
       key.startsWith('card') &&
       slide.motion !== 'freeze' &&
       slide.layout !== 'typeLoop'
@@ -103,7 +130,6 @@
       if (target < duration) await seek(target);
     }
     if (!frames) return;
-    frames.editType(key, time);
     const box = boxFor(key);
     const orig = key.startsWith('layer')
       ? slide.textLayers[index].text
@@ -120,54 +146,84 @@
         ? titleOf({ ...slide, projectTitle: publication.title })
         : box?.value || '');
     hot = box;
-    editor = { key, index, orig, value };
+    const originalFit = getTextFit(slide, key, index);
+    const fit =
+      value.trim() && box?.fit && (key !== 'caption' || box.i === index)
+        ? box.fit
+        : originalFit;
+    editor = {
+      key,
+      index,
+      orig,
+      value,
+      initial: value,
+      anchor,
+      fit,
+      originalFit,
+    };
+    frames.editType(editor, time);
     await tick();
     input?.focus({ preventScroll: true });
     input?.select();
+    measureSelection();
+  }
+  // Native input handles shortcuts, clipboard and IME. The renderer remains
+  // the only thing that draws the glyphs, including wraps and animated copies.
+  let selection = [],
+    lines = [];
+  function updateSelection() {
+    if (!input || !editor) return;
+    selection = selectionRects(
+      lines,
+      input.selectionStart,
+      input.selectionEnd,
+      editor.anchor,
+    );
+  }
+  function measureSelection() {
+    if (!editor) return;
+    const next = frames?.textLines() ?? [];
+    // Hold the insertion point when the last glyph is erased.
+    if (next.length || editor.value.trim()) lines = next;
+    updateSelection();
   }
   function finishEdit() {
     if (editor) frames?.editType(null, time);
     editor = null;
     hot = null;
+    lines = [];
+    selection = [];
   }
-  function editBounds(box, value, dimensions) {
-    const lines = value.split('\n').length,
-      center = box?.center ?? true;
-    const x = (box?.x ?? 40) + (center ? (box?.w ?? 1000) / 2 : 0);
-    const y = (box?.y ?? 600) + (box?.h ?? 150) / 2;
-    const size = Math.min(300, Math.max(22, box?.size ?? 80));
-    const right = box?.align === 'right';
-    const left = right
-      ? 3
-      : center
-        ? Math.min(750, Math.max(3, 2 * x - 1077))
-        : Math.min(890, Math.max(3, x));
-    const width = right
-      ? Math.min(1074, Math.max(140, box.x + box.w - 3))
-      : center
-        ? Math.min(1074, Math.max(320, 2 * (x - left)))
-        : 1077 - left;
-    const { sx, sy } = axes(dimensions);
-    const height = Math.min(
-      1338,
-      Math.max((size * 1.12 * lines * sx) / sy, 50),
+  function placeCaret(e, dragging = false) {
+    if (!input || !editor) return false;
+    const [x, y] = point(e);
+    const offset = offsetAt(lines, x, y, dragging);
+    if (offset === null) return false;
+    e.preventDefault();
+    editor.anchor = { x, y };
+    if (!dragging) {
+      canvas.setPointerCapture(e.pointerId);
+      gesture = {
+        id: e.pointerId,
+        caret: e.shiftKey ? input.selectionStart : offset,
+      };
+    }
+    const from = gesture.caret;
+    input.setSelectionRange(
+      Math.min(from, offset),
+      Math.max(from, offset),
+      from > offset ? 'backward' : 'forward',
     );
-    return {
-      size,
-      center,
-      left: Math.min(1077 - width, left),
-      width,
-      height,
-      top: Math.max(4, Math.min(1346 - height, y - height / 2)),
-    };
+    updateSelection();
+    return true;
   }
   function typeKey(e) {
     e.stopPropagation();
-    if (e.isComposing) return;
+    if (!editor || e.isComposing) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (editor.value !== (editor.orig ?? ''))
-        onType(editor.key, editor.index, editor.orig);
+      if (editor.value !== editor.initial)
+        onType(editor.key, editor.index, editor.orig, editor.originalFit);
       finishEdit();
     } else if (
       (e.key === 'Enter' && !e.shiftKey) ||
@@ -185,6 +241,7 @@
       publication.title,
     );
     if (editor || hot) hot = boxFor(editor?.key || hot.key);
+    if (editor) measureSelection();
   }
   function dragType(dx, dy) {
     const { box } = gesture;
@@ -239,6 +296,7 @@
     const resume = running;
     stop();
     if (editor) {
+      if (placeCaret(e)) return;
       input?.blur();
       finishEdit();
     }
@@ -274,6 +332,7 @@
   }
   function moveEdit(e) {
     if (!gesture || e.pointerId !== gesture.id || !frames) return;
+    if (gesture.caret != null) return placeCaret(e, true);
     const [x, y] = point(e),
       dx = x - gesture.x,
       dy = y - gesture.y;
@@ -306,8 +365,9 @@
   }
   function endEdit(e, cancel = false) {
     if (!gesture || e.pointerId !== gesture.id) return;
-    const { hit, patch, box, paper, resume } = gesture;
+    const { hit, patch, box, paper, resume, caret, x, y } = gesture;
     gesture = null;
+    if (caret != null) return;
     if (paper) {
       if (cancel) restyle(slide);
       else onBackground?.(patch);
@@ -331,7 +391,8 @@
           patch,
         );
       onTypeSelect?.(box.key, box.i);
-      if (!patch && !shapes.includes(box.key)) editType(box.key, box.i, false);
+      if (!patch && !shapes.includes(box.key))
+        editType(box.key, box.i, false, { x, y });
       return;
     }
     if (cancel) {
@@ -377,7 +438,7 @@
     slide.layout,
     slide.materials?.map((m) => {
       if (!m) return null;
-      const { label, frameLabel, ...item } = m;
+      const { label, labelFit, frameLabel, ...item } = m;
       return item;
     }),
     optionsOf(slide).order,
@@ -402,7 +463,7 @@
     slide.lettering,
     slide.headline,
     publication.title,
-    slide.materials?.map((m) => [m?.label, m?.frameLabel]),
+    slide.materials?.map((m) => [m?.label, m?.labelFit, m?.frameLabel]),
     slide.fullHeight,
     slide.verticalGallery,
     slide.gap,
@@ -589,7 +650,8 @@
     bind:this={canvas}
     class:edit={!!onEdit}
     class:textHover={!!hot}
-    class:dragging={!!gesture}
+    class:typing={!!editor}
+    class:dragging={!!gesture && gesture.caret == null}
     title={onEdit
       ? slide.layout === 'layers'
         ? 'Drag to move a layer, Shift-drag vertically to zoom'
@@ -617,13 +679,20 @@
     ></div>
   {/if}
   {#if editor && onType}
-    {@const box = editBounds(hot, editor.value, dimensions)}
+    {#each selection as rect}
+      <div
+        class="text-selection"
+        class:caret={!rect.width}
+        aria-hidden="true"
+        style:left={rect.left / 10.8 + '%'}
+        style:top={rect.top / 13.5 + '%'}
+        style:width={rect.width / 10.8 + '%'}
+        style:height={rect.height / 13.5 + '%'}
+      ></div>
+    {/each}
     <textarea
       class="type-editor"
-      class:serif={hot?.typeface === 'serif'}
-      class:mono={hot?.typeface === 'mono'}
-      style:font-family={displayFaces[hot?.typeface]}
-      style:font-weight={displayFaces[hot?.typeface] ? 'normal' : undefined}
+      class:offstage={!lines.length}
       bind:this={input}
       aria-label={editor.key.startsWith('layer')
         ? 'Text layer on canvas'
@@ -637,22 +706,25 @@
       maxlength="120"
       wrap="off"
       rows="1"
-      style:top={box.top / 13.5 + '%'}
-      style:left={box.left / 10.8 + '%'}
-      style:width={box.width / 10.8 + '%'}
-      style:height={box.height / 13.5 + '%'}
-      style:text-align={hot?.align || (box.center ? 'center' : 'left')}
-      style:color={hot?.outline ? 'transparent' : hot?.color || '#191919'}
-      style:caret-color={hot?.color || '#191919'}
-      style:--stroke={hot?.weight
-        ? hot.weight / 10.8 + 'cqw ' + hot.stroke
-        : '0px'}
-      style:font-size={box.size / 10.8 + 'cqw'}
-      style:letter-spacing={(hot?.spacing || 0) / 10.8 + 'cqw'}
+      style:left={lines.length
+        ? Math.min(1070, Math.max(0, selection[0]?.left ?? 0)) / 10.8 + '%'
+        : undefined}
+      style:top={lines.length
+        ? (selection[0]?.top ?? 0) / 13.5 + '%'
+        : undefined}
       value={editor.value}
+      on:selectionchange={updateSelection}
+      on:select={updateSelection}
+      on:keyup={updateSelection}
       on:input={(e) => {
         editor.value = e.currentTarget.value;
-        onType(editor.key, editor.index, editor.value);
+        const restored = editor.value === editor.initial;
+        onType(
+          editor.key,
+          editor.index,
+          restored ? editor.orig : editor.value,
+          restored ? editor.originalFit : editor.fit,
+        );
       }}
       on:keydown={typeKey}
       on:blur={finishEdit}></textarea>
@@ -774,39 +846,44 @@
     box-shadow: inset 0 0 0 1px white;
     z-index: 1;
   }
-  .type-editor.mono {
-    font-family: monospace;
-    font-weight: 400;
+  canvas.typing {
+    cursor: text;
+  }
+  .text-selection {
+    position: absolute;
+    pointer-events: none;
+    background: rgb(55 131 255 / 26%);
+    z-index: 2;
+  }
+  .caret {
+    width: 2px !important;
+    box-shadow: 0 0 0 1px white;
+    background: #175bff;
   }
   .type-editor {
-    -webkit-text-stroke: var(--stroke, 0px);
     position: absolute;
-    display: block;
-    font:
-      bold 1em/1.12 'Helvetica Neue',
-      Arial,
-      sans-serif;
-    border: 0;
-    background: none;
-    resize: none;
-    outline: 2px solid #3164fa;
-    outline-offset: 0;
-    padding: 0;
+    width: 1px;
+    height: 1px;
     margin: 0;
-    z-index: 3;
-    overflow: auto;
-    scrollbar-width: none;
-    border-radius: 0;
+    padding: 0;
+    border: 0;
+    pointer-events: none;
+    opacity: 0;
+    font-size: 16px;
+    resize: none;
   }
-  .type-editor.serif {
-    font-family: Georgia, serif;
-    font-style: italic;
-    font-weight: 400;
-  }
-  .type-editor::selection {
-    -webkit-text-stroke: 0px;
-    background: #2757ed;
-    color: white;
+  /* Inspector edits can target an empty string or a card outside the frame. */
+  .type-editor.offstage {
+    pointer-events: auto;
+    opacity: 1;
+    bottom: 10px;
+    left: 5%;
+    width: 90%;
+    height: 38px;
+    padding: 7px;
+    color: #161615;
+    background: white;
+    outline: 1px solid #175bff;
   }
   canvas.dragging {
     cursor: grabbing;

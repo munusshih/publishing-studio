@@ -135,6 +135,11 @@
   {/each}
   {#if !cards && current}
     <div data-focus="true">
+      {#if current.fit}
+        <button class="plain" on:click={() => patch({ fit: undefined })}>
+          Auto-fit text
+        </button>
+      {/if}
       <Lettering name="Layer" value={current} onPatch={patch} />
       <ValueSlider
         spec={{ ...textControls.titleSize, label: 'Layer size' }}

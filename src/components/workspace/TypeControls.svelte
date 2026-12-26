@@ -15,6 +15,8 @@
     letters,
     cardKey,
     setLetters,
+    setTextFit,
+    getTextFit,
     alternating,
   } from '../../lib/lettering.js';
   import TextList from './TextList.svelte';
@@ -156,6 +158,7 @@
             class="plain"
             on:click={() => {
               delete slide.materials[index].label;
+              delete slide.materials[index].labelFit;
               onChange();
             }}
           >
@@ -204,6 +207,31 @@
         mixed={alternating(slide.layout)}
         onPatch={patchStyle}
       />
+      {#if role === 'cards' && slide.textCards?.some((_, i) => getTextFit(slide, 'card' + i, i)?.layout === slide.layout)}
+        <button
+          class="plain"
+          on:click={() => {
+            slide.textCards.forEach((_, i) => {
+              const key = 'card' + i;
+              if (getTextFit(slide, key, i)?.layout === slide.layout)
+                setTextFit(slide, key, i, undefined);
+            });
+            onChange();
+          }}
+        >
+          Auto-fit all cards
+        </button>
+      {:else if getTextFit(slide, role, index)?.layout === slide.layout}
+        <button
+          class="plain"
+          on:click={() => {
+            setTextFit(slide, role, index, undefined);
+            onChange();
+          }}
+        >
+          Auto-fit text
+        </button>
+      {/if}
       {#if cardKey(role)}
         <ValueSlider
           spec={{ label: 'Card size', min: 20, max: 220, unit: '%' }}

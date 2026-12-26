@@ -137,6 +137,19 @@ try {
   await btn('Cancel').click();
   assert.deepEqual(state(), before);
   const field = (name) => page.getByLabel(name, { exact: true });
+  const canvas = page.locator('.central canvas').first();
+  const pixels = () => canvas.evaluate((c) => c.toDataURL());
+  async function pauseAtStart() {
+    await field('Preview time').waitFor();
+    await field('Preview time').fill('0');
+    await btn('Play preview').waitFor();
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r)),
+        ),
+    );
+  }
   const setValue = async (name, value) => {
     const input = field(name + ' value');
     await input.fill(String(value));
@@ -279,10 +292,20 @@ try {
   for (const name of ['Word roll', 'Split type', 'Type loop']) {
     await btn(name).click();
     await btn('Apply layout').click();
+    await pauseAtStart();
+    const beforeEdit = await pixels();
     await btn('Edit card 1').click();
     const card = field('Text card on canvas');
+    await card.waitFor();
+    assert.ok(
+      beforeEdit === (await pixels()),
+      name + ' changed the rendered frame on focus',
+    );
     await card.fill('一起');
+    await page.locator('.text-selection.caret').first().waitFor();
+    const edited = await pixels();
     await card.press('Enter');
+    assert.ok(edited === (await pixels()), name + ' changed on commit');
     if (name === 'Word roll') {
       await btn('Text outline').click();
       await field('Text stroke width value').fill('9');
@@ -341,9 +364,19 @@ try {
   await field('Text card on canvas').press('Enter');
   assert.equal(await field('Text stroke width value').inputValue(), '9');
   assert.equal(await btn('Text outline').getAttribute('aria-pressed'), 'true');
+  await pauseAtStart();
+  const firstLayer = await pixels();
   await btn('Edit text layer 1').click();
   assert.equal(await layer.inputValue(), 'Open studio');
-  await layer.press('Enter');
+  assert.ok(firstLayer === (await pixels()), 'layer changed on focus');
+  await layer.fill('New text');
+  await layer.press('Escape');
+  await saved();
+  assert.ok(
+    firstLayer === (await pixels()),
+    'Escape failed to restore the original layer',
+  );
+  assert.equal(state().publication.slides[0].textLayers[0].text, 'Open studio');
   const startY = 0.5 + typed.textLayers[0].y / 1350;
   await point(0.5, startY);
   await page.mouse.down();

@@ -6,6 +6,8 @@ import {
   drawLetters,
   validateLetters,
   validPen,
+  fitLimit,
+  validTextFit,
   validFace,
   tracking,
 } from './lettering.js';
@@ -55,6 +57,7 @@ export function validateText(slide) {
           !l ||
           !validText(l.text) ||
           !validPen(l) ||
+          !validTextFit(l.fit) ||
           !validFace(l.typeface) ||
           !/^#[0-9a-f]{6}$/i.test(l.ink) ||
           !Number.isInteger(l.size) ||
@@ -81,7 +84,10 @@ export function drawLayers(ctx, slide, paper, size) {
       ink: layer.ink,
       typeface: layer.typeface,
       lettering: { title: layer },
-      editingType: slide.editingType === key ? 'title' : null,
+      edit:
+        slide.edit?.key === key
+          ? { key: 'title', record: slide.edit.record }
+          : null,
       layoutOptions: {
         full: {
           showTitle: 1,
@@ -142,11 +148,17 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
     const style = letters(slide, 'card' + i, paper);
     font(100, style);
     const length = Math.max(1, ...lines.map((l) => ctx.measureText(l).width));
-    const px =
-      Math.min(limit / lines.length, (100 * maxWidth) / length) *
-      scale *
-      ((style.scale ?? 100) / 100);
-    return { i, style, lines, px, span: (length * px) / 100 };
+    const base = Math.min(
+      limit / lines.length,
+      (100 * maxWidth) / length,
+      fitLimit(style.fit, slide.layout) * unit,
+    );
+    const px = base * scale * ((style.scale ?? 100) / 100);
+    const fit =
+      base < limit && !flat
+        ? { layout: slide.layout, sizes: [base / unit] }
+        : undefined;
+    return { i, style, lines, px, fit, span: (length * px) / 100 };
   }
   function print(item, x, y, alternate = false, clip) {
     const { i, style, lines, px, span } = item,
@@ -162,19 +174,15 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
     )
       return;
     const paint = pen(style, alternate, Math.max(2.6, (px * 0.018) / unit));
-    if (slide.editingType !== key) {
-      font(px, style);
-      lines.forEach((l, j) =>
-        drawLetters(
-          ctx,
-          l,
-          x,
-          y + (j - (lines.length - 1) / 2) * px,
-          paint,
-          unit,
-        ),
-      );
-    }
+    font(px, style);
+    let index = 0;
+    lines.forEach((l, j) => {
+      const baseline = y + (j - (lines.length - 1) / 2) * px;
+      drawLetters(ctx, l, x, baseline, paint, unit);
+      if (slide.edit?.key === key)
+        slide.edit.record(ctx, l, x, baseline, clip, index);
+      index += l.length + 1;
+    });
     const top = Math.max(y - height / 2, clip?.[0] ?? 0),
       bottom = Math.min(y + height / 2, clip?.[1] ?? h);
     if (top >= bottom) return;
@@ -196,16 +204,14 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
       y: top / sy,
       w: span / sx,
       h: (bottom - top) / sy,
+      fit: item.fit,
       size: px / sx,
       spacing: spacing(px, style.typeface) / sx,
       weight: (paint.weight * unit) / sx,
       center: true,
     });
   }
-  if (slide.editingType?.startsWith('card') && slide.layout !== 'wordRoll') {
-    const i = Number(slide.editingType.slice(4));
-    if (i < n) print(measure(i, h * 0.38), cx, cy);
-  } else if (slide.layout === 'wordRoll') {
+  if (slide.layout === 'wordRoll') {
     const step = (h * (o.spacing ?? 28)) / 100;
     const reach = Math.ceil((h * 1.5) / step) + 1;
     const visible = o.visible ?? 0;
@@ -226,23 +232,8 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
         cx,
         cy + sign * step * offset,
         Math.abs(offset) > 0.5,
+        visible ? [cy - half, cy + half] : undefined,
       );
-    }
-    if (visible) {
-      for (const box of boxes) {
-        const bottom = Math.min(box.y + box.h, (cy + half) / sy);
-        box.y = Math.max(box.y, (cy - half) / sy);
-        box.h = Math.max(0, bottom - box.y);
-      }
-      for (let j = boxes.length - 1; j >= 0; j--)
-        if (!boxes[j].h) boxes.splice(j, 1);
-    }
-    if (
-      slide.editingType?.startsWith('card') &&
-      !boxes.some((b) => b.key === slide.editingType)
-    ) {
-      const i = Number(slide.editingType.slice(4));
-      if (i < n) print(measure(i, step * 0.97), cx, cy);
     }
   } else if (slide.layout === 'splitType') {
     const rows = o.slices ?? 5,

@@ -1,4 +1,4 @@
-import { templateFields } from './lettering.js';
+import { templateFields, validTextFit } from './lettering.js';
 import { formats, fitShot, axes } from './size.js';
 import { drawPaper, marginOf, movingPaper, validatePaper } from './backdrop.js';
 import { optionsOf, reversePath, validateOptions } from './layout-options.js';
@@ -462,6 +462,7 @@ export function validateLayout(slide, assets) {
       (item.frameLabel !== undefined &&
         (typeof item.frameLabel !== 'string' ||
           item.frameLabel.length > 120)) ||
+      !validTextFit(item.labelFit) ||
       (item.label !== undefined &&
         (typeof item.label !== 'string' || item.label.length > 120)) ||
       !assets.some((a) => a.id === item.assetId) ||

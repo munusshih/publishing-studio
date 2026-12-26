@@ -1,4 +1,4 @@
-import { letters, pen, drawLetters, tracking } from './lettering.js';
+import { fitLimit, letters, pen, drawLetters, tracking } from './lettering.js';
 import { labelMark, ruleMark, fontStyle, visibleMark } from './marks.js';
 export { typeColor } from './lettering.js';
 import { editorial } from './editions.js';
@@ -306,15 +306,9 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
   const { sx, sy, unit } = axes(canvasSize);
   const kx = unit / sx,
     ky = unit / sy;
-  const o = optionsOf(slide),
-    editing = slide.editingType;
+  const o = optionsOf(slide);
   const title = titleOf(slide),
-    caption =
-      editing === 'caption'
-        ? slide.materials[i]?.label || ' '
-        : editing === 'title' && slide.layout === 'chapter'
-          ? ''
-          : slide.materials[i]?.label?.trim();
+    caption = slide.materials[i]?.label?.trim();
   const heading = letters(slide, 'title', background);
   const color = heading.ink;
   const boxes = [];
@@ -330,15 +324,33 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
   ctx.scale(sx, sy);
   ctx.fillStyle = color;
   ctx.textBaseline = 'middle';
-  function printText(text, x, y, paint = pen(heading)) {
+  function printText(key, text, x, y, paint = pen(heading)) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(kx, ky);
     drawLetters(ctx, text, 0, 0, paint);
+    if (slide.edit?.key === key)
+      slide.edit.record(
+        ctx,
+        slide.layout === 'ticker' ? text.trimEnd() : text,
+        0,
+        0,
+      );
     ctx.restore();
   }
   const shift = (key, axis) => o[key + axis] || 0;
-  function line(key, text, x, y, width, max, spacing, center = false) {
+  const fits = {};
+  function line(
+    key,
+    text,
+    x,
+    y,
+    width,
+    max,
+    spacing,
+    center = false,
+    displayFit,
+  ) {
     const style = letters(slide, key, background),
       paint = pen(style);
     const scale = (o[key + 'Size'] ?? 100) / 100;
@@ -346,18 +358,22 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
     const em = tracking(style.typeface, null);
     ctx.letterSpacing = (em === null ? spacing * scale : em * max) + 'px';
     ctx.font = fontStyle(style.typeface, max);
-    const size =
-      Math.min(
-        max,
-        (max * width) / Math.max(1, ctx.measureText(text).width * kx),
-      ) * scale;
+    const fit = (fits[key] ??= { layout: slide.layout, sizes: [] });
+    const saved = key === 'caption' ? slide.materials[i]?.labelFit : style.fit;
+    const base = Math.min(
+      max,
+      (max * width) / Math.max(1, ctx.measureText(text).width * kx),
+      fitLimit(saved, slide.layout, fit.sizes.length),
+    );
+    fit.sizes.push(base);
+    const size = base * scale;
     ctx.font = fontStyle(style.typeface, size);
     const letterSpace = em === null ? spacing * scale : em * size;
     ctx.letterSpacing = letterSpace + 'px';
     const w = ctx.measureText(text).width * kx;
     x += shift(key, 'X');
     y += shift(key, 'Y');
-    if (editing !== key) printText(text, x, y, paint);
+    printText(key, text, x, y, paint);
     const start = center ? x - w / 2 : x;
     const previous =
       slide.layout === 'specimen'
@@ -380,6 +396,7 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
       y: top,
       w: right - left,
       h: bottom - top,
+      fit: displayFit ?? (base < max || previous?.fit ? fit : undefined),
       size: Math.min(size * kx, previous?.size ?? Infinity),
       spacing: letterSpace * kx,
       center,
@@ -435,21 +452,33 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         lines.push(row);
       }
     }
+    // Left-aligned headlines keep their first baseline while replacing
+    // several lines with a shorter title. Centered titles keep their center.
+    const rows =
+      !center && heading.fit?.layout === slide.layout
+        ? Math.max(lines.length, heading.fit.sizes.length)
+        : lines.length;
     const px = Math.min(
-      h / (ky * lines.length),
+      h / (ky * rows),
+      fitLimit(heading.fit, slide.layout),
       (100 * w) / (Math.max(1, ...lines.map(measure)) * kx),
     );
     const step = (px * 0.95 * ky * (o.titleSize ?? 100)) / 100;
+    const fit =
+      px < h / ky
+        ? { layout: slide.layout, sizes: Array(rows).fill(px) }
+        : undefined;
     lines.forEach((l, j) =>
       line(
         'title',
         l,
         x,
-        y + (j - (lines.length - 1) / 2) * step,
+        y + (j - (rows - 1) / 2) * step,
         w,
         px,
         -0.04 * px,
         center,
+        fit,
       ),
     );
   }
@@ -601,9 +630,8 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         w = Math.max(1, ctx.measureText(text).width * kx);
       const origin =
         shift('title', 'X') + w * p * (o.speed ?? 1) * (o.direction ? 1 : -1);
-      if (editing !== 'title')
-        for (let x = origin - Math.ceil(origin / w) * w; x < 1080; x += w)
-          printText(text, x, y + 1);
+      for (let x = origin - Math.ceil(origin / w) * w; x < 1080; x += w)
+        printText('title', text, x, y + 1);
       boxes.push({
         key: 'title',
         i,

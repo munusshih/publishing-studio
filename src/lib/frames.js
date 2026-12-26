@@ -1,3 +1,4 @@
+import { textMap } from './canvas-text.js';
 import { backdropAsset } from './backdrop.js';
 import { waitForEvent } from './dom.js';
 import {
@@ -123,11 +124,14 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
     draw(time);
   }
   let textBoxes = [],
-    editingType = null;
+    editing = null,
+    lines = [];
   const draw = (t) => {
+    const edit = editing && textMap(editing.key, editing.value);
+    lines = edit?.lines ?? [];
     textBoxes = drawLayout(
       ctx,
-      editingType ? { ...slide, editingType } : slide,
+      edit ? { ...slide, edit } : slide,
       sources,
       background,
       t,
@@ -141,10 +145,11 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
     source: (i) => sources[i],
     paperSource,
     textBoxes: () => textBoxes,
-    editType(key, time) {
-      if (key === editingType) return;
-      editingType = key;
-      draw(playbackTime(slide, frameAt(slide, time)));
+    textLines: () => lines,
+    editType(target, time) {
+      editing = target;
+      if (target) draw(playbackTime(slide, frameAt(slide, time)));
+      else lines = [];
     },
     // Reuse decoded media for geometry and type edits, even during playback.
     restyle(time, next, paper, title) {
@@ -153,6 +158,7 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
       for (const [i, m] of materials.entries())
         if (m) {
           m.label = next.materials[i]?.label;
+          m.labelFit = next.materials[i]?.labelFit;
           m.frameLabel = next.materials[i]?.frameLabel;
         }
       background = paper;

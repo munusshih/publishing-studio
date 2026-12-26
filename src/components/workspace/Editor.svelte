@@ -36,7 +36,11 @@
     await inspector?.focusSlot(i);
     if (controls && i >= 0) controls.scrollTop = 0;
   }
-  import { setLetters, automaticLabels } from '../../lib/lettering.js';
+  import {
+    setTextFit,
+    setLetters,
+    automaticLabels,
+  } from '../../lib/lettering.js';
   import { setOptions } from '../../lib/layout-options.js';
   import { hasTitle } from '../../lib/choreography.js';
   import { textOnly } from '../../lib/kinetic.js';
@@ -48,7 +52,8 @@
     if (key === 'caption' && slide.materials?.[index]) slot = index;
     if (controls) controls.scrollTop = 0;
   }
-  function editType(key, i, value) {
+  function editType(key, i, value, fit) {
+    if (!key.startsWith('move')) setTextFit(slide, key, i, fit);
     if (key === 'move') setOptions(slide, value);
     else if (key === 'moveCard') setLetters(slide, 'card' + i, value);
     else if (key === 'moveLayer') Object.assign(slide.textLayers[i], value);

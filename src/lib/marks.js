@@ -95,7 +95,8 @@ export function labelMark(
     height * tracking(style.typeface, style.typeface === 'mono' ? 0 : -0.045);
   ctx.letterSpacing = space + 'px';
   const w = (Math.max(16, ctx.measureText(text).width) * unit) / sx;
-  if (slide.editingType !== key) drawLetters(ctx, text, 0, 0, paint);
+  drawLetters(ctx, text, 0, 0, paint);
+  if (slide.edit?.key === key) slide.edit.record(ctx, text, 0, 0);
   ctx.restore();
   const h = (height * unit) / sy;
   boxes.push({

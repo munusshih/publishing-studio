@@ -102,6 +102,12 @@ Tested in Chrome at nine viewport sizes, including delayed and failed reads, can
 
 ## Layout controls and direct text editing
 
+Editing a visible title, photo caption, text card, layer or counter keeps the original canvas rendering and pauses the animation in place. A native input handles keyboard, paste and composition. Selection and caret positions come from the painted lines. The inspector can reveal hidden cards. Enter commits, Shift+Enter inserts a line break and Escape restores the original copy and sizing.
+
+Replacing fitted copy with shorter text retains its measured size. Left-aligned display titles retain their first baseline. Longer copy can still shrink to fit. Only actual edits can save fitted sizes, in design units, with the corresponding text style, layer or material. Size controls remain relative. Auto-fit text and Auto-fit all cards release those limits. Existing projects need no conversion.
+
+Tests compare rendered pixels before focus, while typing and on commit in Chrome. Checks on a disposable copy of Motion studies also covered wrapped title selection, Chinese insertion, shorter two-line cards, restoring with Escape and reopening after autosave.
+
 Chrome tests on an isolated desk exercise typing, dragging and reopening multiple layers, changing card order and switching layouts while retaining photos and crops. A browser regression with simulated team storage decodes a three-second H.264 text animation and checks two frames for movement. A public-page recording was tested with a link and 50% scroll. A simulated tab stream exercised conversion, preview and replacement without sharing a personal browser tab.
 
 All media layouts have controls specific to their composition. For example, Orbit 3D exposes angle, spacing, image size, tilt, depth and rotation. Gallery supports horizontal and vertical movement. The inspector starts with the chosen layout and a shortcut to its settings. Numeric parameters have both a slider and an exact input. A candidate uses the same controls, with an explicit apply or cancel. A slide keeps its overrides by layout, so switching back recovers the previous adjustments. Older slides use the existing geometry until edited.
