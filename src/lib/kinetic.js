@@ -1,5 +1,13 @@
 import { optionsOf } from './layout-options.js';
-import { typeColor, drawType } from './choreography.js';
+import { drawType } from './choreography.js';
+import {
+  letters,
+  pen,
+  drawLetters,
+  validateLetters,
+  validPen,
+} from './lettering.js';
+import { labelMark, ruleMark, fontStyle } from './marks.js';
 import { axes } from './size.js';
 
 export const kineticNames = {
@@ -25,6 +33,7 @@ export function initialCards(slide, title) {
 }
 
 export function validateText(slide) {
+  validateLetters(slide);
   const validText = (t) => typeof t === 'string' && t.length <= 120;
   const { textLayers, textCards } = slide;
   if (
@@ -43,7 +52,8 @@ export function validateText(slide) {
         (l) =>
           !l ||
           !validText(l.text) ||
-          !['serif', 'sans'].includes(l.typeface) ||
+          !validPen(l) ||
+          !['serif', 'sans', 'mono'].includes(l.typeface) ||
           !/^#[0-9a-f]{6}$/i.test(l.ink) ||
           !Number.isInteger(l.size) ||
           l.size < 20 ||
@@ -68,6 +78,7 @@ export function drawLayers(ctx, slide, paper, size) {
       isLayer: true,
       ink: layer.ink,
       typeface: layer.typeface,
+      lettering: { title: layer },
       editingType: slide.editingType === key ? 'title' : null,
       layoutOptions: {
         full: {
@@ -103,8 +114,7 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
     sign = o.direction ? -1 : 1;
   const cx = w / 2 + (o.titleX || 0) * sx,
     cy = h / 2 + (o.titleY || 0) * sy;
-  const color = slide.ink || typeColor(paper),
-    scale = (o.titleSize ?? 100) / 100;
+  const scale = (o.titleSize ?? 100) / 100;
   const pad = (32 + (slide.gap || 0)) * unit,
     width = w - 2 * pad;
   const at = (k) => ((k % n) + n) % n;
@@ -113,65 +123,83 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
     p = time - k;
   const progress = curve(p, slide.motion);
   const boxes = [];
-  const serif = slide.typeface === 'serif';
   ctx.save();
-  ctx.fillStyle = ctx.strokeStyle = color;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
-  function font(px) {
-    ctx.font =
-      (serif ? 'italic ' : 'bold ') +
-      px +
-      'px ' +
-      (serif ? 'Georgia,serif' : '"Helvetica Neue",Arial,sans-serif');
-    ctx.letterSpacing = -px * (serif ? 0.034 : 0.055) + 'px';
+  function font(px, style) {
+    ctx.font = fontStyle(style.typeface, px);
+    ctx.letterSpacing =
+      -px * (style.typeface === 'serif' ? 0.034 : 0.055) + 'px';
   }
   function measure(i, limit, maxWidth = width, flat = false) {
     const lines = flat
       ? [cards[i].replaceAll('\n', ' ')]
       : cards[i].split('\n');
-    font(100);
+    const style = letters(slide, 'card' + i, paper);
+    font(100, style);
     const length = Math.max(1, ...lines.map((l) => ctx.measureText(l).width));
     const px =
-      Math.min(limit / lines.length, (100 * maxWidth) / length) * scale;
-    return { i, lines, px, span: (length * px) / 100 };
+      Math.min(limit / lines.length, (100 * maxWidth) / length) *
+      scale *
+      ((style.scale ?? 100) / 100);
+    return { i, style, lines, px, span: (length * px) / 100 };
   }
-  function print(item, x, y, outline = false, hit = true) {
-    const { i, lines, px, span } = item,
+  function print(item, x, y, alternate = false, clip) {
+    const { i, style, lines, px, span } = item,
       key = 'card' + i,
       height = px * lines.length;
+    x += (style.x || 0) * sx;
+    y += (style.y || 0) * sy;
     if (
-      x + span / 2 < 0 ||
-      x - span / 2 > w ||
+      x + span / 2 <= 0.001 ||
+      x - span / 2 >= w - 0.001 ||
       y + height / 2 < 0 ||
       y - height / 2 > h
     )
       return;
+    const paint = pen(style, alternate, Math.max(2.6, (px * 0.018) / unit));
     if (slide.editingType !== key) {
-      font(px);
-      ctx.lineWidth = Math.max(unit * 2.6, px * 0.018);
-      lines.forEach((l, j) => {
-        const top = y + (j - (lines.length - 1) / 2) * px;
-        if (outline) ctx.strokeText(l, x, top);
-        else ctx.fillText(l, x, top);
-      });
+      font(px, style);
+      lines.forEach((l, j) =>
+        drawLetters(
+          ctx,
+          l,
+          x,
+          y + (j - (lines.length - 1) / 2) * px,
+          paint,
+          unit,
+        ),
+      );
     }
-    if (hit)
-      boxes.push({
-        i,
-        key,
-        x: (x - span / 2) / sx,
-        y: (y - height / 2) / sy,
-        w: span / sx,
-        h: height / sy,
-        size: px / sx,
-        spacing: (-px * 0.055) / sx,
-        color,
-        center: true,
-      });
+    const top = Math.max(y - height / 2, clip?.[0] ?? 0),
+      bottom = Math.min(y + height / 2, clip?.[1] ?? h);
+    if (top >= bottom) return;
+    const previous = boxes.at(-1);
+    if (
+      clip &&
+      previous?.key === key &&
+      Math.abs(previous.x - (x - span / 2) / sx) < 0.001 &&
+      Math.abs(previous.y + previous.h - top / sy) < 0.001
+    ) {
+      previous.h = bottom / sy - previous.y;
+      return;
+    }
+    boxes.push({
+      ...paint,
+      i,
+      key,
+      x: (x - span / 2) / sx,
+      y: top / sy,
+      w: span / sx,
+      h: (bottom - top) / sy,
+      size: px / sx,
+      spacing: (-px * (style.typeface === 'serif' ? 0.034 : 0.055)) / sx,
+      weight: (paint.weight * unit) / sx,
+      center: true,
+    });
   }
-  if (slide.editingType?.startsWith('card')) {
+  if (slide.editingType?.startsWith('card') && slide.layout !== 'wordRoll') {
     const i = Number(slide.editingType.slice(4));
     if (i < n) print(measure(i, h * 0.38), cx, cy);
   } else if (slide.layout === 'wordRoll') {
@@ -197,12 +225,22 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
         Math.abs(offset) > 0.5,
       );
     }
-    if (visible)
+    if (visible) {
       for (const box of boxes) {
         const bottom = Math.min(box.y + box.h, (cy + half) / sy);
         box.y = Math.max(box.y, (cy - half) / sy);
         box.h = Math.max(0, bottom - box.y);
       }
+      for (let j = boxes.length - 1; j >= 0; j--)
+        if (!boxes[j].h) boxes.splice(j, 1);
+    }
+    if (
+      slide.editingType?.startsWith('card') &&
+      !boxes.some((b) => b.key === slide.editingType)
+    ) {
+      const i = Number(slide.editingType.slice(4));
+      if (i < n) print(measure(i, step * 0.97), cx, cy);
+    }
   } else if (slide.layout === 'splitType') {
     const rows = o.slices ?? 5,
       lag = (o.delay ?? 32) / 100;
@@ -210,7 +248,10 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
       next = measure(at(k + 1), h * 0.76);
     const span =
       Math.max(current.px * current.lines.length, next.px * next.lines.length) *
-      1.16;
+        1.16 +
+      2 *
+        Math.max(Math.abs(current.style.y || 0), Math.abs(next.style.y || 0)) *
+        sy;
     for (let r = 0; r < rows; r++) {
       const a = Math.round(cy + span * (r / rows - 0.5)),
         b = Math.round(cy + span * ((r + 1) / rows - 0.5));
@@ -223,54 +264,72 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
       ctx.rect(0, a, w, b - a);
       ctx.clip();
       const step =
-        sign * (Math.max(cx, w - cx) + Math.max(current.span, next.span) / 2);
-      print(current, cx - step * travel, cy, false, false);
-      print(next, cx + step * (1 - travel), cy, false, false);
+        sign *
+        (Math.max(cx, w - cx) +
+          Math.max(current.span, next.span) / 2 +
+          Math.max(
+            Math.abs(current.style.x || 0),
+            Math.abs(next.style.x || 0),
+          ) *
+            sx);
+      print(current, cx - step * travel, cy, false, [a, b]);
+      print(next, cx + step * (1 - travel), cy, false, [a, b]);
       ctx.restore();
     }
     const item = progress < 0.5 ? current : next;
-    boxes.push({
-      i: item.i,
-      key: 'card' + item.i,
-      x: (cx - item.span / 2) / sx,
-      y: (cy - span / 2) / sy,
-      w: item.span / sx,
-      h: span / sy,
-      size: item.px / sx,
-      center: true,
-      color,
-    });
     const baseline = h - pad - 16 * unit;
-    ctx.fillRect(pad, baseline, width, 2 * unit);
-    ctx.fillRect(
-      pad,
-      baseline - 5 * unit,
-      (width * (k + progress)) / n,
-      5 * unit,
+    ruleMark(
+      ctx,
+      slide,
+      paper,
+      size,
+      boxes,
+      pad / sx,
+      baseline / sy,
+      width / sx,
+      2,
+      [0, (k + progress) / n],
     );
-    font(36 * unit);
-    ctx.textAlign = 'left';
-    ctx.fillText(
+    labelMark(
+      ctx,
+      slide,
+      paper,
+      size,
+      boxes,
+      'counter',
       String(item.i + 1).padStart(2, '0'),
-      pad,
-      baseline - 40 * unit,
+      pad / sx,
+      (baseline - 40 * unit) / sy,
+      36,
     );
-    ctx.textAlign = 'right';
-    ctx.fillText(String(n).padStart(2, '0'), w - pad, baseline - 40 * unit);
+    labelMark(
+      ctx,
+      slide,
+      paper,
+      size,
+      boxes,
+      'total',
+      String(n).padStart(2, '0'),
+      (w - pad) / sx,
+      (baseline - 40 * unit) / sy,
+      36,
+      'right',
+    );
   } else {
     const rows = o.rows ?? 5,
       row = (h - 2 * pad) / rows;
     const gap = Math.max(row * 0.22, 16 * unit);
     const items = cards.map((_, i) => measure(i, row * 1.1, Infinity, true));
     const period = items.reduce((sum, m) => sum + m.span + gap, 0);
+    const extra = Math.max(...items.map((m) => Math.abs(m.style.x || 0))) * sx;
     const travel = (k + progress) / n;
     for (let r = 0; r < rows; r++) {
       const dir = sign * (r % 2 ? -1 : 1),
         y = cy + (r - (rows - 1) / 2) * row;
       const start = cx - items[0].span / 2 + period * (r * 0.23 - dir * travel);
       for (
-        let left = start - Math.ceil(start / period) * period;
-        left < w;
+        let left = start - Math.ceil((start + extra) / period) * period;
+        left < w + extra;
         left += period
       ) {
         let x = left;

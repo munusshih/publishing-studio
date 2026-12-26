@@ -30,7 +30,8 @@ export function attachCanvasControls(
   const ratio = () => root.getBoundingClientRect().width / size.width;
   for (const node of root.querySelectorAll('[data-editable]')) {
     const field = node.dataset.editable;
-    let [x, y] = slide.textPositions?.[field] || [0, 0];
+    let [x, y] = slide.textPositions?.[field] ||
+      (field === 'brand' && slide.textPositions?.credits) || [0, 0];
     const handle = document.createElement('button');
     handle.className = 'text-drag';
     handle.type = 'button';
@@ -117,7 +118,11 @@ export function attachCanvasControls(
     position();
     node.contentEditable = 'plaintext-only';
     node.dataset.placeholder =
-      node.dataset.editable === 'headline' ? 'Add a headline' : 'Add text';
+      field === 'headline'
+        ? 'Add a headline'
+        : field === 'body'
+          ? 'Add text'
+          : '';
     node.spellcheck = false;
     node.setAttribute('role', 'textbox');
     node.setAttribute('aria-label', `Edit ${node.dataset.editable} on slide`);

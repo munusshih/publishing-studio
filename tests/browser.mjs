@@ -3,6 +3,7 @@ import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { unzipSync } from 'fflate';
+import { socialProject } from '../src/lib/publication.js';
 import { example, composeIntroduction } from '../src/lib/example.js';
 const browser = await chromium.launch({ channel: 'chrome', headless: true }),
   page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -85,6 +86,23 @@ try {
     name: 'Edit headline on slide',
     exact: true,
   });
+  const header = page.getByRole('textbox', {
+    name: 'Edit runningTitle on slide',
+  });
+  await header.fill('A different practice');
+  await header.blur();
+  await page.getByText('Text details', { exact: true }).click();
+  await page.getByLabel('Template element').selectOption('runningTitle');
+  await page
+    .getByRole('button', { name: 'Element outline', exact: true })
+    .click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.preview-viewport [data-editable=runningTitle]')
+        ?.style.webkitTextStroke,
+  );
+  assert.equal(await header.innerText(), 'A different practice');
+  await page.getByText('Text details', { exact: true }).click();
   await text.fill('Made together.');
   await text.blur();
   const handle = page.getByRole('button', { name: 'Move headline' });
@@ -265,6 +283,13 @@ try {
   const clickButton = (name) =>
     page.getByRole('button', { name, exact: true }).click();
   await panel('Backdrop');
+  const paperColor = () =>
+    page.getByLabel('Background', { exact: true }).inputValue();
+  const startColor = await paperColor();
+  await clickButton('Shuffle background');
+  assert.notEqual(await paperColor(), startColor);
+  await clickButton('Restore original background');
+  assert.equal(await paperColor(), startColor);
   await clickButton('Paper palette');
   assert.ok(
     Number(await page.getByLabel('Background margin value').inputValue()) > 0,
@@ -316,9 +341,15 @@ try {
     .click();
   await page.locator('.preview-viewport .template-together').waitFor();
   await clickButton('Background options');
+  const legacyBase = await paperColor();
+  await clickButton('Shuffle background');
+  assert.notEqual(await paperColor(), legacyBase);
+  await clickButton('Restore original background');
+  assert.equal(await paperColor(), legacyBase);
   await clickButton('Gradient background');
   await clickButton('Adjust colors and angle');
   await page.getByLabel('Background style').selectOption('rings');
+  await clickButton('Shuffle background');
   await sizeMenu.click();
   await clickButton('Story 9:16');
   const paper = page.locator('.preview-viewport .paper-layer');
@@ -348,6 +379,15 @@ try {
   const card = page.getByLabel('Text card on canvas');
   await card.fill('一起');
   await card.press('Enter');
+  await clickButton('All cards');
+  await clickButton('Text both');
+  await page.getByLabel('Text stroke color', { exact: true }).fill('#00ff00');
+  await page.getByLabel('Text stroke width value').fill('16');
+  await page.getByLabel('Text stroke width value').press('Enter');
+  assert.equal(
+    await page.getByLabel('Text stroke color hex').inputValue(),
+    '#00FF00',
+  );
   await panel('Motion');
   await animation.selectOption('linear');
   await page.getByLabel('Slide duration').selectOption('3');
@@ -363,14 +403,24 @@ try {
     });
     if (Math.abs(video.duration - 3) > 0.1) throw Error('Wrong type duration');
     const c = document.createElement('canvas');
-    c.width = 120;
-    c.height = 208;
+    c.width = video.videoWidth;
+    c.height = video.videoHeight;
     const ctx = c.getContext('2d', { willReadFrequently: true });
     const sample = () => {
-      ctx.drawImage(video, 0, 0, 120, 208);
-      return ctx.getImageData(0, 32, 120, 144).data;
+      ctx.drawImage(video, 0, 0);
+      return ctx.getImageData(0, 300, c.width, c.height - 600).data;
     };
+    // Chrome may have the dimensions before it has a frame ready to draw.
+    video.currentTime = 0.04;
+    await new Promise((ok) => (video.onseeked = ok));
     const first = sample();
+    if (
+      !first.some(
+        (v, i) =>
+          i % 4 === 1 && v > 160 && first[i - 1] < 100 && first[i + 1] < 100,
+      )
+    )
+      throw Error('Custom stroke missing in exported video');
     video.currentTime = 0.68;
     await new Promise((ok) => {
       video.onseeked = ok;
@@ -395,6 +445,7 @@ try {
   // Replacing the old example should preserve its unsynced browser draft.
   const beforeRecovery = source.id;
   source = composeIntroduction(example());
+  source.slides.push(socialProject('Blank', 1).slides[0]);
   assert.equal(source.id, beforeRecovery);
   revision = 'f'.repeat(40);
   await saves.getByText('Draft in browser').waitFor();
@@ -414,11 +465,21 @@ try {
   assert.equal(await card.inputValue(), 'Brand\nidentity');
   await card.fill('Fresh type');
   await card.press('Enter');
+  await clickButton('Text outline');
+  await clickButton('Counter');
+  await clickButton('Edit counter');
+  await page.getByLabel('Counter on canvas').fill('Fig. 1');
+  await page.getByLabel('Counter on canvas').press('Enter');
+  await clickButton('Hide total');
+  await reproduceWordRoll(page, slides, clickButton);
   await saves.getByText('Draft in browser').waitFor();
   await saves.click();
   await clickButton('Save to Shared');
   await saves.getByText('Saved to Shared').waitFor();
   assert.equal(source.slides[1].textCards[0], 'Fresh type');
+  assert.equal(source.slides[1].lettering.card0.mode, 'outline');
+  assert.equal(source.slides[1].lettering.counter.text, 'Fig. 1');
+  assert.equal(source.slides[1].layoutOptions.splitType.total, 1);
   await page.reload();
   await page.locator('.central canvas').first().waitFor();
   assert.equal(await page.locator('.template-together').count(), 0);
@@ -444,4 +505,97 @@ try {
   );
 } finally {
   await browser.close();
+}
+
+// Build the example again from a fresh slide using only visible controls.
+async function reproduceWordRoll(page, slides, click) {
+  const field = (name) => page.getByLabel(name, { exact: true });
+  const set = async (name, value) => {
+    await field(name).fill(value);
+    await field(name).press('Enter');
+  };
+  const canvas = page.locator('.central canvas').first();
+  async function sample() {
+    const frames = [];
+    const pause = page.getByRole('button', { name: 'Pause preview' });
+    if (await pause.isVisible()) await pause.click();
+    for (const t of [0, 1.8, 5.8]) {
+      await field('Preview time').fill(String(t));
+      // The player seeks on the next animation frame.
+      frames.push(
+        await canvas.evaluate(async (c) => {
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          return c.toDataURL();
+        }),
+      );
+    }
+    return frames;
+  }
+  await slides.nth(4).click();
+  await field('Preview time').waitFor();
+  const original = await sample();
+  await slides.nth(5).click();
+  await click('Text');
+  await click('Word roll');
+  await click('Apply layout');
+
+  await click('Remove card 5');
+  await click('Remove card 4');
+  const words = ['A project?', 'A question?', 'A small spark?'];
+  for (const [i, text] of words.entries()) {
+    await click('Edit card ' + (i + 1));
+    await set('Text card on canvas', text);
+  }
+  await click('All cards');
+  await click('Text mixed');
+  await set('Text color hex', '#191912');
+  await set('Text size value', '93');
+  await set('Cards Y', '-31');
+  for (const [text, x, y, size, face] of [
+    ['CoAssembly', -390, -604, 25],
+    ['05 / 05', 437, -604, 25],
+    ['hi@coassembly.work', 0, 520, 64, 'serif'],
+  ]) {
+    await click('Add text');
+    await set('Text layer on canvas', text);
+    await set('Layer size value', String(size));
+    await set('Layer X', String(x));
+    await set('Layer Y', String(y));
+    if (face) await field('Layer typeface').selectOption(face);
+  }
+  await click('Layout');
+  if (!(await field('Row height value').isVisible()))
+    await click('Adjust layout');
+  await field('Visible rows').selectOption('2');
+  await set('Row height value', '20');
+  await click('Backdrop');
+  await field('Background').fill('#ff6035');
+  const remake = await sample();
+  // Canvas antialiasing can round the edge of a letter differently.
+  const difference = await page.evaluate(
+    async ([a, b]) => {
+      const read = async (src) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, img.width, img.height).data;
+      };
+      return Promise.all(
+        a.map(async (src, i) => {
+          const x = await read(src),
+            y = await read(b[i]);
+          return x.reduce((n, v, j) => n + Number(Math.abs(v - y[j]) > 2), 0);
+        }),
+      );
+    },
+    [original, remake],
+  );
+  assert.deepEqual(difference, [0, 0, 0]);
 }

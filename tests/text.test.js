@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   initialCards,
+  drawKinetic,
+  drawLayers,
   kineticNames,
   validateText,
 } from '../src/lib/kinetic.js';
@@ -16,6 +18,15 @@ import {
   validate,
 } from '../src/lib/publication.js';
 
+import {
+  letters,
+  pen,
+  reorderCardStyles,
+  setLetters,
+} from '../src/lib/lettering.js';
+import { drawType } from '../src/lib/choreography.js';
+import { formats } from '../src/lib/size.js';
+import { setOptions } from '../src/lib/layout-options.js';
 import { composeIntroduction, example } from '../src/lib/example.js';
 
 test('Fresh Social projects and the shared introduction open in the same layout editor', () => {
@@ -120,6 +131,7 @@ test('A retake replaces only the recording, retaining all slot edits', async () 
     label: 'Click',
     hero: true,
     browserFrame: true,
+    frameLabel: 'Social',
   };
   const s = { layout: 'sequence', materials: [{ assetId: 'old', ...edits }] };
   await addMaterials(
@@ -130,4 +142,167 @@ test('A retake replaces only the recording, retaining all slot edits', async () 
     async () => {},
   );
   assert.deepEqual(s.materials[0], { assetId: 'next', ...edits });
+});
+
+function surface() {
+  const marks = [];
+  const noop = () => {};
+  const ctx = {
+    save: noop,
+    restore: noop,
+    beginPath: noop,
+    rect: noop,
+    clip: noop,
+    scale: noop,
+    translate: noop,
+    measureText: (s) => ({ width: s.length * 42 }),
+    fillRect(...args) {
+      marks.push(['line', this.fillStyle, ...args]);
+    },
+    strokeText(t) {
+      marks.push(['stroke', t, this.strokeStyle, this.lineWidth]);
+    },
+    fillText(t) {
+      marks.push(['fill', t, this.fillStyle]);
+    },
+  };
+  return { ctx, marks };
+}
+
+test('Word roll and Type loop can reproduce their default or use a member style', () => {
+  for (const layout of ['wordRoll', 'typeLoop']) {
+    const source = composeIntroduction(example()),
+      slide = source.slides[4];
+    slide.layout = layout;
+    const { ctx, marks } = surface();
+    const draw = () => drawKinetic(ctx, slide, '#ff6035', 0, formats.feed);
+    const before = draw();
+    assert.ok(before.some((b) => b.outline) && before.some((b) => !b.outline));
+    assert.ok(before.every((b) => b.h > 0));
+    setLetters(slide, 'cards', { mode: 'fill' });
+    assert.ok(draw().every((b) => !b.weight));
+    marks.length = 0;
+    setLetters(slide, 'card0', {
+      mode: 'both',
+      stroke: '#0055ff',
+      weight: 9,
+      typeface: 'mono',
+      x: 15,
+    });
+    draw();
+    assert.ok(
+      marks.some(
+        ([method, t, c, v]) =>
+          method === 'stroke' &&
+          t === 'A project?' &&
+          c === '#0055ff' &&
+          v === 9,
+      ),
+    );
+    setLetters(slide, 'cards', { mode: 'outline' });
+    assert.ok(draw().every((b) => b.outline));
+    assert.equal(slide.lettering.card0.x, 15);
+    assert.equal(slide.lettering.card0.mode, undefined);
+    validate(source);
+    setLetters(slide, 'cards', { mode: 'alternate', edge: '#654321' });
+    assert.equal(
+      pen(letters(slide, 'card1', '#ff6035'), true).stroke,
+      '#654321',
+    );
+    assert.equal(pen(letters(slide, 'card1', '#ff6035')).weight, 0);
+  }
+});
+
+test('Distinct card overrides follow matching words on reorder and removal', () => {
+  const s = {
+    textCards: ['A', 'A', 'B'],
+    lettering: {
+      cards: { mode: 'fill' },
+      card0: { weight: 8 },
+      card1: { weight: 2 },
+      card2: { x: -22 },
+    },
+  };
+  reorderCardStyles(s, [1, 0, 2]);
+  assert.deepEqual(s.lettering.card0, { weight: 2 });
+  reorderCardStyles(s, [0, 2]);
+  s.textCards.splice(1, 1);
+  assert.deepEqual(s.lettering, {
+    cards: { mode: 'fill' },
+    card0: { weight: 2 },
+    card1: { x: -22 },
+  });
+  validateText(s);
+  for (const entry of [
+    { mode: 'other' },
+    { weight: 0 },
+    { stroke: 'blue' },
+    { x: 3000 },
+    { scale: 0 },
+    { text: 'wrong' },
+  ]) {
+    assert.throws(
+      () => validateText({ ...s, lettering: { card1: entry } }),
+      /lettering/,
+    );
+  }
+  assert.throws(
+    () => validateText({ ...s, lettering: { card2: {} } }),
+    /lettering/,
+  );
+});
+
+test('Split type counter, total and progress line have separate editable bounds and automatic values', () => {
+  const p = composeIntroduction(example()),
+    s = p.slides[1];
+  const { ctx } = surface();
+  const draw = () => drawKinetic(ctx, s, '#2326c7', 0, formats.feed);
+  const find = (key) => draw().find((b) => b.key === key);
+  assert.equal(find('counter').value, '01');
+  assert.equal(find('total').value, '03');
+  assert.equal(draw().filter((b) => b.key === 'card0').length, 1);
+  const start = find('rule').y;
+  setLetters(s, 'counter', { text: 'Fig. 1', typeface: 'mono' });
+  setOptions(s, { total: 1, ruleY: -80 });
+  assert.equal(find('counter').value, 'Fig. 1');
+  assert.equal(find('total'), undefined);
+  assert.equal(find('rule').y, start - 80);
+  setLetters(s, 'counter', { text: undefined });
+  setOptions(s, { rule: 1 });
+  assert.equal(find('counter').value, '01');
+  assert.equal(find('rule'), undefined);
+  validate(p);
+});
+
+test('Independent layer, title and caption pens survive duplication and a change of format', () => {
+  const p = composeIntroduction(example()),
+    s = p.slides[2];
+  const { ctx } = surface();
+  s.materials[0].label = 'Detail';
+  Object.assign(s.textLayers[0], {
+    mode: 'both',
+    typeface: 'mono',
+    weight: 10,
+    stroke: '#77cdef',
+  });
+  setLetters(s, 'title', { mode: 'outline', weight: 7 });
+  setLetters(s, 'caption', { ink: '#990000', mode: 'fill' });
+  const copy = p.slides[duplicateSlide(p, 2)];
+  for (const size of [formats.feed, formats.story, formats.wide]) {
+    const boxes = drawType(
+      ctx,
+      copy,
+      '#abcdef',
+      { i: 0, p: 0, k: 0, n: 2 },
+      size,
+    );
+    assert.deepEqual(
+      boxes.map((b) => b.key),
+      ['title', 'caption'],
+    );
+    assert.equal(boxes[0].outline, true);
+    assert.equal(boxes[1].color, '#990000');
+    assert.equal(drawLayers(ctx, copy, '#abcdef', size)[0].stroke, '#77cdef');
+  }
+  validate(p);
 });

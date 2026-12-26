@@ -105,6 +105,64 @@ export function swatches(kind, base, sample, tone) {
   return options;
 }
 
+// Mix photo tones, project colors and contrasting papers. Save the
+// chosen hex values, never a palette index.
+export function colorIdeas(kind, samples, tone, project = []) {
+  const pairs = [];
+  function add(a, b) {
+    const pair = pairForTone([a, b], tone);
+    const count = kind === 'solid' ? 1 : 2;
+    if (
+      !pairs.some((prev) =>
+        prev.slice(0, count).every((c, i) => similarColor(c, pair[i])),
+      )
+    )
+      pairs.push(pair);
+  }
+  for (const sample of samples) {
+    const [shadow, light] = sample.colors;
+    const dark = tone === 'dark' || (tone === 'original' && sample.dark);
+    const stock = dark
+      ? mix(shadow, '#080911', 0.7)
+      : mix(light, '#fffcf2', 0.72);
+    const mid = mix(shadow, light, dark ? 0.33 : 0.64);
+    add(dark ? shadow : light, stock);
+    if (kind === 'print') add(shadow, light);
+    add(dark ? light : shadow, mid);
+    add(stock, mid);
+  }
+  const papers = [
+    ['#173c35', '#91b4a0'],
+    ['#fbc8ba', '#f57d52'],
+    ['#3831ce', '#aaa2fa'],
+    ['#e5ef8d', '#acbf5e'],
+    ['#461926', '#ce627e'],
+    ['#b9d9fa', '#648bd6'],
+    ['#272529', '#736c61'],
+    ['#f6eacb', '#c4aa80'],
+    ...palettes,
+  ];
+  // Include colors used elsewhere in this project.
+  const picks = [...new Set(project.filter(Boolean))].slice(0, 3);
+  for (const [index, [a, b]] of papers.entries()) {
+    const color = picks[index];
+    if (color) add(color, mix(color, b, 0.56));
+    add(a, b);
+  }
+  // Lead with a match to the image. Deal the rest without replacement.
+  const start = samples.length ? 1 : 0;
+  for (let i = pairs.length - 1; i > start; i--) {
+    const j = start + Math.floor(Math.random() * (i + 1 - start));
+    [pairs[i], pairs[j]] = [pairs[j], pairs[i]];
+  }
+  return pairs;
+}
+
+export function similarColor(a, b) {
+  const rgb = channels(b);
+  return channels(a).every((c, i) => Math.abs(c - rgb[i]) < 26);
+}
+
 // Older backgrounds encode motion in their style. An explicit choice wins.
 export function animatedPaper(paper) {
   return paper.animated ?? Object.hasOwn(patterns, paper.style);

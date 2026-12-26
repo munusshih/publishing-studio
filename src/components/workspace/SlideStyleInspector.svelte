@@ -1,6 +1,31 @@
 <script>
   import { AlignLeft, AlignCenter, AlignRight } from 'lucide-svelte';
   import { themes, resolveAppearance } from '../../lib/appearance.js';
+  import Lettering from './Lettering.svelte';
+  import {
+    templateFields,
+    templateValue,
+    setLetters,
+  } from '../../lib/lettering.js';
+  let field = 'headline';
+  $: slide = publication.slides[selected];
+  $: together = publication.templateId === 'together';
+  $: appearance = {
+    typeface: settings.font,
+    ink: settings.textColor,
+    weight: field === 'headline' ? 3 : 1,
+    ...slide.lettering?.[field],
+  };
+  function restyle(patch) {
+    setLetters(
+      slide,
+      field,
+      patch.mode && patch.mode !== 'fill'
+        ? { weight: appearance.weight, ...patch }
+        : patch,
+    );
+    apply({});
+  }
   import BackgroundControls from './BackgroundControls.svelte';
   export let publication, library, resolveAsset;
   function background(paper, solid, asset, enabled) {
@@ -120,6 +145,73 @@
       on:input={(e) => apply({ textColor: e.currentTarget.value })}
     />
   </label>
+  {#if scope === 'slide' && publication.templateId !== 'media'}
+    <details class="field-styles">
+      <summary>Text details</summary>
+      <label class="field">
+        Element<select aria-label="Template element" bind:value={field}>
+          {#each Object.entries(templateFields) as [key, name]}
+            {#if together || ['headline', 'body', 'brand'].includes(key)}<option
+                value={key}
+              >
+                {name}
+              </option>{/if}
+          {/each}
+        </select>
+      </label>
+      <Lettering
+        name="Element"
+        value={appearance}
+        italic={false}
+        onPatch={restyle}
+      />
+      {#if slide.lettering?.[field]}<button
+          class="plain"
+          on:click={() => {
+            delete slide.lettering[field];
+            apply({});
+          }}
+        >
+          Reset style
+        </button>{/if}
+      {#if !['headline', 'body'].includes(field)}
+        <label class="field">
+          {templateFields[field]}<input
+            type="text"
+            maxlength="1000"
+            placeholder="Blank"
+            value={templateValue(publication, slide, field)}
+            on:input={(e) => {
+              slide[field] = e.currentTarget.value;
+              apply({});
+            }}
+          />
+        </label>
+        {#if slide[field] != null}<button
+            class="plain"
+            on:click={() => {
+              delete slide[field];
+              apply({});
+            }}
+          >
+            Restore automatic text
+          </button>{/if}
+      {/if}
+      {#if together}<label class="field">
+          Header and footer lines<input
+            type="checkbox"
+            checked={!slide.templateSettings?.hideRules}
+            on:change={(e) => {
+              slide.templateSettings = {
+                ...slide.templateSettings,
+                hideRules: !e.currentTarget.checked,
+              };
+              apply({});
+            }}
+          />
+        </label>{/if}
+    </details>
+  {/if}
   {#key publication.slides[selected].id + scope}
     <BackgroundControls
       {publication}
@@ -128,11 +220,59 @@
       slide={publication.slides[selected]}
       base={settings.background}
       onApply={background}
+      series={scope === 'series'}
+      onRestored={() => onApply(scope, {})}
     />
   {/key}
 </section>
 
 <style>
+  .slide-style-inspector {
+    --control: 400 13px/18px var(--font);
+    --caption: 400 12px/17px var(--font);
+    --field-width: 60%;
+    --field-height: 34px;
+    --control-height: 46px;
+  }
+  .field-styles :global(select) {
+    min-width: 0;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    height: 34px;
+    padding: 0 8px;
+    background: white;
+    font: var(--control);
+  }
+  .field-styles .plain {
+    background: none;
+    padding: 4px 0;
+    font: var(--caption);
+    color: var(--ink);
+    text-decoration: underline;
+  }
+  .field-styles .field {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .field-styles .field select {
+    width: 60%;
+  }
+  .field-styles .field input[type='checkbox'] {
+    width: auto;
+  }
+  .field-styles {
+    border-top: 1px solid var(--edge);
+    padding: 12px 0;
+    font: var(--control);
+  }
+  .field-styles summary {
+    cursor: pointer;
+  }
+  .field-styles input[type='text'] {
+    min-width: 0;
+    width: 60%;
+  }
   .sample,
   .sample span {
     display: flex;

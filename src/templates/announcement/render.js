@@ -10,7 +10,9 @@ export async function mount(container, { content, slide, format }) {
   headline.dataset.editable = 'headline';
   body.dataset.editable = 'body';
   words.append(headline, body);
-  root.append(words, element('footer', '', content.credits));
+  const footer = element('footer', '', slide.brand ?? content.credits);
+  footer.dataset.editable = 'brand';
+  root.append(words, footer);
   container.append(root);
   return {
     renderAt() {},

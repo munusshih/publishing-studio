@@ -1,27 +1,54 @@
 <script>
+  import { hasTitle, titleOf, withType } from '../../lib/choreography.js';
   import {
-    hasTitle,
-    typeColor,
-    titleOf,
-    withType,
-  } from '../../lib/choreography.js';
-  import {
-    controlsFor,
     optionsOf,
     textControls,
     setOptions,
   } from '../../lib/layout-options.js';
   import { resolveAppearance } from '../../lib/appearance.js';
+  import Lettering from './Lettering.svelte';
+  import { details } from '../../lib/marks.js';
+  import MarkControls from './MarkControls.svelte';
+  import TextPosition from './TextPosition.svelte';
+  import {
+    letters,
+    cardKey,
+    setLetters,
+    alternating,
+  } from '../../lib/lettering.js';
   import TextList from './TextList.svelte';
   import { textOnly } from '../../lib/kinetic.js';
   export let selectedType = '';
   $: kinetic = textOnly(slide);
-  $: ink =
-    slide.ink || typeColor(resolveAppearance(publication, slide).background);
+  $: base = resolveAppearance(publication, slide).background;
+  $: card = cardKey(selectedType) ? selectedType : '';
+  let single = false;
+  $: single = !!card;
+  $: role = kinetic
+    ? single && card
+      ? card
+      : 'cards'
+    : selectedType === 'caption' && caption
+      ? 'caption'
+      : hasTitle(slide)
+        ? 'title'
+        : 'caption';
+  $: style = letters(slide, role, base);
+  function patchStyle(patch) {
+    setLetters(slide, role, patch);
+    onChange();
+  }
+  function resetCard() {
+    const copy = { ...slide.lettering };
+    delete copy[card];
+    slide.lettering = copy;
+    onChange();
+  }
+  $: ink = letters(slide, kinetic ? 'cards' : 'title', base).ink;
   import ValueSlider from './ValueSlider.svelte';
   export let slide, publication, index, onChange, onType;
   $: o = optionsOf(slide);
-  $: specs = controlsFor[slide.layout];
+
   $: standard = !withType(slide.layout);
   const placements = [
     ['Top', -460],
@@ -29,6 +56,7 @@
     ['Bottom', 460],
   ];
   function place(y) {
+    selectedType = 'title';
     const adding = !hasTitle(slide);
     set({ showTitle: 1, titleY: y || undefined, titleX: undefined });
     if (adding) onType('title', index);
@@ -42,6 +70,7 @@
     onChange();
   }
   function begin(key) {
+    selectedType = key;
     if (key === 'title' && !hasTitle(slide)) set({ showTitle: 1 });
     onType(key, index);
   }
@@ -50,17 +79,6 @@
 <div class="type-controls">
   {#if kinetic}
     <TextList cards {slide} bind:selectedType {onChange} {onType} {ink} />
-    <ValueSlider
-      spec={textControls.titleSize}
-      value={o.titleSize ?? 100}
-      onValue={(v) => set({ titleSize: v })}
-    />
-    {#if o.titleX || o.titleY}<button
-        class="plain"
-        on:click={() => set({ titleX: undefined, titleY: undefined })}
-      >
-        Reset position
-      </button>{/if}
   {:else}
     <TextList {slide} bind:selectedType {onChange} {onType} {ink} />
     <h3>{!hasTitle(slide) && standard ? 'Title placement' : 'Title'}</h3>
@@ -72,7 +90,8 @@
           on:click={() => begin('title')}
         >
           {hasTitle(slide)
-            ? titleOf({ ...slide, projectTitle: publication.title })
+            ? titleOf({ ...slide, projectTitle: publication.title }) ||
+              'Edit title'
             : '+ Add title'}
         </button>
         {#if hasTitle(slide)}<button
@@ -103,27 +122,6 @@
       {#if !hasTitle(slide)}<p>
           Choose a position to start typing on the canvas.
         </p>{/if}
-    {/if}
-    {#if hasTitle(slide)}
-      <ValueSlider
-        spec={textControls.titleSize}
-        value={o.titleSize ?? 100}
-        onValue={(v) => set({ titleSize: v })}
-      />
-      {#if specs.band}
-        <ValueSlider
-          spec={specs.band}
-          value={o.band ?? specs.band.value}
-          onValue={(v) => set({ band: v })}
-        />
-      {/if}
-      {#if !standard && (o.titleX || o.titleY)}
-        <button
-          class="plain"
-          on:click={() => set({ titleX: undefined, titleY: undefined })}
-        >
-          Reset position
-        </button>{/if}
     {/if}
     {#if caption}
       <h3>Photo text</h3>
@@ -161,84 +159,93 @@
             Clear
           </button>{/if}
       </div>
-      {#if caption.label}
-        <ValueSlider
-          spec={textControls.captionSize}
-          value={o.captionSize ?? 100}
-          onValue={(v) => set({ captionSize: v })}
-        />
-        <button
-          class="plain"
-          disabled={!o.captionX && !o.captionY}
-          on:click={() => set({ captionX: undefined, captionY: undefined })}
-        >
-          Reset caption position
-        </button>
+    {/if}
+  {/if}
+  {#if (kinetic || hasTitle(slide) || caption) && !selectedType.startsWith('layer') && !details[slide.layout]?.includes(selectedType)}
+    <section class="styling" data-focus={selectedType === role || !!card}>
+      {#if kinetic && card}
+        <div class="scope">
+          <button aria-pressed={!single} on:click={() => (single = false)}>
+            All cards
+          </button>
+          <button aria-pressed={single} on:click={() => (single = true)}>
+            Card {Number(card.slice(4)) + 1}
+          </button>
+        </div>
+      {:else if !kinetic && caption && hasTitle(slide)}
+        <div class="scope">
+          <button
+            aria-pressed={role === 'title'}
+            on:click={() => (selectedType = 'title')}
+          >
+            Title
+          </button>
+          <button
+            aria-pressed={role === 'caption'}
+            on:click={() => (selectedType = 'caption')}
+          >
+            Photo text
+          </button>
+        </div>
+      {:else}
+        <h3>
+          {kinetic
+            ? 'Card style'
+            : role === 'caption'
+              ? 'Photo text style'
+              : 'Title style'}
+        </h3>
       {/if}
-    {/if}
-    {#if specs.count}
-      <h3>Labels</h3>
-      {#each ['count', 'arrow'] as key}
-        {#if specs[key]}
-          <label>
-            {specs[key].label}
-            <input
-              type="checkbox"
-              checked={!o[key]}
-              on:change={(e) =>
-                set({ [key]: e.currentTarget.checked ? undefined : 1 })}
-            />
-          </label>
-        {/if}
-      {/each}
-    {/if}
-  {/if}
-  {#if kinetic || hasTitle(slide) || caption}
-    <h3>
-      {kinetic
-        ? 'Card style'
-        : caption
-          ? 'Title and photo style'
-          : 'Title style'}
-    </h3>
-    <label>
-      Typeface
-      <select
-        style:font-family={slide.typeface === 'serif'
-          ? 'Georgia,serif'
-          : 'Arial,sans-serif'}
-        style:font-style={slide.typeface === 'serif' ? 'italic' : 'normal'}
-        value={slide.typeface || 'sans'}
-        on:change={(e) => {
-          slide.typeface = e.currentTarget.value;
-          onChange();
-        }}
-      >
-        <option value="sans">Grotesk</option><option value="serif">
-          Serif italic
-        </option>
-      </select>
-    </label>
-    <label>
-      Text color<span>
-        {(
-          slide.ink ||
-          typeColor(resolveAppearance(publication, slide).background)
-        ).toUpperCase()}<input
-          type="color"
-          value={slide.ink ||
-            typeColor(resolveAppearance(publication, slide).background)}
-          on:input={(e) => {
-            slide.ink = e.currentTarget.value;
-            onChange();
-          }}
+      <Lettering
+        value={style}
+        mixed={alternating(slide.layout)}
+        onPatch={patchStyle}
+      />
+      {#if cardKey(role)}
+        <ValueSlider
+          spec={{ label: 'Card size', min: 20, max: 220, unit: '%' }}
+          value={style.scale ?? 100}
+          onValue={(scale) => patchStyle({ scale })}
         />
-      </span>
-    </label>
-    {#if !kinetic}<p>
-        Click text to edit, drag to move. Shift + Enter adds a line.
-      </p>{/if}
+        <TextPosition
+          name="Card"
+          x={style.x}
+          y={style.y}
+          onMove={(x, y) =>
+            patchStyle({ x: x || undefined, y: y || undefined })}
+        />
+        {#if slide.lettering?.[role]}<button class="plain" on:click={resetCard}>
+            Use group style
+          </button>{/if}
+      {:else}
+        {@const position = role === 'caption' ? 'caption' : 'title'}
+        <ValueSlider
+          spec={textControls[position + 'Size']}
+          value={o[position + 'Size'] ?? 100}
+          onValue={(v) => set({ [position + 'Size']: v })}
+        />
+        <TextPosition
+          name={kinetic ? 'Cards' : role === 'caption' ? 'Caption' : 'Title'}
+          x={o[position + 'X']}
+          y={o[position + 'Y']}
+          onMove={(x, y) =>
+            set({
+              [position + 'X']: x || undefined,
+              [position + 'Y']: y || undefined,
+            })}
+        />
+      {/if}
+    </section>
   {/if}
+  <MarkControls
+    {slide}
+    bind:selectedType
+    {onChange}
+    {onType}
+    {base}
+    {index}
+    title={publication.title}
+  />
   {#if kinetic}<TextList
       {slide}
       bind:selectedType
@@ -258,6 +265,30 @@
     margin-top: 18px;
     padding-top: 16px;
     border-top: 1px solid var(--line);
+  }
+  .styling {
+    margin-top: 14px;
+  }
+  .scope {
+    display: flex;
+    gap: 3px;
+    margin: 10px 0;
+    background: var(--surface);
+    padding: 3px;
+    border-radius: var(--radius);
+  }
+  .scope button {
+    flex: 1;
+    padding: 6px 3px;
+    background: none;
+    border: 1px solid transparent;
+    color: var(--muted);
+    font: var(--control);
+  }
+  .scope button[aria-pressed='true'] {
+    background: white;
+    border-color: var(--edge);
+    color: var(--ink);
   }
   .placements {
     display: grid;
@@ -295,23 +326,12 @@
   .placements button:hover span {
     border-color: var(--ink);
   }
-  input[type='checkbox'] {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--ink);
-  }
-  .edit,
-  label {
+  .edit {
     display: flex;
     align-items: center;
     gap: 12px;
     justify-content: space-between;
     margin-bottom: 10px;
-  }
-  label {
-    min-height: var(--control-height);
-    margin-bottom: 0;
   }
   .edit button.quiet {
     font: inherit;
@@ -343,13 +363,6 @@
     border: none;
     color: var(--ink);
     font: var(--control);
-  }
-  label span {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font: var(--caption);
-    font-variant-numeric: tabular-nums;
   }
   p {
     font: var(--caption);

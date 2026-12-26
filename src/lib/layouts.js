@@ -1,3 +1,4 @@
+import { templateFields } from './lettering.js';
 import { formats, fitShot, axes } from './size.js';
 import { drawPaper, marginOf, movingPaper, validatePaper } from './backdrop.js';
 import { optionsOf, reversePath, validateOptions } from './layout-options.js';
@@ -310,6 +311,13 @@ export function validateLayout(slide, assets) {
   validateText(slide);
   validateOptions(slide.layoutOptions);
   validatePaper(slide.backdrop, assets);
+  for (const key of ['brand', 'runningTitle', 'tagline', 'folio']) {
+    if (
+      slide[key] !== undefined &&
+      (typeof slide[key] !== 'string' || slide[key].length > 20000)
+    )
+      throw Error('Invalid template label.');
+  }
   const positions = slide.textPositions;
   if (
     positions !== undefined &&
@@ -318,7 +326,7 @@ export function validateLayout(slide, assets) {
       Array.isArray(positions) ||
       Object.entries(positions).some(
         ([field, xy]) =>
-          !['headline', 'body', 'credits'].includes(field) ||
+          (field !== 'credits' && !Object.hasOwn(templateFields, field)) ||
           !Array.isArray(xy) ||
           xy.length !== 2 ||
           xy.some((n) => !Number.isFinite(n) || Math.abs(n) > 1350),
@@ -374,6 +382,9 @@ export function validateLayout(slide, assets) {
         throw new Error('Invalid website address.');
     }
     if (
+      (item.frameLabel !== undefined &&
+        (typeof item.frameLabel !== 'string' ||
+          item.frameLabel.length > 120)) ||
       (item.label !== undefined &&
         (typeof item.label !== 'string' || item.label.length > 120)) ||
       !assets.some((a) => a.id === item.assetId) ||
@@ -891,7 +902,7 @@ function drawMaterial(
       ctx,
       [x, y, w, h],
       sw / sh,
-      new URL(item.website.url).hostname,
+      item.frameLabel ?? new URL(item.website.url).hostname,
     );
   }
   const fit = renderFit(slide, i, w, h, sw, sh);

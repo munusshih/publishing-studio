@@ -37,19 +37,19 @@ export function photoColors(pixels) {
     dark: light / count < 123,
   };
 }
-export function samplePhoto(source, onColors) {
-  function read(img) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 48;
-    const ctx = c.getContext('2d');
-    try {
-      ctx.drawImage(img, 0, 0, 48, 48);
-      const colors = photoColors(ctx.getImageData(0, 0, 48, 48).data);
-      onColors(colors, img);
-    } catch {
-      // The manual palettes stay available if the browser disallows pixel access.
-    }
+export function stillPalette(img) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 48;
+  const ctx = c.getContext('2d');
+  try {
+    ctx.drawImage(img, 0, 0, 48, 48);
+    return photoColors(ctx.getImageData(0, 0, 48, 48).data);
+  } catch {
+    // The manual palettes stay available if the browser disallows pixel access.
   }
+}
+export function samplePhoto(source, onColors) {
+  const read = (img) => onColors(stillPalette(img), img);
   if (typeof source !== 'string') {
     read(source);
     return;

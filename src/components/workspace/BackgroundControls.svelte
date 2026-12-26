@@ -1,4 +1,5 @@
 <script>
+  import Shuffle from 'lucide-svelte/icons/shuffle';
   import { sizeOf } from '../../lib/size.js';
   import { onDestroy, tick } from 'svelte';
   import {
@@ -7,9 +8,12 @@
     Upload,
     Play,
     ArrowUpDown,
+    RotateCcw,
   } from 'lucide-svelte';
   import {
     paperTone,
+    colorIdeas,
+    similarColor,
     swatches,
     defaultAngle,
     gradients,
@@ -18,9 +22,14 @@
     animatedPaper,
     movingPaper,
   } from '../../lib/backdrop.js';
-  import { samplePhoto } from '../../lib/photo-colors.js';
-  import { hasTitle, typeColor } from '../../lib/choreography.js';
-  import { resolveAppearance } from '../../lib/appearance.js';
+  import { samplePhoto, stillPalette } from '../../lib/photo-colors.js';
+  import { letters } from '../../lib/lettering.js';
+  import { hasTitle } from '../../lib/choreography.js';
+  import { textOnly } from '../../lib/kinetic.js';
+  import {
+    rememberBackground,
+    resolveAppearance,
+  } from '../../lib/appearance.js';
   import { mediaLayout } from '../../lib/layouts.js';
   import MediaLibrary from './MediaLibrary.svelte';
   import PositionPicker from './PositionPicker.svelte';
@@ -29,7 +38,9 @@
   export let publication, slide, resolveAsset, library, base, onApply;
   export let temporaryAsset = null,
     stills = null;
-  export let standalone = false;
+  export let standalone = false,
+    series = false,
+    onRestored;
   let expanded = standalone,
     advanced = false,
     drop = false,
@@ -62,9 +73,9 @@
   $: video = file?.type === 'video/mp4';
   $: moving = movingPaper(publication, paper) || video;
   $: ink = mediaLayout(slide)
-    ? hasTitle(slide) && slide.layout !== 'ticker'
-      ? slide.ink || typeColor(base)
-      : ''
+    ? (hasTitle(slide) && slide.layout !== 'ticker') || textOnly(slide)
+      ? letters(slide, textOnly(slide) ? 'cards' : 'title', base).ink
+      : slide.textLayers?.find((layer) => layer.text.trim())?.ink || ''
     : resolveAppearance(publication, slide).textColor;
   $: tone = paperTone(ink);
   $: suggestions = swatches(kind, base, sample, tone);
@@ -116,8 +127,15 @@
         }
       : {};
   // A plain color should be visible even under a full-bleed layout.
-  $: margin =
-    paper?.margin ?? marginOf({ ...slide, backdrop: { style: 'solid' } });
+  // Only suggest an inset when choosing a new background. Older layouts
+  // with no saved margin keep their original framing until edited.
+  $: newMargin =
+    paper?.margin ??
+    (['gate', 'passage', 'mount', 'cadence'].includes(slide.layout) &&
+    slide.materials?.some(Boolean)
+      ? 60
+      : undefined);
+  $: margin = newMargin ?? marginOf({ ...slide, backdrop: { style: 'solid' } });
   $: solidOption =
     mediaLayout(slide) && margin && slide.materials?.some(Boolean)
       ? { style: 'solid', margin }
@@ -128,7 +146,7 @@
       : {
           style: 'wash',
           colors: swatches('gradient', base, sample, tone)[0].colors,
-          margin: paper?.margin,
+          margin: newMargin,
         };
   $: printOption = print
     ? paper
@@ -140,7 +158,7 @@
         zoom: media && !video ? paper.zoom : 150,
         x: media && !video ? paper.x : undefined,
         y: media && !video ? paper.y : undefined,
-        margin: paper?.margin,
+        margin: newMargin,
       };
   $: choices = [
     ['solid', 'Solid', solid ? paper : solidOption],
@@ -151,8 +169,65 @@
     ],
     ...(printOption ? [['print', 'Print', printOption]] : []),
   ];
+  const effects = ['Original', 'Mono', 'Soft', 'Light', 'Dark'];
+  let trial;
+  // A manual edit, Undo, or another slide's settings end the shuffle.
+  $: if (trial && trial.key !== JSON.stringify([base, paper])) trial = null;
+  function newIdeas() {
+    // The layout gallery has already decoded small frames, including videos.
+    const ids = new Set((slide.materials || []).map((m) => m?.assetId));
+    if (sample) ids.delete(firstPhoto?.id);
+    const samples = [
+      sample,
+      ...Array.from(ids)
+        .map((id) => stills?.get(id))
+        .filter(Boolean)
+        .slice(0, 3)
+        .map(stillPalette),
+    ].filter(Boolean);
+    const project = publication.slides
+      .filter((s) => s.id !== slide.id)
+      .map((s) => s.settings?.background);
+    return colorIdeas(kind, samples, tone, project);
+  }
+  function shuffle() {
+    if (busy) return;
+    error = '';
+    const restore =
+      trial?.restore || rememberBackground(publication, slide, series);
+    let next = paper,
+      fill,
+      ideas = trial?.ideas;
+    if (kind === 'media') {
+      const current = paper.effect || 'original';
+      const i = effects.findIndex((e) => e.toLowerCase() === current);
+      next = {
+        ...paper,
+        effect: effects[(i + 1) % effects.length].toLowerCase(),
+      };
+    } else {
+      const current = solid ? [base] : colors;
+      if (!ideas?.length)
+        ideas = newIdeas().filter(
+          (pair) => !current.every((color, i) => similarColor(color, pair[i])),
+        );
+      const pair = ideas.shift();
+      if (solid) {
+        next = solidOption;
+        fill = pair[0];
+      } else next = { ...paper, colors: pair };
+    }
+    trial = { restore, ideas, key: JSON.stringify([fill || base, next]) };
+    onApply(next, fill);
+  }
+  function restoreOriginal() {
+    trial.restore(publication, slide);
+    trial = null;
+    onRestored();
+  }
   function apply(next, solid, asset) {
     if (busy) return;
+    trial = null;
     error = '';
     if (next)
       next = Object.fromEntries(
@@ -188,7 +263,7 @@
         assetId: asset.id,
         effect: keepPrint ? 'print' : tone,
         ...(keepPrint ? { colors: paper.colors } : {}),
-        margin: paper?.margin,
+        margin: newMargin,
       },
       undefined,
       asset,
@@ -284,6 +359,41 @@
           </span>
         {/if}
       </button>
+    {/if}
+    {#if expanded}
+      {#if trial}<button
+          class="restore"
+          type="button"
+          aria-label="Restore original background"
+          title="Restore the background from before shuffling"
+          on:click={restoreOriginal}
+          disabled={busy}
+        >
+          <RotateCcw size={15} />
+        </button>{/if}
+      <button
+        class="shuffle"
+        type="button"
+        aria-label="Shuffle background"
+        title={kind === 'media'
+          ? 'Try another photo or video effect'
+          : print
+            ? 'Try another pair of inks'
+            : 'Try another background color'}
+        disabled={busy}
+        on:click={shuffle}
+      >
+        <Shuffle size={14} />Shuffle
+      </button>
+      <span class="sr-only" role="status">
+        {trial
+          ? solid
+            ? base
+            : kind === 'media'
+              ? paper.effect
+              : colors.join(', ')
+          : ''}
+      </span>
     {/if}
     {#if solid}<input
         type="color"
@@ -406,7 +516,7 @@
       {#if error}<p role="alert">{error}</p>{/if}
       {#if kind === 'media'}
         <div class="effects" role="group" aria-label="Media treatment">
-          {#each ['Original', 'Mono', 'Soft', 'Light', 'Dark'] as effect}
+          {#each effects as effect}
             <button
               aria-pressed={(paper.effect || 'original') ===
                 effect.toLowerCase()}
@@ -596,6 +706,20 @@
     font: var(--heading);
     margin: 0 auto 0 0;
   }
+  .shuffle,
+  .restore {
+    height: 30px;
+    flex-shrink: 0;
+  }
+  .shuffle {
+    border: 1px solid var(--edge);
+    gap: 5px;
+    font: var(--caption);
+    padding: 0 8px;
+  }
+  .restore {
+    width: 28px;
+  }
   .toggle {
     flex: 1;
     min-width: 0;
@@ -733,6 +857,7 @@
     width: 100%;
     height: 100%;
     border-radius: 3px;
+    box-shadow: inset 0 0 0 1px var(--preview-edge);
   }
   p {
     font: var(--caption);

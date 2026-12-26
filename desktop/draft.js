@@ -254,6 +254,7 @@ function label(a, b) {
     !equal(a.textLayers, b.textLayers) ||
     !equal(a.textCards, b.textCards) ||
     a.typeface !== b.typeface ||
+    !equal(a.lettering, b.lettering) ||
     a.ink !== b.ink
   )
     return 'Typography';

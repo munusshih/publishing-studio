@@ -5,7 +5,9 @@
   import ArrowUp from 'lucide-svelte/icons/arrow-up';
   import ArrowDown from 'lucide-svelte/icons/arrow-down';
   import Type from 'lucide-svelte/icons/type';
-  import Crosshair from 'lucide-svelte/icons/crosshair';
+  import Lettering from './Lettering.svelte';
+  import TextPosition from './TextPosition.svelte';
+  import { reorderCardStyles } from '../../lib/lettering.js';
   import { hasTitle } from '../../lib/choreography.js';
   import { optionsOf } from '../../lib/layout-options.js';
   import { cardLimit, layerLimit } from '../../lib/kinetic.js';
@@ -48,11 +50,21 @@
     edit(i);
   }
   function remove(i) {
+    if (cards)
+      reorderCardStyles(
+        slide,
+        entries.map((_, j) => j).filter((j) => j !== i),
+      );
     slide[field] = entries.filter((_, j) => i !== j);
     selectedType = '';
     onChange();
   }
   function shift(i, j) {
+    if (cards)
+      reorderCardStyles(
+        slide,
+        entries.map((_, k) => (k === i ? j : k === j ? i : k)),
+      );
     const copy = entries.slice();
     [copy[i], copy[j]] = [copy[j], copy[i]];
     slide[field] = copy;
@@ -122,45 +134,33 @@
     </div>
   {/each}
   {#if !cards && current}
-    <div class="style">
-      <select
-        aria-label="Layer typeface"
-        value={current.typeface}
-        on:change={(e) => patch({ typeface: e.currentTarget.value })}
-      >
-        <option value="sans">Grotesk</option><option value="serif">
-          Serif italic
-        </option>
-      </select>
-      <input
-        type="color"
-        aria-label="Layer color"
-        title="Text color"
-        value={current.ink}
-        on:input={(e) => patch({ ink: e.currentTarget.value })}
+    <div data-focus="true">
+      <Lettering name="Layer" value={current} onPatch={patch} />
+      <ValueSlider
+        spec={{ ...textControls.titleSize, label: 'Layer size' }}
+        value={current.size}
+        onValue={(size) => patch({ size })}
       />
-      <button
-        aria-label="Center text layer"
-        title="Center on canvas"
-        on:click={() => patch({ x: 0, y: 0 })}
-      >
-        <Crosshair size={16} />
-      </button>
+      <TextPosition
+        name="Layer"
+        x={current.x}
+        y={current.y}
+        onMove={(x, y) => patch({ x, y })}
+      />
     </div>
-    <ValueSlider
-      spec={{ ...textControls.titleSize, label: 'Layer size' }}
-      value={current.size}
-      onValue={(size) => patch({ size })}
-    />
   {/if}
   {#if cards || entries.length}<p>
       {cards
-        ? 'Each card is one beat. Click to edit on the canvas.'
+        ? 'Drag a card to move it. Shift-drag moves all cards.'
         : 'Click to type or drag text on the canvas.'}
     </p>{/if}
 </section>
 
 <style>
+  .text-list.cards:has(+ section[aria-label='Layout details']) {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
   .text-list.cards {
     border-bottom: 1px solid var(--line);
     margin: 0 0 16px;
@@ -173,7 +173,6 @@
   }
   header,
   .row,
-  .style,
   button {
     display: flex;
     align-items: center;
@@ -232,14 +231,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .style {
-    margin-top: 12px;
-    gap: 10px;
-  }
-  .style select {
-    flex: 1;
-    min-width: 0;
   }
   p,
   small {

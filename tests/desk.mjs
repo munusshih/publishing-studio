@@ -144,9 +144,29 @@ try {
   };
   await btn('Orbit 3D').click();
   await btn('Backdrop').click();
+  const shuffle = () => btn('Shuffle background').click();
+  const restorePaper = () => btn('Restore original background').click();
+  const solid = field('Background');
+  const firstColor = await solid.inputValue();
+  const tried = new Set([firstColor]);
+  for (let i = 0; i < 4; i++) {
+    await shuffle();
+    tried.add(await solid.inputValue());
+  }
+  assert.equal(tried.size, 5);
+  await restorePaper();
+  assert.equal(await solid.inputValue(), firstColor);
   await btn('Print background').click();
   await btn('Adjust inks and crop').click();
   await setValue('Background zoom', 156);
+  const inks = () =>
+    Promise.all([1, 2].map((i) => field('Background color ' + i).inputValue()));
+  const originalInks = await inks();
+  await shuffle();
+  assert.notDeepEqual(await inks(), originalInks);
+  assert.equal(await field('Background zoom value').inputValue(), '156');
+  await restorePaper();
+  assert.deepEqual(await inks(), originalInks);
   await btn('Swap colors').click();
   await btn('Adjust inks and crop').click();
   await setValue('Background margin', 64);
@@ -263,6 +283,20 @@ try {
     const card = field('Text card on canvas');
     await card.fill('一起');
     await card.press('Enter');
+    if (name === 'Word roll') {
+      await btn('Text outline').click();
+      await field('Text stroke width value').fill('9');
+      await field('Text stroke width value').press('Enter');
+      await field('Card X').fill('-32');
+      await field('Card X').press('Enter');
+    }
+    if (name === 'Split type') {
+      await btn('Total').click();
+      await btn('Edit total').click();
+      await field('Total on canvas').fill('End');
+      await field('Total on canvas').press('Enter');
+      await btn('Hide line').click();
+    }
     await btn('Layout').click();
   }
   await btn('Text').click();
@@ -278,10 +312,22 @@ try {
     await layer.press('Enter');
   }
   await field('Layer typeface').selectOption('serif');
+  await btn('Layer both').click();
+  await field('Layer stroke color hex').fill('#1030FF');
+  await field('Layer stroke color hex').press('Enter');
   await saved();
   const typed = state().publication.slides[0];
   assert.deepEqual(typed.materials, cropped);
   assert.equal(typed.textCards[0], '一起');
+  assert.deepEqual(typed.lettering.card0, {
+    mode: 'outline',
+    weight: 9,
+    x: -32,
+  });
+  assert.equal(typed.lettering.total.text, 'End');
+  assert.equal(typed.layoutOptions.splitType.rule, 1);
+  assert.equal(typed.textLayers[1].mode, 'both');
+  assert.equal(typed.textLayers[1].stroke, '#1030ff');
   assert.equal(typed.textCards.at(-1), 'Studio');
   assert.deepEqual(
     typed.textLayers.map((l) => l.text),
@@ -291,6 +337,10 @@ try {
   await page.reload();
   await saved();
   await btn('Text').click();
+  await btn('Edit card 1').click();
+  await field('Text card on canvas').press('Enter');
+  assert.equal(await field('Text stroke width value').inputValue(), '9');
+  assert.equal(await btn('Text outline').getAttribute('aria-pressed'), 'true');
   await btn('Edit text layer 1').click();
   assert.equal(await layer.inputValue(), 'Open studio');
   await layer.press('Enter');
@@ -469,10 +519,18 @@ try {
   assert.equal(await field('Background zoom value').inputValue(), '162');
   await btn('Use unprinted photo').click();
   await btn('Mono').click();
+  await shuffle();
+  assert.equal(await btn('Soft').getAttribute('aria-pressed'), 'true');
+  await restorePaper();
+  assert.equal(await btn('Mono').getAttribute('aria-pressed'), 'true');
   await btn('Gradient background').click();
   await page.getByLabel('Animate background').check();
   await btn('Adjust colors and motion').click();
   await setValue('Background cycles', 2);
+  const gradient = await inks();
+  await shuffle();
+  const shuffled = await inks();
+  assert.notDeepEqual(shuffled, gradient);
   await saved();
   const readPaper = async () =>
     (
@@ -488,6 +546,7 @@ try {
           ).publication.slides[0],
       )
     ).backdrop;
+  assert.deepEqual((await readPaper()).colors, shuffled);
   assert.equal((await readPaper()).cycles, 2);
   assert.equal((await readPaper()).animated, true);
   await page.reload();
@@ -500,6 +559,7 @@ try {
   );
   assert.ok(await page.getByLabel('Animate background').isChecked());
   await btn('Adjust colors and motion').click();
+  assert.deepEqual(await inks(), shuffled);
   await selectLayout('Background style', 'halo');
   await saved();
   assert.equal((await readPaper()).style, 'halo');

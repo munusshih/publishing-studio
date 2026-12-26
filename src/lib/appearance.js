@@ -56,6 +56,33 @@ export function applyAppearance(publication, index, scope, patch) {
         if (slide.settings) delete slide.settings[key];
   } else Object.assign((publication.slides[index].settings ||= {}), patch);
 }
+// A shuffle can span many edits. Remember only background fields, including
+// inheritance and per-slide overrides if Whole series is selected.
+export function rememberBackground(publication, slide, series) {
+  const take = (s) => ({
+    background: s.settings?.background,
+    backdrop: s.backdrop,
+  });
+  const papers = new Map(
+    (series ? publication.slides : [slide]).map((s) => [s.id, take(s)]),
+  );
+  const base = publication.settings?.background;
+  function reset(target, color) {
+    if (color === undefined) {
+      if (target.settings) delete target.settings.background;
+    } else (target.settings ||= {}).background = color;
+  }
+  return (current, selected) => {
+    if (series) reset(current, base);
+    for (const s of series ? current.slides : [selected]) {
+      const paper = papers.get(s.id);
+      if (!paper) continue;
+      reset(s, paper.background);
+      if (paper.backdrop) s.backdrop = paper.backdrop;
+      else delete s.backdrop;
+    }
+  };
+}
 export function applyTheme(publication, index, scope, themeId) {
   const theme = themes[themeId];
   if (!theme) return;

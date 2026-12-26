@@ -210,6 +210,18 @@ export const textControls = {
   captionY: range('Y', 0, -1350, 1350, 'px'),
   titleSize: range('Text size', 100, 20, 220),
   captionSize: range('Caption size', 100, 40, 220),
+  count,
+  total: count,
+  rule: count,
+  indicator: count,
+  bandHidden: count,
+  arrow: choice('Arrow', ['Show', 'Hide'], 1),
+  ...Object.fromEntries(
+    ['counter', 'total', 'rule', 'arrow'].flatMap((key) => [
+      [key + 'X', range('X', 0, -1080, 1080, 'px')],
+      [key + 'Y', range('Y', 0, -1350, 1350, 'px')],
+    ]),
+  ),
   showTitle: choice('Title', ['Hide', 'Show']),
 };
 export const optionsOf = (s) => s.layoutOptions?.[s.layout] ?? {};

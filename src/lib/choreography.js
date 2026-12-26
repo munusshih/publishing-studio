@@ -1,3 +1,6 @@
+import { letters, pen, drawLetters } from './lettering.js';
+import { labelMark, ruleMark, fontStyle, visibleMark } from './marks.js';
+export { typeColor } from './lettering.js';
 import { editorial } from './editions.js';
 import { axes } from './size.js';
 import { stripTransition, optionsOf } from './layout-options.js';
@@ -277,25 +280,13 @@ export function arrange(id, at, n, p, o = {}) {
   }
 }
 
-export function typeColor(background) {
-  const hex = background.replace('#', '');
-  return [0, 2, 4].reduce(
-    (s, k, i) =>
-      s + parseInt(hex.slice(k, k + 2), 16) * [0.299, 0.587, 0.114][i],
-    0,
-  ) > 151
-    ? '#171913'
-    : '#ffffff';
-}
 export function hasTitle(s) {
   return !!(optionsOf(s).showTitle ?? withType(s.layout));
 }
 export function titleOf(slide) {
   return (
-    slide.motionText?.trim() ||
-    slide.headline?.trim() ||
-    slide.projectTitle ||
-    ''
+    slide.motionText?.trim() ??
+    (slide.headline?.trim() || slide.projectTitle || '')
   );
 }
 // Return the same measured boxes for hit testing that the renderer used to print the type.
@@ -312,42 +303,51 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         : editing === 'title' && slide.layout === 'chapter'
           ? ''
           : slide.materials[i]?.label?.trim();
-  const color = slide.ink || typeColor(background);
+  const heading = letters(slide, 'title', background);
+  const color = heading.ink;
   const boxes = [];
   const pad = (x) => String(x).padStart(2, '0');
-  const font = (size) =>
-    slide.typeface === 'serif'
-      ? 'italic ' + size + 'px Georgia,serif'
-      : 'bold ' + size + 'px "Helvetica Neue",Arial,sans-serif';
+  const font = (size) => fontStyle(heading.typeface, size);
+  function mark(fn, ...args) {
+    ctx.save();
+    ctx.scale(1 / sx, 1 / sy);
+    fn(ctx, slide, background, canvasSize, boxes, ...args);
+    ctx.restore();
+  }
   ctx.save();
   ctx.scale(sx, sy);
   ctx.fillStyle = color;
   ctx.textBaseline = 'middle';
-  function printText(text, x, y) {
+  function printText(text, x, y, paint = pen(heading)) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(kx, ky);
-    ctx.fillText(text, 0, 0);
+    drawLetters(ctx, text, 0, 0, paint);
     ctx.restore();
   }
   const shift = (key, axis) => o[key + axis] || 0;
   function line(key, text, x, y, width, max, spacing, center = false) {
+    const style = letters(slide, key, background),
+      paint = pen(style);
     const scale = (o[key + 'Size'] ?? 100) / 100;
     ctx.textAlign = center ? 'center' : 'left';
     ctx.letterSpacing = spacing * scale + 'px';
-    ctx.font = font(max);
+    ctx.font = fontStyle(style.typeface, max);
     const size =
       Math.min(
         max,
         (max * width) / Math.max(1, ctx.measureText(text).width * kx),
       ) * scale;
-    ctx.font = font(size);
+    ctx.font = fontStyle(style.typeface, size);
     const w = ctx.measureText(text).width * kx;
     x += shift(key, 'X');
     y += shift(key, 'Y');
-    if (editing !== key) printText(text, x, y);
+    if (editing !== key) printText(text, x, y, paint);
     const start = center ? x - w / 2 : x;
-    const previous = boxes.find((b) => b.key === key);
+    const previous =
+      slide.layout === 'specimen'
+        ? undefined
+        : boxes.find((b) => b.key === key);
     const left = Math.min(start, previous?.x ?? Infinity);
     const top = Math.min(y - size * ky * 0.52, previous?.y ?? Infinity);
     const right = Math.max(
@@ -368,7 +368,8 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
       size: Math.min(size * kx, previous?.size ?? Infinity),
       spacing: spacing * scale * kx,
       center,
-      color,
+      ...paint,
+      weight: paint.weight * kx,
     };
     if (previous) Object.assign(previous, box);
     else boxes.push(box);
@@ -398,12 +399,16 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
     const m = o.margin ?? 44,
       b = 1080 - m * 2;
     const titleLine = title.replaceAll('\n', ' ').trim();
-    const number = (x, y, size, align = 'left') => {
-      ctx.font = font(size);
-      ctx.textAlign = align;
-      ctx.letterSpacing = -size * 0.045 + 'px';
-      printText(pad(((k + (p >= 0.5 ? 1 : 0)) % n) + 1), x, y);
-    };
+    const number = (x, y, size, align = 'left') =>
+      mark(
+        labelMark,
+        'counter',
+        pad(((k + (p >= 0.5 ? 1 : 0)) % n) + 1),
+        x,
+        y,
+        size,
+        align,
+      );
     const header = (x, y, w, max, center = false) => {
       if (hasTitle(slide))
         line('title', titleLine, x, y, w, max, -max * 0.045, center);
@@ -414,14 +419,14 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
     switch (slide.layout) {
       case 'folio':
         header(m, 128, b, 181);
-        ctx.fillRect(m, 1237, b, 2);
+        mark(ruleMark, m, 1237, b, 2);
         label(m, 1290, b - 130);
         number(1080 - m, 1289, 52, 'right');
         break;
       case 'catalogue': {
         const words = titleLine.split(' ');
         number(36, 188, 278);
-        ctx.fillRect(44, 349, 305, 3);
+        mark(ruleMark, 44, 349, 305, 3);
         if (hasTitle(slide))
           block(
             'title',
@@ -450,8 +455,8 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         if (hasTitle(slide)) {
           line('title', first, 540, y, b, 264, -12, true);
           if (last) line('title', last, 540, 1350 - y, b, 264, -12, true);
-          else number(540, 1350 - y, 240, 'center');
         }
+        number(540, 1350 - y, 240, 'center');
         break;
       }
       case 'byline':
@@ -463,7 +468,8 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         header(m, 95, b - 157, 118);
         number(1080 - m, 95, 79, 'right');
         label(m, 1300, b);
-        ctx.fillRect(
+        mark(
+          ruleMark,
           m + (2 * (b + (o.gap ?? 16))) / 5,
           1271,
           (b - 4 * (o.gap ?? 16)) / 5,
@@ -489,34 +495,47 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         break;
       }
     }
-  } else if (slide.layout === 'ticker' && hasTitle(slide)) {
+  } else if (slide.layout === 'ticker') {
     const band = o.band ?? 250,
       y = 675 + shift('title', 'Y');
-    ctx.fillStyle = background;
-    ctx.fillRect(0, y - band / 2, 1080, band);
-    ctx.fillStyle = color;
-    const size = (183 * (o.titleSize ?? 100)) / 100;
-    ctx.font = font(size);
-    ctx.letterSpacing = (-7 * size) / 183 + 'px';
-    const text = title.replaceAll('\n', ' ') + '      ',
-      w = Math.max(1, ctx.measureText(text).width * kx);
-    const origin =
-      shift('title', 'X') + w * p * (o.speed ?? 1) * (o.direction ? 1 : -1);
-    if (editing !== 'title')
-      for (let x = origin - Math.ceil(origin / w) * w; x < 1080; x += w)
-        printText(text, x, y + 1);
-    boxes.push({
-      key: 'title',
-      i,
-      x: 0,
-      y: y - (size * ky) / 2,
-      w: 1080,
-      h: size * ky,
-      size: size * kx,
-      spacing: (-7 * size * kx) / 183,
-      center: true,
-      color,
-    });
+    if (visibleMark(o, 'band')) {
+      ctx.fillStyle = slide.lettering?.band?.ink || background;
+      ctx.fillRect(0, y - band / 2, 1080, band);
+      boxes.push({
+        key: 'band',
+        i: 0,
+        x: 0,
+        y: y - band / 2,
+        w: 1080,
+        h: band,
+      });
+    }
+    if (hasTitle(slide)) {
+      ctx.fillStyle = color;
+      const size = (183 * (o.titleSize ?? 100)) / 100;
+      ctx.font = font(size);
+      ctx.letterSpacing = (-7 * size) / 183 + 'px';
+      const text = title.replaceAll('\n', ' ') + '      ',
+        w = Math.max(1, ctx.measureText(text).width * kx);
+      const origin =
+        shift('title', 'X') + w * p * (o.speed ?? 1) * (o.direction ? 1 : -1);
+      if (editing !== 'title')
+        for (let x = origin - Math.ceil(origin / w) * w; x < 1080; x += w)
+          printText(text, x, y + 1);
+      boxes.push({
+        key: 'title',
+        i,
+        x: 0,
+        y: y - (size * ky) / 2,
+        w: 1080,
+        h: size * ky,
+        size: size * kx,
+        spacing: (-7 * size * kx) / 183,
+        center: true,
+        ...pen(heading),
+        weight: pen(heading).weight * kx,
+      });
+    }
   } else if (slide.layout === 'poster') {
     if (hasTitle(slide))
       block(
@@ -529,22 +548,27 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         -6,
       );
     if (caption) block('caption', caption, 44, 1274, 780, 52, 0);
-    else if (!o.count) {
-      ctx.fillRect(o.margin ?? 44, 1273, 714, 2);
-      ctx.fillRect((o.margin ?? 44) + (714 * k) / n, 1268, 714 / n, 11);
-    }
-    if (!o.count) {
-      ctx.textAlign = 'right';
-      ctx.letterSpacing = '0px';
-      ctx.font = '38px monospace';
-      printText(pad(k + 1) + ' / ' + pad(n), 1036, 1274);
-    }
+    if (visibleMark(o, 'rule', slide, i))
+      mark(ruleMark, o.margin ?? 44, 1273, 714, 2, [k / n, 1 / n]);
+    mark(
+      labelMark,
+      'counter',
+      pad(k + 1) + ' / ' + pad(n),
+      1036,
+      1274,
+      38,
+      'right',
+    );
   } else if (slide.layout === 'chapter') {
-    ctx.textAlign = 'center';
-    if (!o.count) {
-      ctx.font = '50px monospace';
-      printText('(' + pad(k + 1) + ' / ' + pad(n) + ')', 540, 159);
-    }
+    mark(
+      labelMark,
+      'counter',
+      '(' + pad(k + 1) + ' / ' + pad(n) + ')',
+      540,
+      159,
+      50,
+      'center',
+    );
     if (caption || hasTitle(slide)) {
       const label = caption || title,
         words = label.split(/ +/);
@@ -563,10 +587,7 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         true,
       );
     }
-    if (o.arrow === 0) {
-      ctx.font = font(105);
-      printText(o.direction ? '↑' : '↓', 540, 1175);
-    }
+    mark(labelMark, 'arrow', o.direction ? '↑' : '↓', 540, 1175, 105, 'center');
   } else if (hasTitle(slide))
     block(
       'title',

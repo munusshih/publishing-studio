@@ -1,3 +1,4 @@
+import { pen } from './lettering.js';
 import { resolveAppearance } from './appearance.js';
 import { renderArtwork } from './artwork.js';
 import { loadFrames } from './frames.js';
@@ -50,7 +51,20 @@ export async function mountPreview(
     root.append(page);
     template = await (await definition.load()).mount(page, props);
     for (const node of root.querySelectorAll('[data-editable]')) {
-      const xy = props.slide.textPositions?.[node.dataset.editable];
+      const key = node.dataset.editable;
+      const positions = props.slide.textPositions;
+      const xy = positions?.[key] || (key === 'brand' && positions?.credits);
+      const style = props.slide.lettering?.[key];
+      if (style) {
+        const paint = pen({ ink: props.settings.textColor, ...style });
+        if (style.typeface) node.style.fontFamily = fonts[style.typeface];
+        node.style.color = paint.outline ? 'transparent' : paint.color;
+        node.style.caretColor = paint.color;
+        if (paint.weight) {
+          node.style.webkitTextStroke = paint.weight + 'px ' + paint.stroke;
+          node.style.paintOrder = 'stroke fill';
+        }
+      }
       if (xy) node.style.translate = textTransform(xy, size);
     }
     if (props.slide.backdrop && props.slide.backdrop.style !== 'solid') {

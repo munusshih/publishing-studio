@@ -20,6 +20,16 @@ The member library and the Mac app now start new projects in the same media edit
 
 An unsynced draft from the earlier template can take priority over an updated shared project. When the shared revision replaces the template and the media is available locally, preserve a separate browser draft named **(recovered)** and open the updated shared project. A single IndexedDB transaction keeps the copy and both draft pointers consistent. If the browser cannot save the copy, keep editing the existing draft.
 
+## Reproducing the examples
+
+Every visible piece of editor-generated lettering in the shared introduction should have an ordinary editing path. Click text on the canvas or choose it in **Text**. The same type controls work on fresh slides, including title and photo text, separate layers and text cards. **Fill**, **Outline** and **Both** control letterforms and strokes. **Mixed** preserves the original moving emphasis in Word roll and Type loop. It allows a separate outline color and adapts the stroke to each row until the width is set. Existing projects keep their default appearance without rewriting their saved files.
+
+Choose **All cards** to change a shared property across the sequence or select an individual card for an override. A card keeps its own text, style and offset when reordered. Drag a card to position it, or Shift-drag to move the sequence. Layer and card positions are also available as numeric offsets. Under **Text** the **Layout details** controls expose counters, totals, arrows, lines, progress indicators and ticker bands where used. Entering a custom label replaces the automatic value until **Automatic** is selected. Browser frames have an independent display label, which can also be blank. Editing the label leaves the recorded URL alone.
+
+Older Together drafts support direct edits to credits, header, footer and page number, with optional per-field treatments in **Appearance** under **Text details**. Automatic numbering follows the sequence until edited. Captured pixels in a photo, recording or illustration remain part of that asset.
+
+The browser regression creates a blank slide, rebuilds example 05 using the regular controls and compares three frames in the same browser. It also checks a colored stroke in a decoded MP4 and saves changes to the example through simulated shared storage. The disposable Mac regression verifies saved overrides, card reorder, labels and reload. Run these against test projects without touching member drafts.
+
 ## Composition and motion revisions
 
 The layout picker includes 22 new photo sequences and a free Layers arrangement. Photo edit is the Slideshow starting point for new projects. Explicit Cuts, Pan and old file choices remain available. The static and moving grid families share one section. Reveal starts with Gatefold and keeps Circle as an option. Panels move together with a short delay. Six editorial compositions pair type with photography. Each uses the current slide's materials and keeps independent settings. Filter All layouts by category.
@@ -63,6 +73,8 @@ The background picker folds Drift into Halo. The Animate background switch works
 Checks covered the full layout list, canceling previews on a disposable copy, legacy animated backgrounds, narrow screens, stored styling, local and simulated team edits, and automatic still or H.264 output. No live publication changes were made.
 
 ## Backgrounds
+
+**Shuffle** proposes colors from available slide images and video stills, other slides and built-in palettes. It keeps gradient geometry and motion or changes the ink pair on a print. With photo and video backgrounds it cycles effects while keeping the source and crop. Each choice uses ordinary undo and save. The return arrow restores the pre-shuffle background until a manual adjustment or panel change. Series restoration retains inherited colors and each slide’s original background.
 
 The first choices should support the work on the slide. Show Solid, Gradient and, when a still is available, Print. On media slides, render the choices with the same layout and materials. Reuse decoded gallery stills. Keep photos and video available directly, and move the earlier graphic treatments under gradient adjustments. Existing backgrounds keep their saved appearance.
 

@@ -1,4 +1,6 @@
 <script>
+  import { automaticLabels, shapes, setLetters } from '../../lib/lettering.js';
+  import { detailNames } from '../../lib/marks.js';
   import { sizeOf, axes, fitShot } from '../../lib/size.js';
   $: dimensions = sizeOf(publication);
   import { onMount, onDestroy, tick } from 'svelte';
@@ -35,17 +37,25 @@
   let editor = null,
     input,
     hot = null;
-  const boxFor = (key) => frames?.textBoxes().find((b) => b.key === key);
+  function boxFor(key) {
+    const y = hot?.key === key ? hot.y + hot.h / 2 : 675;
+    const distance = (b) => Math.abs(b.y + b.h / 2 - y);
+    return frames
+      ?.textBoxes()
+      .filter((b) => b.key === key)
+      .sort((a, b) => distance(a) - distance(b))[0];
+  }
   function typeAt(x, y) {
     const boxes = frames?.textBoxes();
     if (!boxes?.length) return null;
     const covered =
-      slide.layout === 'chapter' &&
-      materialAt(slide, time, x, y, undefined, dimensions);
+      ['chapter', 'broadside'].includes(slide.layout) &&
+      materialAt(slide, time, x, y, frames.source, dimensions);
     return [...boxes]
       .reverse()
       .find(
         (b) =>
+          b.h > 0 &&
           (!covered || b.key.startsWith('layer')) &&
           x >= b.x - 6 &&
           x <= b.x + b.w + 6 &&
@@ -99,12 +109,14 @@
         ? slide.textCards[index]
         : key === 'caption'
           ? slide.materials[index]?.label
-          : slide.motionText;
+          : automaticLabels.includes(key)
+            ? slide.lettering?.[key]?.text
+            : slide.motionText;
     const value =
       orig ??
       (key === 'title'
         ? titleOf({ ...slide, projectTitle: publication.title })
-        : '');
+        : box?.value || '');
     hot = box;
     editor = { key, index, orig, value };
     await tick();
@@ -122,12 +134,17 @@
     const x = (box?.x ?? 40) + (center ? (box?.w ?? 1000) / 2 : 0);
     const y = (box?.y ?? 600) + (box?.h ?? 150) / 2;
     const size = Math.min(300, Math.max(22, box?.size ?? 80));
-    const left = center
-      ? Math.min(750, Math.max(3, 2 * x - 1077))
-      : Math.min(890, Math.max(3, x));
-    const width = center
-      ? Math.min(1074, Math.max(320, 2 * (x - left)))
-      : 1077 - left;
+    const right = box?.align === 'right';
+    const left = right
+      ? 3
+      : center
+        ? Math.min(750, Math.max(3, 2 * x - 1077))
+        : Math.min(890, Math.max(3, x));
+    const width = right
+      ? Math.min(1074, Math.max(140, box.x + box.w - 3))
+      : center
+        ? Math.min(1074, Math.max(320, 2 * (x - left)))
+        : 1077 - left;
     const { sx, sy } = axes(dimensions);
     const height = Math.min(
       1338,
@@ -170,10 +187,16 @@
   function dragType(dx, dy) {
     const { box } = gesture;
     const layer = box.key.startsWith('layer');
-    const prefix = box.key.startsWith('card') ? 'title' : box.key;
-    const o = layer ? slide.textLayers[box.i] : optionsOf(slide),
-      x = layer ? 'x' : prefix + 'X',
-      y = layer ? 'y' : prefix + 'Y';
+    const card = box.key.startsWith('card') && !gesture.group;
+    const prefix =
+      box.key.startsWith('card') || box.key === 'band' ? 'title' : box.key;
+    const o = layer
+        ? slide.textLayers[box.i]
+        : card
+          ? slide.lettering?.[box.key] || {}
+          : optionsOf(slide),
+      x = layer || card ? 'x' : prefix + 'X',
+      y = layer || card ? 'y' : prefix + 'Y';
     function move(delta, start, width, extent, old = 0) {
       const limit = extent;
       const shift = Math.max(
@@ -186,11 +209,13 @@
       [x]: move(dx, box.x, box.w, 1080, o[x]),
       [y]: move(dy, box.y, box.h, 1350, o[y]),
     };
+    if (box.key === 'band') delete gesture.patch.titleX;
     const copy = { ...slide };
     if (layer)
       copy.textLayers = slide.textLayers.map((item, i) =>
         box.i === i ? { ...item, ...gesture.patch } : item,
       );
+    else if (card) setLetters(copy, box.key, gesture.patch);
     else setOptions(copy, gesture.patch);
     restyle(copy);
   }
@@ -219,7 +244,7 @@
     if (box) {
       hot = box;
       canvas.setPointerCapture(e.pointerId);
-      gesture = { id: e.pointerId, x, y, box, patch: null };
+      gesture = { id: e.pointerId, x, y, box, group: e.shiftKey, patch: null };
       return;
     }
     hot = null;
@@ -295,12 +320,16 @@
       }
       if (patch)
         onType(
-          box.key.startsWith('layer') ? 'moveLayer' : 'move',
+          box.key.startsWith('layer')
+            ? 'moveLayer'
+            : 'x' in patch
+              ? 'moveCard'
+              : 'move',
           box.i,
           patch,
         );
       onTypeSelect?.(box.key, box.i);
-      if (!patch) editType(box.key, box.i, false);
+      if (!patch && !shapes.includes(box.key)) editType(box.key, box.i, false);
       return;
     }
     if (cancel) {
@@ -346,7 +375,7 @@
     slide.layout,
     slide.materials?.map((m) => {
       if (!m) return null;
-      const { label, ...item } = m;
+      const { label, frameLabel, ...item } = m;
       return item;
     }),
     optionsOf(slide).order,
@@ -368,9 +397,10 @@
     slide.layoutOptions,
     slide.typeface,
     slide.ink,
+    slide.lettering,
     slide.headline,
     publication.title,
-    slide.materials?.map((m) => m?.label),
+    slide.materials?.map((m) => [m?.label, m?.frameLabel]),
     slide.fullHeight,
     slide.verticalGallery,
     slide.gap,
@@ -567,9 +597,8 @@
     {@const box = editBounds(hot, editor.value, dimensions)}
     <textarea
       class="type-editor"
-      class:serif={(editor.key.startsWith('layer')
-        ? slide.textLayers?.[editor.index]?.typeface
-        : slide.typeface) === 'serif'}
+      class:serif={hot?.typeface === 'serif'}
+      class:mono={hot?.typeface === 'mono'}
       bind:this={input}
       aria-label={editor.key.startsWith('layer')
         ? 'Text layer on canvas'
@@ -577,7 +606,9 @@
           ? 'Text card on canvas'
           : editor.key === 'caption'
             ? 'Photo text on canvas'
-            : 'Motion title'}
+            : automaticLabels.includes(editor.key)
+              ? detailNames[editor.key] + ' on canvas'
+              : 'Motion title'}
       maxlength="120"
       wrap="off"
       rows="1"
@@ -585,8 +616,12 @@
       style:left={box.left / 10.8 + '%'}
       style:width={box.width / 10.8 + '%'}
       style:height={box.height / 13.5 + '%'}
-      style:text-align={box.center ? 'center' : 'left'}
-      style:color={hot?.color || '#191919'}
+      style:text-align={hot?.align || (box.center ? 'center' : 'left')}
+      style:color={hot?.outline ? 'transparent' : hot?.color || '#191919'}
+      style:caret-color={hot?.color || '#191919'}
+      style:--stroke={hot?.weight
+        ? hot.weight / 10.8 + 'cqw ' + hot.stroke
+        : '0px'}
       style:font-size={box.size / 10.8 + 'cqw'}
       style:letter-spacing={(hot?.spacing || 0) / 10.8 + 'cqw'}
       value={editor.value}
@@ -714,7 +749,12 @@
     box-shadow: inset 0 0 0 1px white;
     z-index: 1;
   }
+  .type-editor.mono {
+    font-family: monospace;
+    font-weight: 400;
+  }
   .type-editor {
+    -webkit-text-stroke: var(--stroke, 0px);
     position: absolute;
     display: block;
     font:
@@ -739,6 +779,7 @@
     font-weight: 400;
   }
   .type-editor::selection {
+    -webkit-text-stroke: 0px;
     background: #2757ed;
     color: white;
   }

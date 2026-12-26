@@ -148,7 +148,10 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
       const materials = slide.materials;
       slide = { ...next, projectTitle: title, materials };
       for (const [i, m] of materials.entries())
-        if (m) m.label = next.materials[i]?.label;
+        if (m) {
+          m.label = next.materials[i]?.label;
+          m.frameLabel = next.materials[i]?.frameLabel;
+        }
       background = paper;
       draw(playbackTime(slide, frameAt(slide, time)));
     },

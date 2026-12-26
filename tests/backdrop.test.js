@@ -4,6 +4,8 @@ import {
   palettes,
   gradients,
   swatches,
+  colorIdeas,
+  similarColor,
   patterns,
   drawPaper,
   validatePaper,
@@ -15,7 +17,11 @@ import { photoColors } from '../src/lib/photo-colors.js';
 import { outputType } from '../src/lib/frames.js';
 import { beatsOf, videoTime, frameAt, isMoving } from '../src/lib/layouts.js';
 import { duplicateSlide } from '../src/lib/publication.js';
-import { applyAppearance, applyTheme } from '../src/lib/appearance.js';
+import {
+  applyAppearance,
+  applyTheme,
+  rememberBackground,
+} from '../src/lib/appearance.js';
 import { materialAt, paperDelta } from '../src/lib/canvas-edit.js';
 
 const assets = [
@@ -191,6 +197,70 @@ test('print and gradient swatches follow slide color, photo brightness and title
     swatches('gradient', '#688151', darkPhoto, 'original')[0].colors[0],
     '#688151',
   );
+});
+test('shuffle prioritizes photo colors and offers distinct papers with or without photos', () => {
+  const sample = photoColors(new Uint8ClampedArray([20, 34, 112, 255]));
+  assert.equal(
+    colorIdeas('solid', [sample], 'original')[0][0],
+    sample.colors[0],
+  );
+  for (const kind of ['solid', 'gradient', 'print']) {
+    for (const samples of [[], [sample, sample]]) {
+      for (const tone of ['dark', 'light', 'original']) {
+        const ideas = colorIdeas(kind, samples, tone, [
+          '#8a6507',
+          '#8a6507',
+          null,
+        ]);
+        assert.ok(ideas.length >= 6);
+        for (const [i, pair] of ideas.entries()) {
+          validatePaper({ style: 'wash', colors: pair }, []);
+          assert.ok(
+            !ideas
+              .slice(0, i)
+              .some(
+                (prev) =>
+                  similarColor(prev[0], pair[0]) &&
+                  (kind === 'solid' || similarColor(prev[1], pair[1])),
+              ),
+          );
+          for (const c of pair) {
+            const [r, g, b] = c
+              .slice(1)
+              .match(/../g)
+              .map((n) => parseInt(n, 16));
+            const brightness = r * 0.299 + g * 0.587 + b * 0.114;
+            if (tone === 'dark') assert.ok(brightness < 89);
+            if (tone === 'light') assert.ok(brightness > 176);
+          }
+        }
+      }
+    }
+  }
+});
+test('restoring shuffled backgrounds respects slide scope, inheritance and mixed series styles', () => {
+  const p = {
+    settings: { background: '#ab4321' },
+    slides: [
+      {
+        id: 'a',
+        settings: {},
+        backdrop: { style: 'linear', colors, animated: true },
+      },
+      { id: 'b', settings: { background: '#010203' }, backdrop: video },
+      { id: 'c', settings: {} },
+    ],
+  };
+  for (const scope of ['slide', 'series']) {
+    const original = structuredClone(p);
+    const restore = rememberBackground(p, p.slides[0], scope === 'series');
+    applyAppearance(p, 0, scope, { background: '#ff9021' });
+    applyAppearance(p, 0, scope, { background: '#759c32' });
+    p.slides[1].headline = 'Another edit';
+    restore(p, p.slides[0]);
+    original.slides[1].headline = 'Another edit';
+    assert.deepEqual(p, original);
+  }
 });
 test('copying or resetting a single background does not change another slide', () => {
   const p = { settings: {}, slides: [{ ...slide, settings: {} }] };

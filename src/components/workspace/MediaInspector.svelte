@@ -140,8 +140,19 @@
     ['Backdrop', 'Backdrop', Palette, 'Background color, image or video'],
   ];
   let selectedType = '';
-  export function focusType(key) {
+  export async function focusType(key) {
     selectedType = key;
+    await tick();
+    const pane = root?.closest('.controls');
+    const focus = root?.querySelector('[data-focus="true"]');
+    if (!pane || !focus) return;
+    const bottom = pane.getBoundingClientRect().bottom;
+    const top =
+      root.querySelector('.switcher')?.getBoundingClientRect().bottom ??
+      pane.getBoundingClientRect().top;
+    const box = focus.getBoundingClientRect();
+    if (box.bottom > bottom - 12 || box.top < top)
+      pane.scrollTop += box.top - top - 12;
   }
   $: inLayout = panel === 'Layout' || panel === 'Motion';
   function adjustLayout() {
@@ -262,10 +273,8 @@
         publication.assets.push(structuredClone(trialAsset));
       Object.assign(slide, choice);
     } else setLayout(slide, id, publication.title);
-    if (textOnly(slide)) {
-      panel = 'Type';
-      selectedType = 'card0';
-    }
+    selectedType = '';
+    if (textOnly(slide)) panel = 'Type';
     index = 0;
     adjusting = true;
     top();
@@ -446,6 +455,7 @@
         base={resolveAppearance(publication, design).background}
         temporaryAsset={design.trialAsset}
         onApply={background}
+        onRestored={changeOptions}
       />
     {/if}
     {#if panel === 'Motion'}
@@ -694,6 +704,31 @@
                   edit({ browserFrame: e.currentTarget.checked })}
               />
             </label>
+            {#if chosen.browserFrame}
+              {@const host = new URL(site.url).hostname}
+              <div class="frame-label">
+                <label>
+                  Frame label
+                  <input
+                    type="text"
+                    maxlength="120"
+                    value={chosen.frameLabel ?? host}
+                    placeholder="Blank"
+                    on:input={(e) =>
+                      edit({ frameLabel: e.currentTarget.value })}
+                  />
+                </label>
+                {#if chosen.frameLabel != null}<button
+                    class="plain"
+                    on:click={() => {
+                      delete chosen.frameLabel;
+                      update();
+                    }}
+                  >
+                    Reset
+                  </button>{/if}
+              </div>
+            {/if}
           {/if}
         {/if}
         {#if chosen?.website && !current?.website}<p class="hint">
@@ -1023,6 +1058,21 @@
   .inspector :global(.segments button) {
     font: var(--control);
     height: var(--field-height);
+  }
+  .frame-label,
+  .frame-label label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .frame-label label {
+    flex: 1;
+  }
+  .frame-label input {
+    width: 0;
+    flex: 1;
+    min-width: 0;
   }
   .inspector label.option {
     margin: 0 0 9px;
