@@ -834,12 +834,12 @@
     display: flex;
     justify-content: space-between;
     gap: 4px;
-    margin-bottom: 14px;
+    margin-bottom: 20px;
     border-bottom: 1px solid var(--line);
     background: white;
   }
   .switcher button {
-    height: 52px;
+    height: 60px;
     padding: 0 1px;
     border: none;
     border-radius: 0;
@@ -857,6 +857,9 @@
     color: var(--ink);
   }
   @media (max-width: 800px) {
+    .switcher {
+      top: calc(var(--bar) + var(--alert-height));
+    }
     .switcher .dock {
       display: none;
     }

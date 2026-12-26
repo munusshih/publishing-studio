@@ -31,7 +31,8 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const btn = (name) => page.getByRole('button', { name, exact: true });
-  const saved = () => page.getByText('Saved on Mac', { exact: true }).waitFor();
+  const saves = page.locator('summary[aria-label="Save and history"]');
+  const saved = () => saves.getByText(/^Autosaved( on Mac)?$/).waitFor();
   const state = () => JSON.parse(fs.readFileSync(join(dir, 'project.json')));
   await page.goto(url);
   await saved();
@@ -45,6 +46,7 @@ try {
     page.getByLabel(name, { exact: true }).selectOption(value);
   assert.equal(await page.locator('.card').count(), 6);
   await btn('Carousel').click();
+  await saves.getByText('Preview only').waitFor();
   await selectLayout('Direction', '3');
   assert.equal(
     await page.getByLabel('Direction', { exact: true }).inputValue(),
@@ -375,9 +377,9 @@ try {
   await expectSize(1080, 1920);
   await page.reload();
   await expectSize(1080, 1920);
-  await page.locator('summary[aria-label="Save version"]').click();
+  await saves.click();
   await field('Version name').fill('Story copy');
-  await btn('Save').click();
+  await btn('Save version').click();
   await page.getByText('Version saved', { exact: true }).waitFor();
   await sizeMenu.click();
   await btn('Square 1:1').click();
@@ -399,13 +401,125 @@ try {
     .getByText(/1200 × 628/)
     .waitFor();
   await btn('Close export').click();
-  await page.locator('summary[aria-label="History"]').click();
+  await saves.click();
   await page.getByText('Story copy', { exact: true }).click();
+  assert.deepEqual(state().publication.canvas, { width: 1200, height: 628 });
+  await btn('Cancel').click();
+  await page.getByText('Story copy', { exact: true }).click();
+  await btn('Restore version').click();
   await expectSize(1080, 1920);
   await sizeMenu.click();
   await btn('Post 4:5').click();
   await expectSize(1080, 1350);
   assert.deepEqual(state().publication, savedDraft.publication);
+
+  // The current status and save actions must stay accessible on a narrow screen.
+  for (const width of [320, 390, 740, 768, 820, 960, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await saved();
+    await saves.click();
+    await field('Version name').waitFor();
+    const menu = page.getByRole('group', { name: 'Save and history' });
+    await menu.getByText(/Last saved/).waitFor();
+    const rect = await menu.boundingBox();
+    assert.ok(rect.x >= 0 && rect.x + rect.width <= width);
+    const header = await page.locator('header').first().boundingBox();
+    const status = await saves.boundingBox(),
+      output = await btn('Export').boundingBox();
+    assert.ok(
+      status.y < output.y + output.height &&
+        output.y < status.y + status.height,
+    );
+    assert.ok(
+      output.x + output.width <= width &&
+        output.y + output.height <= header.height,
+    );
+    await page.keyboard.press('Escape');
+  }
+
+  // Interruption while writing, a failed disk save, then an explicit retry.
+  const warned = () =>
+    page.evaluate(
+      () =>
+        !window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+    );
+  assert.equal(await warned(), false);
+  let fail;
+  const held = new Promise((resolve) => (fail = resolve));
+  const endpoint = '**/draft*';
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await held;
+    await route.abort();
+  });
+  await sizeMenu.click();
+  await btn('Square 1:1').click();
+  await saves.getByText('Saving…').waitFor();
+  assert.equal(await warned(), true);
+  fail();
+  await btn('Retry save').waitFor();
+  assert.equal(await warned(), true);
+  assert.equal(state().publication.canvas, undefined);
+  await btn('Projects').click();
+  await btn('Duplicate').click();
+  await btn('Duplicate').click();
+  const duplicate = page.getByRole('dialog', { name: 'Duplicate project' });
+  await duplicate.getByText(/unsaved changes/).waitFor();
+  await page.keyboard.press('Escape');
+  await duplicate.waitFor({ state: 'hidden' });
+  await page.unroute(endpoint);
+  await btn('Retry save').click();
+  await expectSize(1080, 1080);
+  assert.equal(await warned(), false);
+  await page.reload();
+  await expectSize(1080, 1080);
+
+  // Simulate a reply lost after the disk write. Do not create a false conflict.
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await sizeMenu.click();
+  await btn('Story 9:16').click();
+  await btn('Retry save').waitFor();
+  const written = state().revision;
+  await page.unroute(endpoint);
+  await btn('Retry save').click();
+  await expectSize(1080, 1920);
+  assert.equal(state().revision, written);
+  await page.reload();
+  await expectSize(1080, 1920);
+
+  // The Mac remains writable when the temporary browser cache is full.
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.includes(':saved'))
+        throw new DOMException('Full', 'QuotaExceededError');
+      return set.call(this, key, value);
+    };
+  });
+  await sizeMenu.click();
+  await btn('Square 1:1').click();
+  await expectSize(1080, 1080);
+  await page.reload();
+  await expectSize(1080, 1080);
+  const latest = state().revision;
+  // A real conflict keeps both versions and offers a separate copy.
+  await page.route(endpoint, (route) =>
+    route.fulfill({ status: 409, json: {} }),
+  );
+  await sizeMenu.click();
+  await btn('Post 4:5').click();
+  await btn('Save as separate project').waitFor();
+  assert.equal(await warned(), true);
+  await page.unroute(endpoint);
+  await btn('Save as separate project').click();
+  await page.waitForURL((url) => url.searchParams.has('project'));
+  await saved();
+  assert.equal(state().revision, latest);
+  assert.equal(await warned(), false);
   assert.deepEqual(errors, []);
   console.log(
     'Verified isolated desk, real material gallery, preview cancellation, typing, canvas controls, reload, cross-project reuse, slow picker dismissal, offline retry, search, favorites, rename, duplication and return.',

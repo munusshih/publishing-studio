@@ -125,7 +125,8 @@
     if (e.isComposing) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      onType(editor.key, editor.index, editor.orig);
+      if (editor.value !== (editor.orig ?? ''))
+        onType(editor.key, editor.index, editor.orig);
       finishEdit();
     } else if (
       (e.key === 'Enter' && !e.shiftKey) ||

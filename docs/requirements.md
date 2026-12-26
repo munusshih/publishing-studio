@@ -14,6 +14,12 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 These decisions change the implementation approach and interface. They do not cancel Google authentication, shared storage, carousel editing, animated templates, video export, or publishing history. A minimal setup still has to deliver the requested cooperative publishing workflow.
 
+## Saving and interface density
+
+Keep the current save state visible next to Export at all widths. Open that control for storage location, last confirmed save, named versions, recent edits and recovery. Show **Preview only** for temporary layouts. Local projects autosave to disk. Shared drafts autosave to the member’s browser until an explicit team save or the shared export workflow. A pending or failed local write must guard navigation. Show a persistent recovery action on failure and ask before restoring a version.
+
+Chrome tests use an isolated Mac folder and mocked shared storage. They cover interrupted responses, a storage quota failure, reload, retry, version restore and cancellation, conflicting writes and project switching. Responsive checks cover the toolbar and save menu from 320 to 1440 pixels. The narrower desktop rail uses one column, landscape layout previews use two and small screens separate project actions from canvas tools.
+
 ## Canvas size
 
 Choose one size for all slides in a project. Post (4:5) remains the default for existing projects. Story (9:16), Square (1:1), Widescreen (16:9), four additional presets and custom dimensions are available from the top bar. Story is a selectable size. Automatic generation of a second set of Story files remains deferred.

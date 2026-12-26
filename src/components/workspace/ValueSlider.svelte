@@ -43,7 +43,7 @@
     grid-template-columns: clamp(80px, 7vw, 100px) minmax(42px, 1fr) 55px;
     align-items: center;
     gap: 10px;
-    min-height: 36px;
+    min-height: 44px;
     font: 12px var(--font);
   }
   label {
@@ -54,7 +54,7 @@
     min-width: 0;
     font-variant-numeric: tabular-nums;
     background: var(--tint, #f3f4f1);
-    height: 26px;
+    height: 30px;
     border-radius: 3px;
     gap: 1px;
     color: #545750;

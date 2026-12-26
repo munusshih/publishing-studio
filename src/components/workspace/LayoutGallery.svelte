@@ -348,21 +348,21 @@
   }
   h4 {
     font-size: 12px;
-    margin: 15px 0 7px;
+    margin: 20px 0 10px;
     font-weight: 500;
     color: #61645d;
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px 8px;
+    grid-template-columns: repeat(var(--layout-columns, 3), minmax(0, 1fr));
+    gap: 16px 12px;
   }
   .card {
     border: none;
     align-self: start;
     padding: 0;
     line-height: 1.25;
-    font-size: 11px;
+    font-size: 12px;
     background: #fff;
     color: var(--ink);
     letter-spacing: -0.02em;

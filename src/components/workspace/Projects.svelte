@@ -686,7 +686,7 @@
       font-size: 14px;
       gap: 3px;
       padding-inline: 3px;
-      max-width: min(33vw, calc(100vw - 242px));
+      max-width: max(66px, min(40vw, calc(100vw - 218px)));
     }
     dialog {
       left: 12px;

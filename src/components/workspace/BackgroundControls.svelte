@@ -575,7 +575,7 @@
     align-items: center;
   }
   .summary {
-    min-height: 37px;
+    min-height: 46px;
     gap: 6px;
   }
   .toggle {

@@ -450,8 +450,24 @@ const server = createServer(async (req, res) => {
         await body(req, 9000000),
       );
       const prev = json(file);
-      if (prev.revision !== revision)
+      if (prev.revision !== revision) {
+        // A retry after a lost response must never rewrite a newer project.
+        if (
+          prev.revision === revision + 1 &&
+          JSON.stringify(prev.record) === JSON.stringify(record) &&
+          JSON.stringify(prev.publication) === JSON.stringify(publication) &&
+          (!checkpoint ||
+            (prev.versions[0]?.at === prev.savedAt &&
+              prev.versions[0].title === checkpoint))
+        ) {
+          return send(res, 200, {
+            revision: prev.revision,
+            savedAt: prev.savedAt,
+            versions: checkpoint ? prev.versions : undefined,
+          });
+        }
         return send(res, 409, { revision: prev.revision });
+      }
       verify(publication);
       if (
         publication.id !== prev.publication.id ||
@@ -492,6 +508,7 @@ const server = createServer(async (req, res) => {
       put(file, JSON.stringify(next));
       return send(res, 200, {
         revision: next.revision,
+        savedAt: next.savedAt,
         backupWarning,
         versions: checkpoint ? next.versions : undefined,
       });

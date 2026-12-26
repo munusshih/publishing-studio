@@ -277,7 +277,7 @@
   }
   label {
     font: 12px var(--font);
-    min-height: 36px;
+    min-height: 44px;
     gap: 8px;
   }
   select {
@@ -289,10 +289,10 @@
     width: 55%;
     padding: 5px 7px;
     border-radius: 4px;
-    height: 30px;
+    height: 34px;
   }
   p {
-    margin: -3px 0 9px;
+    margin: 0 0 12px;
     color: #595c55;
     font: 12px/1.4 var(--font);
   }
@@ -301,7 +301,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    min-height: 37px;
+    min-height: 44px;
     padding-right: 2px;
     color: #595c55;
     border-radius: 0;
@@ -315,7 +315,7 @@
   }
   .paper {
     border-block: 1px solid var(--line);
-    margin-top: 4px;
+    margin-top: 8px;
   }
   input[type='checkbox'] {
     margin: 0;

@@ -19,24 +19,23 @@
     historyList,
     rewind,
   } from './draft.js';
-  import { connect, pending, push, fileUrl } from './draft.js';
+  import { connect, stage, push, fileUrl } from './draft.js';
 
   let exporter,
     conflict = false,
     versions = { items: [], cursor: 0 };
   let snapshots = [],
     saving = 'Opening draft…',
+    savedAt = null,
+    saveError = '',
     opening = true,
     revision = 0;
   async function flush() {
-    if (saving === 'Saving…' && saveTimer) {
-      clearTimeout(saveTimer);
-      schedule('', true);
-    }
+    sendPending();
     await queued;
     if (saving !== 'Saved on Mac')
       throw Error(
-        'This tab has unsaved changes. Keep it open until your changes are saved.',
+        'This project has unsaved changes. Return to the editor to retry the save. Keep this tab open.',
       );
   }
   let publication = structuredClone(data.doc),
@@ -64,6 +63,7 @@
   let saveTimer,
     queued = Promise.resolve(),
     ticket = 0,
+    failedTitle = '',
     connected = false;
   let noteTimer,
     confirmation = '';
@@ -72,33 +72,48 @@
     confirmation = text;
     noteTimer = setTimeout(() => (confirmation = ''), 1800);
   }
+  function sendPending() {
+    if (saveTimer) schedule('', true);
+  }
   function schedule(title = '', now = false) {
     confirmation = '';
     if (!connected) return;
     clearTimeout(saveTimer);
-    pending();
+    const staged = stage();
     saving = 'Saving…';
     const id = ++ticket;
     const send = () => {
       saveTimer = undefined;
       queued = queued.then(async () => {
         try {
-          const { versions: next, backupWarning } = await push(
-            publication,
-            title,
-          );
-          conflict = false;
+          const {
+            versions: next,
+            backupWarning,
+            savedAt: at,
+          } = await push(publication, title);
+          savedAt = at ?? Date.now();
           if (backupWarning)
             error = 'Saved on Mac. Check access to the Studio Backups folder.';
           if (next) {
             snapshots = next;
             if (title) savedNote('Version saved');
           }
-          if (id === ticket) saving = 'Saved on Mac';
+          if (id === ticket) {
+            failedTitle = '';
+            conflict = false;
+            saveError = '';
+            saving = 'Saved on Mac';
+          }
         } catch (e) {
+          if (id !== ticket) return;
+          failedTitle = title;
           conflict = !!e.conflict;
-          saving = 'Saved in browser only';
-          error = e.message;
+          saving = staged ? 'Saved in browser only' : 'Unsaved';
+          saveError = conflict
+            ? e.message
+            : staged
+              ? 'Couldn’t save to this Mac. Only this browser has your latest edits. Keep this tab open and retry.'
+              : 'Changes haven’t been saved. Keep this tab open and retry before leaving.';
         }
       });
     };
@@ -108,6 +123,7 @@
 
   async function checkpoint(name, suggested) {
     if (
+      saving === 'Saved on Mac' &&
       !name &&
       snapshots[0] &&
       JSON.stringify(snapshots[0].canvas) ===
@@ -117,8 +133,10 @@
       savedNote('Already saved');
       return;
     }
+    if (conflict || saveError) return false;
     schedule(name || suggested);
     await queued;
+    return !saveError;
   }
   $: slide = publication.slides[selected];
 
@@ -129,11 +147,14 @@
     try {
       persist(publication, data.doc, index, title);
       versions = historyList();
-      saving = 'Saved in browser';
       schedule();
     } catch {
+      ticket++;
+      clearTimeout(saveTimer);
+      saveTimer = undefined;
       saving = 'Unsaved';
-      error = 'Draft storage is full. Free space on your Mac and save again.';
+      saveError =
+        'Couldn’t prepare these edits. Keep this tab open and retry before leaving.';
     }
   }
   async function reloadDraft(initial = false) {
@@ -142,8 +163,10 @@
       let changed = false,
         storedProject;
       if (initial) {
-        const server = await connect(data, urls);
+        const server = await connect(data, urls, () => sequence === revision);
+        if (!server) return;
         snapshots = server.versions;
+        savedAt = server.savedAt;
         changed = server.changed;
         if (!server.recover) storedProject = server.publication;
         connected = true;
@@ -167,12 +190,15 @@
         }
       }
       versions = historyList();
-      saving = 'Saved on Mac';
+      if (initial) {
+        saving = 'Saved on Mac';
+        saveError = '';
+      }
       if (changed) schedule();
     } catch (e) {
       connected = false;
       saving = 'Autosave off';
-      error = 'Could not restore the local draft. ' + e.message;
+      saveError = 'Could not restore the local draft. ' + e.message;
     } finally {
       opening = false;
     }
@@ -180,6 +206,7 @@
   async function undoTo(n, jump = false) {
     if (opening || busy || n < 0 || n > versions.items.length) return;
     try {
+      revision++;
       const index = rewind(n);
       await reloadDraft();
       schedule();
@@ -190,7 +217,10 @@
   }
   onMount(() => {
     reloadDraft(true);
-    return () => clearTimeout(noteTimer);
+    return () => {
+      clearTimeout(noteTimer);
+      clearTimeout(saveTimer);
+    };
   });
   async function attach(entries) {
     const extra = entries.filter((e) => !urls.has(e.asset.id));
@@ -323,26 +353,43 @@
       location.assign('http://localhost:4321/?desk=' + location.port);
     },
   };
+  function retry() {
+    if (conflict || busy || saving === 'Saving…') return;
+    if (!connected) return reloadDraft(true);
+    error = '';
+    if (failedTitle) return schedule(failedTitle, true);
+    if (saving === 'Unsaved') change(null);
+    sendPending();
+    if (saving === 'Saved in browser only') schedule('', true);
+  }
   async function saveCopy() {
     await run(async () => {
+      sendPending();
       await queued;
       const id = await recoverCopy(publication, data.doc);
       saving = 'Saved on Mac';
+      saveError = '';
+      busy = '';
       conflict = false;
       goProject(id);
     });
   }
 </script>
 
+<svelte:document
+  on:visibilitychange={() => {
+    if (document.hidden) sendPending();
+  }}
+/>
 <svelte:window
+  on:online={() => {
+    if (saveError) retry();
+  }}
   on:storage={(e) => {
     if (isDraft(e) && !busy && saving === 'Saved on Mac') reloadDraft(true);
   }}
   on:beforeunload={(e) => {
-    if (
-      connected &&
-      ['Saving…', 'Unsaved', 'Saved in browser only'].includes(saving)
-    ) {
+    if (connected && (busy || saving !== 'Saved on Mac')) {
       e.preventDefault();
       e.returnValue = true;
     }
@@ -358,6 +405,8 @@
   {opening}
   {busy}
   {saving}
+  {savedAt}
+  {saveError}
   {confirmation}
   {resolveAsset}
   {change}
@@ -381,11 +430,12 @@
     {#if conflict}<button class="quiet" disabled={!!busy} on:click={saveCopy}>
         Save as separate project
       </button>
-    {:else if saving === 'Saved in browser only'}<button
+    {:else if saveError}<button
         class="quiet"
-        on:click={() => schedule('', true)}
+        disabled={!!busy || saving === 'Saving…'}
+        on:click={retry}
       >
-        Retry save
+        {connected ? 'Retry save' : 'Reconnect'}
       </button>{/if}
   </svelte:fragment>
 </Editor>

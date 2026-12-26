@@ -74,7 +74,11 @@
     ink: ['#252525', '#f8f7f3', '#f8f7f3'],
   };
   const urls = new Map();
-  let drafts = Promise.resolve();
+  let drafts = Promise.resolve(),
+    draftPending = false,
+    draftAt = null,
+    draftId = 0,
+    sharing = false;
   const draftKey = () => `${user.id}:workspace`;
   onMount(() => {
     if (location.hostname === '127.0.0.1') {
@@ -140,12 +144,16 @@
     );
     if (saved?.dirty) {
       await open(saved.publication, saved.revision, saved.dirty);
+      draftAt = saved.at;
     } else if (library.length) {
       const target =
         library.find((p) => p.id === saved?.publication.id) || library[0];
       const data = await api(`load&id=${target.id}`);
       await open(data.value, data.revision);
-    } else await open(example(), null, true);
+    } else {
+      await open(example(), null, true);
+      persist();
+    }
   }
   async function open(content, rev = null, isDirty = false, signal) {
     content = normalizePublication(content);
@@ -170,6 +178,9 @@
     revision = rev;
     selected = 0;
     dirty = isDirty;
+    draftId++;
+    draftError = draftPending = false;
+    draftAt = null;
     lastExport = null;
     tick++;
   }
@@ -179,6 +190,8 @@
   }
   function persist() {
     if (!user || !publication) return;
+    const id = ++draftId;
+    draftPending = true;
     const key = draftKey(),
       value = {
         at: Date.now(),
@@ -192,12 +205,15 @@
       .then(async () => {
         await write('drafts', publicationKey, value);
         await write('drafts', key, value);
+        if (id !== draftId) return;
+        draftAt = Date.now();
         draftError = false;
       })
       .catch(() => {
-        draftError = true;
-        error =
-          'Local recovery storage is full. Save to the shared workspace before closing.';
+        if (id === draftId) draftError = true;
+      })
+      .finally(() => {
+        if (id === draftId) draftPending = false;
       });
   }
   function changed() {
@@ -231,8 +247,7 @@
   async function importCarousel(file) {
     if (!file) return;
     await run(async () => {
-      persist();
-      await drafts;
+      await flush();
       const { readCarousel } = await import('../../lib/import.js');
       const project = await readCarousel(file);
       for (const { asset, blob } of project.entries)
@@ -439,7 +454,7 @@
   async function flush() {
     persist();
     await drafts;
-    if (draftError)
+    if (draftError && dirty)
       throw Error(
         'The browser could not preserve your draft. Save it before switching.',
       );
@@ -505,12 +520,29 @@
     }
     await flush();
   }
-  function saveShared() {
-    return run(async () => {
-      await save();
-      notice = 'Saved to Shared';
-    });
+  async function saveShared() {
+    if (conflict || busy) return;
+    sharing = true;
+    try {
+      await run(save);
+    } finally {
+      sharing = false;
+    }
   }
+  $: saving = sharing
+    ? 'Saving…'
+    : !dirty
+      ? 'Saved to Shared'
+      : draftPending
+        ? 'Saving…'
+        : draftError
+          ? 'Unsaved'
+          : 'Draft in browser';
+  $: saveError = conflict
+    ? 'Someone saved a newer version. Keep your changes as a new draft.'
+    : dirty && draftError
+      ? 'This browser couldn’t save your edits. Keep the tab open and retry, or save to Shared.'
+      : '';
   $: projectLibrary = {
     label: 'Shared',
     local: false,
@@ -540,6 +572,15 @@
     });
   }
 </script>
+
+<svelte:window
+  on:beforeunload={(e) => {
+    if (publication && (sharing || (dirty && (draftError || draftPending)))) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+  }}
+/>
 
 {#if loading || !user}<SignIn
     {deskUrl}
@@ -574,8 +615,10 @@
           artworkId = null;
           leftTab = 'slides';
         }}
-        busy={busy ? 'Working…' : ''}
-        saving={dirty ? 'Local draft' : 'Saved to Shared'}
+        busy={busy ? (sharing ? 'Saving…' : 'Working…') : ''}
+        {saving}
+        {saveError}
+        savedAt={dirty ? draftAt : publication.updatedAt}
         confirmation={notice}
         onCheckpoint={saveShared}
         onExport={() => {
@@ -591,11 +634,10 @@
       >
         <svelte:fragment slot="save" let:preview>
           <button class="quiet" disabled={busy} on:click={showHistory}>
-            History
+            Published snapshots
           </button>
           <button
-            class="quiet"
-            disabled={busy || !!preview}
+            disabled={busy || !!preview || conflict}
             on:click={saveShared}
           >
             Save to Shared
@@ -604,11 +646,24 @@
         <svelte:fragment slot="recovery">
           {#if conflict}<button
               class="quiet"
+              disabled={busy}
               on:click={() =>
-                duplicateDraft(publication.title.slice(0, 60) + ' (recovered)')}
+                run(() =>
+                  duplicateDraft(
+                    publication.title.slice(0, 60) + ' (recovered)',
+                  ),
+                )}
             >
               Keep as new draft
-            </button>{/if}
+            </button>{:else if draftError && dirty}
+            <button
+              class="quiet"
+              disabled={busy || draftPending}
+              on:click={persist}
+            >
+              Retry save
+            </button>
+          {/if}
         </svelte:fragment>
         <svelte:fragment slot="textThumb" let:item>
           <SlideThumbnail

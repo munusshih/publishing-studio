@@ -68,6 +68,9 @@ try {
   assert.equal(await page.locator('.tile').count(), 5);
   await page.locator('.tile .template-together').nth(4).waitFor();
   assert.equal(await page.locator('.tile .template-together').count(), 5);
+  const saves = page.locator('summary[aria-label="Save and history"]');
+  await saves.getByText('Saved to Shared').waitFor();
+  const originalRevision = revision;
   const picker = page.getByRole('dialog', { name: 'Projects', exact: true });
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await picker.locator('[aria-current="page"]').waitFor();
@@ -105,6 +108,18 @@ try {
   );
   await page.waitForTimeout(120);
   assert.match(await text.getAttribute('style'), /translate/);
+  // Simulate an aborted member draft transaction without writing to Shared.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'drafts')
+        throw new DOMException('Full', 'QuotaExceededError');
+      return put.apply(this, args);
+    };
+    window.restoreWrite = () => {
+      IDBObjectStore.prototype.put = put;
+    };
+  });
   await page.getByLabel('Background', { exact: true }).fill('#ffeedd');
   await page.getByLabel('Background', { exact: true }).dispatchEvent('input');
   await page.waitForTimeout(200);
@@ -112,6 +127,23 @@ try {
     await page.locator('.preview-viewport .composition').getAttribute('style'),
     /#ffeedd/,
   );
+  const warned = () =>
+    page.evaluate(
+      () =>
+        !window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+    );
+  await saves.getByText('Save failed').waitFor();
+  assert.equal(await warned(), true);
+  await page.evaluate(() => window.restoreWrite());
+  await page.getByRole('button', { name: 'Retry save' }).click();
+  await saves.getByText('Draft in browser').waitFor();
+  assert.equal(await warned(), false);
+  assert.equal(revision, originalRevision);
+  await saves.click();
+  await page.getByRole('button', { name: 'Save to Shared' }).click();
+  await saves.getByText('Saved to Shared').waitFor();
+  assert.notEqual(revision, originalRevision);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Slide 1:/ }).click();
   await page.waitForFunction(() =>
     document

@@ -250,7 +250,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 37px;
+    min-height: 44px;
   }
   .output {
     margin-top: 10px;
@@ -281,12 +281,12 @@
     background: white;
     border: 1px solid var(--edge);
     font-size: 12px;
-    height: 30px;
+    height: 34px;
   }
   .presets {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    gap: 10px;
     margin-bottom: 18px;
   }
   .presets button {

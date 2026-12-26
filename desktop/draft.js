@@ -30,8 +30,9 @@ async function upload(asset, blob) {
   const r = await fetch(fileUrl(asset), { method: 'PUT', body: blob });
   if (!r.ok) throw new Error('Could not store ' + asset.originalName);
 }
-export async function connect(data, urls) {
-  if (!online) return { versions: [] };
+export async function connect(data, urls, isCurrent) {
+  if (!online)
+    throw Error('Open Social from the Mac launcher to save projects.');
   const response = await fetch('./draft' + suffix, { cache: 'no-store' });
   if (!response.ok)
     throw Error(
@@ -40,6 +41,7 @@ export async function connect(data, urls) {
         : 'Studio is offline.',
     );
   const state = await response.json();
+  if (!isCurrent()) return null;
   if (projectId && (state.publication.id !== projectId || !state.base))
     throw Error('Check the project link.');
   if (projectId) data.doc = state.base;
@@ -47,7 +49,13 @@ export async function connect(data, urls) {
   cached = undefined;
   const old = localStorage.getItem(legacy),
     pending = localStorage.getItem(pendingKey);
-  const recover = !!pending && !!localStorage.getItem(key);
+  // Reload can interrupt the reply after the project has reached disk.
+  const staged = pending && localStorage.getItem(key);
+  const recover = !!staged && staged !== JSON.stringify(state.record);
+  if (staged && !recover) {
+    localStorage.removeItem(pendingKey);
+    localStorage.removeItem(key);
+  }
   if (recover && Number(pending) !== diskRev) diskRev = Number(pending);
   const edits = recover ? current() : state.record;
   let migrated = false;
@@ -90,19 +98,28 @@ export async function connect(data, urls) {
   }
   return {
     versions: state.versions,
+    savedAt: state.savedAt,
     changed: migrated || recover,
     recover: migrated || recover,
     publication: state.publication,
   };
 }
-export function pending() {
-  if (online) localStorage.setItem(pendingKey, String(diskRev));
+// Browser recovery is best-effort. A full browser must not prevent a disk save.
+export function stage() {
+  try {
+    localStorage.setItem(key, cached);
+    localStorage.setItem(pendingKey, String(diskRev));
+    return true;
+  } catch {
+    return false;
+  }
 }
 export async function push(doc, checkpoint) {
   const record = current(),
     before = JSON.stringify(record);
   const r = await fetch('./draft' + suffix, {
     method: 'POST',
+    signal: AbortSignal.timeout(15000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       publication: doc,
@@ -121,13 +138,19 @@ export async function push(doc, checkpoint) {
   const result = await r.json();
   if (!r.ok) throw Error(result.error || 'Save failed');
   diskRev = result.revision;
-  localStorage.setItem(key + ':revision', String(diskRev));
-  if (before === JSON.stringify(current())) {
-    if (!localStorage.getItem(key) || localStorage.getItem(key) === before) {
-      localStorage.removeItem(pendingKey);
-      localStorage.removeItem(key);
+  try {
+    if (before === cached) {
+      if (localStorage.getItem(key) === before) {
+        localStorage.removeItem(pendingKey);
+        localStorage.removeItem(key);
+      }
+    } else if (localStorage.getItem(key) === cached) {
+      localStorage.setItem(pendingKey, String(diskRev));
     }
-  } else pending();
+    localStorage.setItem(key + ':revision', String(diskRev));
+  } catch {
+    // The server already confirmed this revision.
+  }
   return result;
 }
 export async function recoverCopy(publication, base) {
@@ -282,7 +305,7 @@ export function rewind(to) {
   const entry = e.history[Math.max(0, to - 1)];
   while (e.cursor > to) apply(e, e.history[--e.cursor].before);
   while (e.cursor < to) apply(e, e.history[e.cursor++].after);
-  localStorage.setItem(key, (cached = JSON.stringify(e)));
+  cached = JSON.stringify(e);
   return entry?.index;
 }
 export function persist(doc, base, index, description) {
@@ -345,7 +368,7 @@ export function persist(doc, base, index, description) {
     edits.cursor = list.length;
     apply(edits, after);
   }
-  localStorage.setItem(key, (cached = JSON.stringify(edits)));
+  cached = JSON.stringify(edits);
 }
 export async function restore(base, urls, validate) {
   const edits = current();
