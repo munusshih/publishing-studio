@@ -9,10 +9,10 @@
   } from 'lucide-svelte';
   import {
     paperTone,
-    pairForTone,
+    swatches,
+    defaultAngle,
     gradients,
     patterns,
-    palettes,
     marginOf,
     animatedPaper,
     movingPaper,
@@ -25,11 +25,13 @@
   import ValueSlider from './ValueSlider.svelte';
   import BackgroundTile from './BackgroundTile.svelte';
   export let publication, slide, resolveAsset, library, base, onApply;
-  export let temporaryAsset = null;
+  export let temporaryAsset = null,
+    stills = null;
   let expanded = false,
     advanced = false,
     drop = false,
     sample,
+    photo,
     root,
     hovered = '',
     picker,
@@ -39,14 +41,17 @@
     task = 0;
   let cancelSample;
   const styles = { ...gradients, rings: patterns.rings, pleat: patterns.pleat };
-  $: selectedStyle = paper?.style === 'drift' ? 'halo' : paper?.style;
-  function thumbnail(style, selected, current, colors) {
-    if (selected === style) return current;
-    const option = { style, colors };
-    if (current?.animated != null) option.animated = current.animated;
-    return option;
-  }
   $: paper = slide.backdrop;
+  $: print = paper?.effect === 'print';
+  $: solid = !paper || paper.style === 'solid';
+  $: kind = solid
+    ? 'solid'
+    : print
+      ? 'print'
+      : paper.style === 'media'
+        ? 'media'
+        : 'gradient';
+  $: selectedStyle = paper?.style === 'drift' ? 'halo' : paper?.style;
   $: media = paper?.style === 'media';
   $: file = media
     ? temporaryAsset || publication.assets.find((a) => a.id === paper.assetId)
@@ -59,56 +64,127 @@
       : ''
     : resolveAppearance(publication, slide).textColor;
   $: tone = paperTone(ink);
-  $: suggestions = (sample ? [sample, ...palettes] : palettes).map((pair) =>
-    pairForTone(pair, tone),
-  );
-  $: colors = paper?.colors || suggestions[0];
-  $: firstPhoto = [
-    ...(slide.materials || []),
-    { assetId: slide.assetId },
-    ...(slide.artwork || []),
-  ]
-    .map((m) =>
-      publication.assets.find(
-        (a) =>
-          a.id === m?.assetId && ['image/png', 'image/jpeg'].includes(a.type),
-      ),
-    )
-    .find(Boolean);
-  $: sampleURL = expanded && firstPhoto ? resolveAsset(firstPhoto) : '';
-  $: if (sampleURL !== undefined) readPalette(sampleURL);
-  function readPalette(url) {
+  $: suggestions = swatches(kind, base, sample, tone);
+  $: colors = paper?.colors || suggestions[0].colors;
+  $: firstPhoto =
+    media && !video
+      ? file
+      : [
+          ...(slide.materials || []),
+          { assetId: slide.assetId },
+          ...(slide.artwork || []),
+        ]
+          .map((m) =>
+            publication.assets.find(
+              (a) =>
+                a.id === m?.assetId &&
+                ['image/png', 'image/jpeg'].includes(a.type),
+            ),
+          )
+          .find(Boolean);
+  $: source =
+    expanded && firstPhoto
+      ? stills?.get(firstPhoto.id) || resolveAsset(firstPhoto)
+      : null;
+  $: readPalette(source);
+  function readPalette(input) {
     cancelSample?.();
-    sample = undefined;
-    if (url) cancelSample = samplePhoto(url, (pair) => (sample = pair));
+    photo = sample = undefined;
+    if (input)
+      cancelSample = samplePhoto(input, (palette, img) => {
+        sample = palette;
+        photo = img;
+      });
   }
+  $: composition =
+    mediaLayout(slide) && stills
+      ? {
+          ...slide,
+          projectTitle: publication.title,
+          materials: (slide.materials || []).map((m) =>
+            m?.browserFrame
+              ? {
+                  ...m,
+                  website: publication.assets.find((a) => a.id === m.assetId)
+                    ?.website,
+                }
+              : m,
+          ),
+        }
+      : {};
+  // A plain color should be visible even under a full-bleed layout.
+  $: margin =
+    paper?.margin ?? marginOf({ ...slide, backdrop: { style: 'solid' } });
+  $: solidOption =
+    mediaLayout(slide) && margin && slide.materials?.some(Boolean)
+      ? { style: 'solid', margin }
+      : undefined;
+  $: gradientOption =
+    kind === 'gradient'
+      ? paper
+      : {
+          style: 'wash',
+          colors: swatches('gradient', base, sample, tone)[0].colors,
+          margin: paper?.margin,
+        };
+  $: printOption = print
+    ? paper
+    : firstPhoto && {
+        style: 'media',
+        effect: 'print',
+        assetId: firstPhoto.id,
+        colors: swatches('print', base, sample, tone)[0].colors,
+        zoom: media && !video ? paper.zoom : 150,
+        x: media && !video ? paper.x : undefined,
+        y: media && !video ? paper.y : undefined,
+        margin: paper?.margin,
+      };
+  $: choices = [
+    ['solid', 'Solid', solid ? paper : solidOption],
+    [
+      'gradient',
+      styles[gradientOption.style === 'drift' ? 'halo' : gradientOption.style],
+      gradientOption,
+    ],
+    ...(printOption ? [['print', 'Print', printOption]] : []),
+  ];
   function apply(next, solid, asset) {
     if (busy) return;
     error = '';
+    if (next)
+      next = Object.fromEntries(
+        Object.entries(next).filter(([, value]) => value !== undefined),
+      );
     onApply(next, solid, asset);
   }
   function edit(patch) {
     apply({ ...paper, ...patch });
   }
-  function select(style) {
-    if (selectedStyle === style) return;
+  function select(key, option) {
+    if (kind === key) return;
     advanced = false;
-    apply(
-      style
-        ? {
-            ...thumbnail(style, selectedStyle, paper, [...colors]),
-            margin: paper?.margin,
-          }
-        : undefined,
-    );
+    apply(option);
+  }
+  function changeStyle(style) {
+    edit({
+      style,
+      angle: defaultAngle(style),
+      animated: moving || ['rings', 'pleat'].includes(style),
+    });
+  }
+  function setEffect(effect) {
+    const { colors, ...rest } = paper;
+    apply({ ...rest, effect });
   }
   function useMedia(asset) {
     advanced = false;
+    const keepPrint = print && asset.type !== 'video/mp4';
     apply(
       {
         style: 'media',
         assetId: asset.id,
-        effect: tone,
+        effect: keepPrint ? 'print' : tone,
+        ...(keepPrint ? { colors: paper.colors } : {}),
         margin: paper?.margin,
       },
       undefined,
@@ -178,18 +254,22 @@
     >
       <strong>Background</strong>
       {#if !expanded}<span class="value">
-          {media
-            ? video
-              ? 'Video'
-              : 'Photo'
-            : paper
-              ? styles[selectedStyle]
-              : 'Solid'}
+          {print
+            ? 'Print'
+            : media
+              ? video
+                ? 'Video'
+                : 'Photo'
+              : solid
+                ? 'Solid'
+                : styles[selectedStyle]}
         </span>{/if}
-      {#if paper && !expanded}
+      {#if !solid && !expanded}
         <span class="sample">
           {#if file}
-            {#if video}<video
+            {#if print && stills?.has(file.id)}
+              <BackgroundTile {paper} {base} photo={stills.get(file.id)} />
+            {:else if video}<video
                 muted
                 playsinline
                 preload="metadata"
@@ -200,11 +280,11 @@
         </span>
       {/if}
     </button>
-    {#if !paper}<input
+    {#if solid}<input
         type="color"
         aria-label="Background"
         value={base}
-        on:input={(e) => apply(undefined, e.currentTarget.value)}
+        on:input={(e) => apply(solidOption, e.currentTarget.value)}
       />{/if}
     <button
       class="arrow"
@@ -218,13 +298,75 @@
   </div>
   {#if expanded}
     <div class="body">
+      <div
+        class="grid"
+        class:composed={mediaLayout(slide) && slide.materials?.some(Boolean)}
+      >
+        {#each choices as [key, name, option] (key)}
+          <button
+            class="paper-tile"
+            aria-label={key === 'solid' ? name : name + ' background'}
+            aria-pressed={kind === key}
+            on:click={() => select(key, option)}
+            on:mouseenter={() => (hovered = key)}
+            on:mouseleave={() => (hovered = '')}
+            on:focus={() => (hovered = key)}
+            on:blur={() => (hovered = '')}
+          >
+            <span class="preview">
+              <BackgroundTile
+                {base}
+                {stills}
+                slide={composition}
+                paper={option}
+                photo={key === 'print'
+                  ? stills?.get(firstPhoto?.id) || photo
+                  : null}
+                hover={hovered === key}
+              />
+            </span>
+            <span class="label">
+              {#if option && animatedPaper(option)}<Play
+                  size={9}
+                  fill="currentColor"
+                />{/if}{name}
+            </span>
+          </button>
+        {/each}
+      </div>
+      {#if !media || print}
+        <div class="pairs" role="group" aria-label="Background colors">
+          {#each suggestions as { label, colors: pair }}
+            <button
+              class="pair"
+              title={label}
+              aria-label={label + ' palette'}
+              aria-pressed={!solid
+                ? colors.join() === pair.join()
+                : base === pair[0]}
+              on:click={() =>
+                !solid ? edit({ colors: pair }) : apply(solidOption, pair[0])}
+            >
+              <i
+                style:background={!solid
+                  ? 'linear-gradient(115deg,' +
+                    pair[0] +
+                    (print ? ' 49%,' : ' 10%,') +
+                    pair[1] +
+                    (print ? ' 51%)' : ' 90%)')
+                  : pair[0]}
+              ></i>
+            </button>
+          {/each}
+        </div>
+      {/if}
       <div class="row">
         <button
-          class:chosen={media}
-          aria-pressed={media}
+          class:chosen={kind === 'media'}
+          aria-pressed={kind === 'media'}
           on:click={() => dialog.open()}
         >
-          <Images size={14} />Photo or video
+          <Images size={14} />{print ? 'Change print photo' : 'Photo or video'}
         </button>
         <button
           aria-label="Upload background"
@@ -256,87 +398,20 @@
       />
       {#if busy}<p role="status">Preparing background…</p>{/if}
       {#if error}<p role="alert">{error}</p>{/if}
-      {#if media}
+      {#if kind === 'media'}
         <div class="effects" role="group" aria-label="Media treatment">
           {#each ['Original', 'Mono', 'Soft', 'Light', 'Dark'] as effect}
             <button
               aria-pressed={(paper.effect || 'original') ===
                 effect.toLowerCase()}
-              on:click={() => edit({ effect: effect.toLowerCase() })}
+              on:click={() => setEffect(effect.toLowerCase())}
             >
               {effect}
             </button>
           {/each}
         </div>
       {/if}
-      <div class="grid">
-        <button
-          class="paper-tile"
-          aria-pressed={!paper}
-          on:click={() => select(undefined)}
-        >
-          <span class="preview" style:background={base}></span>
-          <span class="label">Solid</span>
-        </button>
-        {#each Object.entries(styles) as [key, name]}
-          {@const option = thumbnail(key, selectedStyle, paper, colors)}
-          <button
-            class="paper-tile"
-            aria-label={name + ' background'}
-            aria-pressed={selectedStyle === key}
-            on:click={() => select(key)}
-            on:mouseenter={() => (hovered = key)}
-            on:mouseleave={() => (hovered = '')}
-            on:focus={() => (hovered = key)}
-            on:blur={() => (hovered = '')}
-          >
-            <span class="preview">
-              <BackgroundTile {base} paper={option} hover={hovered === key} />
-            </span>
-            <span class="label">
-              {#if animatedPaper(option)}<Play
-                  size={9}
-                  fill="currentColor"
-                />{/if}{name}
-            </span>
-          </button>
-        {/each}
-      </div>
-      {#if !media}
-        <div class="caption">{paper ? 'Palette' : 'Color'}</div>
-        <div class="pairs">
-          {#each suggestions as pair, i}
-            {@const label =
-              sample && i === 0
-                ? 'From photo'
-                : ['Cobalt', 'Melon', 'Lime', 'Clay', 'Ink'][
-                    i - (sample ? 1 : 0)
-                  ]}
-            <button
-              class="pair"
-              title={label}
-              aria-label={label + ' palette'}
-              aria-pressed={paper
-                ? colors.join() === pair.join()
-                : base === pair[0]}
-              on:click={() =>
-                paper ? edit({ colors: pair }) : apply(undefined, pair[0])}
-            >
-              <i
-                style:background={paper
-                  ? 'linear-gradient(116deg,' +
-                    pair[0] +
-                    ' 50%,' +
-                    pair[1] +
-                    ' 50%)'
-                  : pair[0]}
-              ></i>
-            </button>
-          {/each}
-        </div>
-        {#if sample}<small>First swatch from your photo</small>{/if}
-      {/if}
-      {#if paper}
+      {#if !solid}
         {#if !media}
           <label class="animate">
             Animate background<input
@@ -359,35 +434,52 @@
               Enable video
             </button>
           </p>{/if}
-        {#if mediaLayout(slide)}
-          <ValueSlider
-            name="Background margin"
-            spec={{ label: 'Outer margin', min: 0, max: 200, unit: 'px' }}
-            value={marginOf(slide)}
-            onValue={(margin) => edit({ margin })}
-          />
-        {/if}
+      {/if}
+      {#if mediaLayout(slide) && slide.materials?.some(Boolean)}
+        <ValueSlider
+          name="Background margin"
+          spec={{ label: 'Outer margin', min: 0, max: 200, unit: 'px' }}
+          value={marginOf(slide)}
+          onValue={(margin) =>
+            solid
+              ? apply(margin ? { style: 'solid', margin } : undefined)
+              : edit({ margin })}
+        />
+      {/if}
+      {#if !solid}
         <button
           class="more"
           aria-expanded={advanced}
           on:click={() => (advanced = !advanced)}
         >
-          Adjust {media
-            ? 'crop'
-            : 'colors and ' + (moving ? 'motion' : 'angle')}
+          Adjust {print
+            ? 'inks and crop'
+            : media
+              ? 'crop'
+              : 'colors and ' + (moving ? 'motion' : 'angle')}
           <ChevronDown size={14} />
         </button>
         {#if advanced}
-          {#if media}
-            {#each [['zoom', 'Zoom', 100, 200, 100], ['x', 'Horizontal', 0, 100, 50], ['y', 'Vertical', 0, 100, 50]] as [key, label, min, max, defaultValue]}
-              <ValueSlider
-                name={'Background ' + label.toLowerCase()}
-                spec={{ label, min, max, unit: '%' }}
-                value={paper[key] ?? defaultValue}
-                onValue={(n) => edit({ [key]: n })}
-              />
-            {/each}
-          {:else}
+          {#if !media}
+            <label class="style">
+              Style
+              <select
+                aria-label="Background style"
+                value={selectedStyle}
+                on:change={(e) => changeStyle(e.currentTarget.value)}
+              >
+                {#each Object.entries(styles) as [id, label]}<option value={id}>
+                    {label}
+                  </option>{/each}
+              </select>
+            </label>
+          {/if}
+          {#if print}
+            <button class="plain-photo" on:click={() => setEffect('original')}>
+              Use unprinted photo
+            </button>
+          {/if}
+          {#if !media || print}
             <div class="stops">
               {#each colors as color, i}
                 <label>
@@ -411,10 +503,21 @@
                   </button>{/if}
               {/each}
             </div>
+          {/if}
+          {#if media}
+            {#each [['zoom', 'Zoom', 100, 200, 100], ['x', 'Horizontal', 0, 100, 50], ['y', 'Vertical', 0, 100, 50]] as [key, label, min, max, defaultValue]}
+              <ValueSlider
+                name={'Background ' + label.toLowerCase()}
+                spec={{ label, min, max, unit: '%' }}
+                value={paper[key] ?? defaultValue}
+                onValue={(n) => edit({ [key]: n })}
+              />
+            {/each}
+          {:else}
             <ValueSlider
               name="Background angle"
               spec={{ label: 'Angle', min: 0, max: 360, unit: '°' }}
-              value={paper.angle ?? (paper.style === 'foil' ? 78 : 55)}
+              value={paper.angle ?? defaultAngle(paper.style)}
               onValue={(angle) => edit({ angle })}
             />
             {#if moving}
@@ -543,17 +646,38 @@
     accent-color: var(--ink);
   }
 
-  .caption {
-    font-size: 11px;
-    font-weight: 500;
-    color: #545850;
-    margin: 14px 0 6px;
+  .plain-photo {
+    width: 100%;
+    padding: 7px;
+    border: 1px solid var(--edge);
+    margin: 4px 0;
+  }
+  .style {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 4px 0;
+  }
+  .style select {
+    border: 1px solid var(--edge);
+    background: #fff;
+    border-radius: var(--radius);
+    padding: 5px;
+    font: inherit;
+    width: 55%;
   }
   .grid {
-    margin-top: 14px;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: 8px;
+    margin-bottom: 14px;
+  }
+  .composed .preview {
+    aspect-ratio: 4/5;
+    height: auto;
+    max-width: 116px;
+    border-radius: 0;
   }
   .paper-tile:hover {
     background: none;
@@ -584,18 +708,17 @@
   }
   .pairs {
     gap: 8px;
-    margin: 4px 0 7px;
+    margin: 0 0 14px;
   }
   .pair {
     flex: 1;
-    height: 26px;
+    height: 24px;
   }
   .pair i {
     width: 100%;
     height: 100%;
     border-radius: 3px;
   }
-  small,
   p {
     font: 11px/1.4 var(--font);
     color: #5a5d57;

@@ -2,9 +2,13 @@
 // saturated region, then use two values of that hue for a printable pair.
 export function photoColors(pixels) {
   const bins = new Map();
+  let light = 0,
+    count = 0;
   for (let i = 0; i < pixels.length; i += 4) {
     const [r, g, b, alpha] = pixels.subarray(i, i + 4);
     if (alpha < 160) continue;
+    light += 0.299 * r + 0.587 * g + 0.114 * b;
+    count++;
     const key = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5);
     const bin = bins.get(key) || { count: 0, r: 0, g: 0, b: 0, weight: 0 };
     const chroma = Math.max(r, g, b) - Math.min(r, g, b);
@@ -28,23 +32,31 @@ export function photoColors(pixels) {
           .padStart(2, '0'),
       )
       .join('');
-  return [tint(52, 1.14), tint(214, 0.66)];
+  return {
+    colors: [tint(52, 1.14), tint(214, 0.66)],
+    dark: light / count < 123,
+  };
 }
-export function samplePhoto(url, onColors) {
-  const img = new Image();
-  img.onload = () => {
+export function samplePhoto(source, onColors) {
+  function read(img) {
     const c = document.createElement('canvas');
     c.width = c.height = 48;
     const ctx = c.getContext('2d');
     try {
       ctx.drawImage(img, 0, 0, 48, 48);
       const colors = photoColors(ctx.getImageData(0, 0, 48, 48).data);
-      if (colors) onColors(colors);
+      onColors(colors, img);
     } catch {
       // The manual palettes stay available if the browser disallows pixel access.
     }
-  };
-  img.src = url;
+  }
+  if (typeof source !== 'string') {
+    read(source);
+    return;
+  }
+  const img = new Image();
+  img.onload = () => read(img);
+  img.src = source;
   return () => {
     img.onload = null;
   };

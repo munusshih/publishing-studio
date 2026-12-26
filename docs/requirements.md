@@ -18,11 +18,17 @@ These decisions change the implementation approach and interface. They do not ca
 
 Show a small starting selection with the slide's own photos. The first view offers three layouts for one item and six for a group. It adapts the grid to the number of items and favors Layers for a website over photos. All layouts groups the original 35 renderers into 24 choices. Related styles share a tile and keep their stored IDs and individual adjustments. Show the action in transition thumbnails, load samples only for mounted tiles, and describe the selected result in one sentence. Keep the most useful controls visible and group the others under More controls.
 
-The background picker folds Drift into Halo. The Animate background switch works for all five graphic treatments. A missing animation flag preserves the original style's behavior. The Motion tab shows easing choices for continuous movement and Original for videos. Hard cuts, repeats, timing presets and material emphasis use the existing timeline. Selection and preview must work without rewriting saved slides.
+The background picker folds Drift into Halo. The Animate background switch works for gradients and patterns. A missing animation flag preserves the original style's behavior. The Motion tab shows easing choices for continuous movement and Original for videos. Hard cuts, repeats, timing presets and material emphasis use the existing timeline. Selection and preview must work without rewriting saved slides.
 
 Checks covered the full layout list, canceling previews on a disposable copy, legacy animated backgrounds, narrow screens, stored styling, local and simulated team edits, and automatic still or H.264 output. No live publication changes were made.
 
 ## Backgrounds
+
+The first choices should support the work on the slide. Show Solid, Gradient and, when a still is available, Print. On media slides, render the choices with the same layout and materials. Reuse decoded gallery stills. Keep photos and video available directly, and move the earlier graphic treatments under gradient adjustments. Existing backgrounds keep their saved appearance.
+
+Print uses the selected background photo or the first available still and a pair of inks. It favors a dark photo's own tones on a bright slide. The halftone stays fixed as the foreground moves. Changing crop or ink regenerates it. Print is for still images only. The new gradient has fixed grain and an optional slow shift. A solid frame stores only its margin and uses the slide's regular background color.
+
+Chrome checks on disposable projects covered printed photo crops, reload, cancellation, photo selection with no asset duplication, video-only slides, and narrow viewports. The simulated team workspace exported a print-backed slide as MP4 and PNG, checked an opaque blue corner on the PNG and switched back to plain text without a leftover background layer.
 
 A slide can keep its original solid color, use a photo or silent video, or render a two-color gradient or loop. Presets should produce a finished composition in one click. The background picker samples a photograph locally and adjusts suggested colors for title contrast. Custom colors remain literal. A margin reveals backgrounds under full-bleed photos without changing their crop, position, order or timing. A background asset plays independently of foreground beats and reuses the project media store. Selecting Solid restores the underlying color. Existing projects require no migration.
 

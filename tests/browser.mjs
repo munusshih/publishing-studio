@@ -221,7 +221,17 @@ try {
   await panel('Motion');
   await page.getByLabel('Frame rate', { exact: true }).waitFor();
   await page.getByLabel('Slide duration').selectOption('3');
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await panel('Layout');
+  const clickButton = (name) =>
+    page.getByRole('button', { name, exact: true }).click();
+  await clickButton('Background options');
+  await clickButton('Paper palette');
+  assert.ok(
+    Number(await page.getByLabel('Background margin value').inputValue()) > 0,
+  );
+  await clickButton('Print background');
+  await clickButton('Ultramarine palette');
+  await clickButton('Export');
   const downloadSlide = async (format) => {
     const promise = page.waitForEvent('download');
     await page.getByRole('button', { name: /Selected slide/ }).click();
@@ -235,14 +245,24 @@ try {
   const png = await downloadSlide('png');
   assert.equal(png.readUInt32BE(16), 1080);
   assert.equal(png.readUInt32BE(20), 1350);
+  const printCorner = await page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + data;
+    await img.decode();
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    return [...ctx.getImageData(12, 12, 1, 1).data];
+  }, png.toString('base64'));
+  assert.ok(printCorner[2] > printCorner[0] + 50 && printCorner[3] === 255);
   await page.getByRole('button', { name: 'Close dialog' }).click();
+  await clickButton('Solid');
   await panel('Layout');
   await page.getByRole('button', { name: 'Text', exact: true }).click();
   await page.locator('.preview-viewport .template-together').waitFor();
-  const clickButton = (name) =>
-    page.getByRole('button', { name, exact: true }).click();
   await clickButton('Background options');
-  await clickButton('Rings background');
+  await clickButton('Gradient background');
+  await clickButton('Adjust colors and angle');
+  await page.getByLabel('Background style').selectOption('rings');
   const paper = page.locator('.preview-viewport .paper-layer');
   await paper.waitFor();
   await clickButton('Export');

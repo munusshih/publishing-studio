@@ -1,13 +1,19 @@
+import { drawGrain, drawPrint } from './print.js';
+
 // Keep the solid paper color as the fallback for every slide. These treatments
 // have no timeline of their own. Canvas, previews and exports share the slide clock.
-export const gradients = { linear: 'Linear', halo: 'Halo', foil: 'Foil' };
+export const gradients = {
+  wash: 'Gradient',
+  linear: 'Linear',
+  halo: 'Halo',
+  foil: 'Foil',
+};
 export const patterns = { drift: 'Drift', rings: 'Rings', pleat: 'Pleats' };
 export const palettes = [
-  ['#17267f', '#bddcfd'],
-  ['#ff5424', '#ffd4ed'],
-  ['#374222', '#e1ff65'],
-  ['#3c1f35', '#e89458'],
-  ['#111212', '#eeeae3'],
+  ['#eeeae1', '#c8c0ae'],
+  ['#151616', '#474849'],
+  ['#3426db', '#9b91ff'],
+  ['#f74919', '#ff9674'],
 ];
 
 // Adjust suggested swatches only. Never override colors a designer sets by hand.
@@ -20,24 +26,82 @@ export function paperTone(ink) {
 }
 export function pairForTone(pair, tone) {
   if (tone === 'original') return pair;
-  const target = tone === 'light' ? 177 : 88;
-  return pair.map((color) => {
-    const rgb = channels(color);
-    const level = brightness(rgb);
-    if (tone === 'light' ? level >= target : level <= target) return color;
-    const end = tone === 'light' ? 255 : 0;
-    const ratio = (target - level) / (end - level);
-    return (
-      '#' +
-      rgb
-        .map((c) =>
-          Math.round(c + (end - c) * ratio)
-            .toString(16)
-            .padStart(2, '0'),
-        )
-        .join('')
+  // Shift the two inks together so a low-contrast pair cannot collapse
+  // into a single grey when it needs to sit behind white or black text.
+  const levels = pair.map((c) => brightness(channels(c)));
+  const light = tone === 'light';
+  const level = light ? Math.min(...levels) : Math.max(...levels);
+  if (light ? level >= 177 : level <= 88) return pair;
+  const ratio = light ? (177 - level) / (255 - level) : (level - 88) / level;
+  return pair.map((c) => mix(c, light ? '#ffffff' : '#000000', ratio));
+}
+
+function mix(color, target, fraction) {
+  const end = channels(target);
+  return (
+    '#' +
+    channels(color)
+      .map((v, i) =>
+        Math.round(v + (end[i] - v) * fraction)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  );
+}
+
+// Start from the slide's art direction. Use a narrow value range for printing
+// underneath a photo, and reserve higher contrast for deliberately chosen inks.
+export function swatches(kind, base, sample, tone) {
+  const options = [];
+  function add(label, pair) {
+    const colors = pairForTone(pair, tone);
+    if (!options.some((s) => s.colors[0] === colors[0]))
+      options.push({ label, colors });
+  }
+  if (kind !== 'solid') {
+    const dark = brightness(channels(base)) < 75;
+    const target = dark ? '#edeafc' : '#161025';
+    const ink = mix(base, target, dark ? 0.23 : 0.34);
+    const other = dark
+      ? mix(base, '#697182', 0.68)
+      : mix(
+          base,
+          brightness(channels(base)) > 219 ? '#827968' : '#ffefe3',
+          0.52,
+        );
+    add('Slide color', kind === 'print' ? [ink, base] : [base, other]);
+  }
+  if (sample) {
+    const [shadow, light] = sample.colors;
+    const dark = tone === 'dark' || (tone === 'original' && sample.dark);
+    const stock = dark
+      ? mix(shadow, '#06080a', 0.66)
+      : mix(light, '#fffffc', 0.54);
+    const pigment = dark ? mix(stock, light, 0.24) : mix(light, shadow, 0.26);
+    add(
+      'From photo',
+      kind === 'solid'
+        ? [dark ? shadow : light, stock]
+        : dark
+          ? [stock, pigment]
+          : [pigment, stock],
     );
-  });
+  }
+  // A dark photo on a saturated slide keeps its shadows for the first
+  // print proof. The slide's ink is still one swatch away.
+  if (
+    kind === 'print' &&
+    sample?.dark &&
+    tone === 'original' &&
+    brightness(channels(base)) >= 75
+  )
+    options.reverse();
+  const names = ['Paper', 'Charcoal', 'Ultramarine', 'Vermilion'];
+  palettes.forEach(([a, b], i) =>
+    add(names[i], kind === 'print' && i === 0 ? [b, a] : [a, b]),
+  );
+  return options;
 }
 
 // Older backgrounds encode motion in their style. An explicit choice wins.
@@ -62,12 +126,33 @@ export function validatePaper(paper, assets) {
     throw new Error('Invalid slide background.');
   };
   if (!paper || typeof paper !== 'object' || Array.isArray(paper)) bad();
+  if (paper.style === 'solid') {
+    if (
+      Object.keys(paper).length !== 2 ||
+      !Number.isInteger(paper.margin) ||
+      paper.margin < 0 ||
+      paper.margin > 200
+    )
+      bad();
+    return;
+  }
   const media = paper.style === 'media';
+  const print = media && paper.effect === 'print';
   const bounds = media
     ? { x: [0, 100], y: [0, 100], zoom: [100, 200] }
     : { angle: [0, 360], cycles: [1, 4] };
   bounds.margin = [0, 200];
   const fields = media ? ['style', 'assetId', 'effect'] : ['style', 'colors'];
+  if (print) fields.push('colors');
+  if (
+    (!media || print) &&
+    (!Array.isArray(paper.colors) ||
+      paper.colors.length !== 2 ||
+      paper.colors.some(
+        (c) => typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c),
+      ))
+  )
+    bad();
   for (const [name, v] of Object.entries(paper)) {
     if (fields.includes(name)) continue;
     if (!media && name === 'animated' && typeof v === 'boolean') continue;
@@ -84,21 +169,18 @@ export function validatePaper(paper, assets) {
       !assets.some(
         (a) =>
           a.id === paper.assetId &&
-          ['image/jpeg', 'image/png', 'video/mp4'].includes(a.type),
+          (['image/jpeg', 'image/png'].includes(a.type) ||
+            (!print && a.type === 'video/mp4')),
       ) ||
-      (paper.effect !== undefined &&
+      (!print &&
+        paper.effect !== undefined &&
         !['original', 'mono', 'soft', 'dark', 'light'].includes(paper.effect))
     )
       bad();
   } else if (
     (!Object.hasOwn(gradients, paper.style) &&
       !Object.hasOwn(patterns, paper.style)) ||
-    typeof paper.style !== 'string' ||
-    !Array.isArray(paper.colors) ||
-    paper.colors.length !== 2 ||
-    paper.colors.some(
-      (c) => typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c),
-    )
+    typeof paper.style !== 'string'
   )
     bad();
 }
@@ -159,19 +241,27 @@ export function paperCrop(paper, source) {
   };
 }
 
+export function defaultAngle(style) {
+  return style === 'wash' ? 90 : style === 'foil' ? 78 : 55;
+}
+
 export function drawPaper(ctx, paper, base, phase, source) {
   const fill = (color) => {
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, 1080, 1350);
   };
   fill(base);
-  if (!paper) return;
+  if (!paper || paper.style === 'solid') return;
   if (paper.style === 'media') {
     if (!source) return;
     const { pad, width, height, travelX, travelY } = paperCrop(paper, source);
     if (!width || !height) return;
     const x = (travelX * (paper.x ?? 50)) / 100 - pad;
     const y = (travelY * (paper.y ?? 50)) / 100 - pad;
+    if (paper.effect === 'print') {
+      drawPrint(ctx, paper, source, x, y, width, height);
+      return;
+    }
     ctx.save();
     if (paper.effect === 'mono') ctx.filter = 'grayscale(1)';
     if (paper.effect === 'dark') ctx.filter = 'brightness(0.4)';
@@ -193,12 +283,27 @@ export function drawPaper(ctx, paper, base, phase, source) {
     : 0;
   const turn = 2 * Math.PI * time;
   const angle =
-    ((paper.angle ?? (style === 'foil' ? 78 : 55)) * Math.PI) / 180 +
+    ((paper.angle ?? defaultAngle(style)) * Math.PI) / 180 +
     (style === 'linear' || style === 'foil' ? turn : 0);
   const dx = Math.cos(angle),
     dy = Math.sin(angle);
   const span = Math.abs(dx) * 540 + Math.abs(dy) * 675;
-  if (style === 'linear' || style === 'foil') {
+  if (style === 'wash') {
+    // Two broad fields of ink. The boundary travels slowly, with no rotation.
+    const offset = 0.31 * Math.sin(turn);
+    const g = ctx.createLinearGradient(
+      540 - dx * span * (0.58 - offset),
+      675 - dy * span * (0.58 - offset),
+      540 + dx * span * (0.58 + offset),
+      675 + dy * span * (0.58 + offset),
+    );
+    g.addColorStop(0, a);
+    g.addColorStop(0.16, a);
+    g.addColorStop(0.84, b);
+    g.addColorStop(1, b);
+    fill(g);
+    drawGrain(ctx);
+  } else if (style === 'linear' || style === 'foil') {
     const g = ctx.createLinearGradient(
       540 - dx * span,
       675 - dy * span,

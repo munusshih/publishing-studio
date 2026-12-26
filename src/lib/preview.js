@@ -49,7 +49,7 @@ export async function mountPreview(
       const xy = props.slide.textPositions?.[node.dataset.editable];
       if (xy) node.style.translate = xy[0] + 'px ' + xy[1] + 'px';
     }
-    if (props.slide.backdrop) {
+    if (props.slide.backdrop && props.slide.backdrop.style !== 'solid') {
       // Keep the editable DOM above the same canvas used for media backgrounds.
       root.style.setProperty('--background', 'transparent');
       backgroundCanvas = element('canvas', 'paper-layer');

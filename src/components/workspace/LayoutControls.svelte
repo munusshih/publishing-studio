@@ -8,7 +8,7 @@
   } from '../../lib/layout-options.js';
   import { resolveAppearance } from '../../lib/appearance.js';
   import BackgroundControls from './BackgroundControls.svelte';
-  export let library, resolveAsset, onApply;
+  export let library, resolveAsset, onApply, stills;
   let background;
   export function editBackground() {
     return background?.open();
@@ -229,6 +229,7 @@
   <div class="paper">
     <BackgroundControls
       bind:this={background}
+      {stills}
       {library}
       {resolveAsset}
       {publication}

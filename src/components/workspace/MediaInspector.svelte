@@ -42,7 +42,7 @@
   import TypeControls from './TypeControls.svelte';
   export let onType = () => {},
     collapse;
-  let picker, root, layoutTools;
+  let picker, root, layoutTools, stills;
   export async function focusBackground() {
     panel = 'Layout';
     await tick();
@@ -188,6 +188,10 @@
 
   $: count = framesOf(slide).length;
   $: items = slide.materials || [];
+  // A print can reuse one of the already-decoded foreground photos.
+  $: extraSource = items.some((m) => m?.assetId === slide.backdrop?.assetId)
+    ? undefined
+    : slide.backdrop?.assetId;
   $: chosen = items[index];
   $: current = publication.assets.find((a) => a.id === chosen?.assetId);
   $: filled = items.slice(0, count).filter(Boolean).length;
@@ -296,6 +300,7 @@
         <LayoutControls
           onVariant={tryVariant}
           bind:this={layoutTools}
+          {stills}
           {library}
           {resolveAsset}
           onApply={background}
@@ -317,8 +322,9 @@
       </h3>
     {/if}
     {#if !mediaLayout(slide) || panel === 'Layout'}
-      {#key JSON.stringify( [mediaLayout(slide), slide.backdrop?.assetId, items.map((m) => m?.assetId)] )}
+      {#key JSON.stringify( [mediaLayout(slide), extraSource, items.map((m) => m?.assetId)] )}
         <LayoutGallery
+          bind:stills
           {slide}
           {publication}
           {resolveAsset}

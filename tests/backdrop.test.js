@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   palettes,
   gradients,
+  swatches,
   patterns,
   drawPaper,
   validatePaper,
@@ -61,7 +62,15 @@ test('paper inputs only allow known assets, colors and bounded controls', () => 
     { ...video, effect: 'soft', x: 40, y: 32, zoom: 160, margin: 8 },
     assets,
   );
+  validatePaper({ ...photo, effect: 'print', colors }, assets);
+  validatePaper({ style: 'solid', margin: 80 }, assets);
   for (const bad of [
+    { style: 'solid', margin: 201 },
+    { style: 'solid', animated: true },
+    { ...video, effect: 'print', colors },
+    { ...photo, effect: 'print' },
+    { ...photo, effect: 'print', colors: ['#000000', 'red'] },
+    { ...photo, effect: 'dark', colors },
     null,
     [],
     {},
@@ -147,7 +156,7 @@ test('animated patterns loop seamlessly and accept an early animation timestamp'
   }
 });
 test('the sampled palette skips transparent pixels, has distinct values and leaves custom colors alone', () => {
-  const pair = photoColors(
+  const { colors: pair } = photoColors(
     new Uint8ClampedArray([255, 0, 0, 0, 24, 45, 108, 255]),
   );
   assert.equal(photoColors(new Uint8ClampedArray(12)), undefined);
@@ -155,6 +164,33 @@ test('the sampled palette skips transparent pixels, has distinct values and leav
   assert.notDeepEqual(pair, pairForTone(pair, paperTone('#ffffff')));
   assert.notDeepEqual(pair, pairForTone(pair, paperTone('#101010')));
   assert.deepEqual(pair, pairForTone(pair, paperTone('')));
+});
+test('print and gradient swatches follow slide color, photo brightness and title ink', () => {
+  const darkPhoto = photoColors(
+    new Uint8ClampedArray([12, 33, 42, 255, 0, 0, 0, 0]),
+  );
+  const lightPhoto = photoColors(
+    new Uint8ClampedArray([214, 220, 222, 255, 0, 0, 0, 0]),
+  );
+  assert.ok(darkPhoto.dark);
+  assert.ok(!lightPhoto.dark);
+  for (const kind of ['print', 'gradient', 'solid']) {
+    for (const tone of ['original', 'light', 'dark']) {
+      const list = swatches(kind, '#688151', darkPhoto, tone);
+      assert.ok(list.length <= 6);
+      assert.ok(list.some((s) => s.label === 'From photo'));
+      for (const s of list)
+        validatePaper({ style: 'wash', colors: s.colors }, assets);
+    }
+  }
+  assert.equal(
+    swatches('print', '#688151', lightPhoto, 'original')[0].colors[1],
+    '#688151',
+  );
+  assert.equal(
+    swatches('gradient', '#688151', darkPhoto, 'original')[0].colors[0],
+    '#688151',
+  );
 });
 test('copying or resetting a single background does not change another slide', () => {
   const p = { settings: {}, slides: [{ ...slide, settings: {} }] };

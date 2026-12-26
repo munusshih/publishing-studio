@@ -66,6 +66,7 @@
   import { waitForEvent } from '../../lib/dom.js';
   export let slide, publication, resolveAsset, preview, onPreview;
   export let onPick;
+  export let stills = null;
   const tiles = new Map();
   let all = false;
   $: count = (slide.materials || []).filter(Boolean).length;
@@ -83,7 +84,6 @@
     since = 0;
   const sources = [];
   const samples = new Map();
-  let paperSource;
   $: background = resolveAppearance(publication, slide).background;
   function candidate(id) {
     const copy = structuredClone(slide);
@@ -117,7 +117,7 @@
       sources,
       background,
       position * durationOf(item),
-      paperSource,
+      stills?.get(slide.backdrop?.assetId),
     );
   }
   function remember(node, id) {
@@ -201,13 +201,15 @@
     }
     Promise.all([worker(), worker(), worker()]).then(() => {
       if (closed) return;
-      paperSource = jobs.get(items.pop()?.assetId);
+      stills = jobs;
+      items.pop();
       items.forEach((m, i) => (sources[i] = jobs.get(m?.assetId)));
       ready = true;
       for (const id of tiles.keys()) render(id);
     });
     return () => {
       closed = true;
+      if (stills === jobs) stills = null;
       stop();
       for (const v of videos) {
         v.removeAttribute('src');

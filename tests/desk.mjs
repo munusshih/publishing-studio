@@ -79,7 +79,11 @@ try {
   };
   await btn('Orbit 3D').click();
   await btn('Background options').click();
-  await btn('Halo background').click();
+  await btn('Print background').click();
+  await btn('Adjust inks and crop').click();
+  await setValue('Background zoom', 156);
+  await btn('Swap colors').click();
+  await btn('Adjust inks and crop').click();
   await setValue('Background margin', 64);
   await setValue('Angle', 43);
   await btn('Cancel').click();
@@ -273,7 +277,23 @@ try {
   await btn('Close projects').click();
   await btn('Layout').click();
   await btn('Background options').click();
-  await btn('Halo background').click();
+  await btn('Print background').click();
+  await btn('Paper palette').click();
+  await btn('Adjust inks and crop').click();
+  await setValue('Background zoom', 162);
+  await saved();
+  await page.reload();
+  await saved();
+  await btn('Background options').click();
+  assert.equal(
+    await btn('Print background').getAttribute('aria-pressed'),
+    'true',
+  );
+  await btn('Adjust inks and crop').click();
+  assert.equal(await field('Background zoom value').inputValue(), '162');
+  await btn('Use unprinted photo').click();
+  await btn('Mono').click();
+  await btn('Gradient background').click();
   await page.getByLabel('Animate background').check();
   await btn('Adjust colors and motion').click();
   await setValue('Background cycles', 2);
@@ -293,10 +313,14 @@ try {
   await btn('Pause preview').waitFor();
   await btn('Background options').click();
   assert.equal(
-    await btn('Halo background').getAttribute('aria-pressed'),
+    await btn('Gradient background').getAttribute('aria-pressed'),
     'true',
   );
   assert.ok(await page.getByLabel('Animate background').isChecked());
+  await btn('Adjust colors and motion').click();
+  await selectLayout('Background style', 'halo');
+  await saved();
+  assert.equal((await readPaper()).style, 'halo');
   await btn('Photo or video').click();
   await page.getByLabel('Search materials').fill('tzu');
   await page.locator('dialog[open] .results button').first().click();
