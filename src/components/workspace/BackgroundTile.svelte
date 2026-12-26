@@ -1,6 +1,6 @@
 <script>
   import { onDestroy } from 'svelte';
-  import { drawPaper, patterns } from '../../lib/backdrop.js';
+  import { drawPaper, animatedPaper } from '../../lib/backdrop.js';
   export let paper,
     base,
     hover = false;
@@ -12,7 +12,7 @@
     const start = performance.now();
     const animate =
       hover &&
-      Object.hasOwn(patterns, paper.style) &&
+      animatedPaper(paper) &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches;
     function step(now) {
       drawPaper(ctx, paper, base, (now - start) / 4500);

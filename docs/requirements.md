@@ -14,6 +14,14 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 These decisions change the implementation approach and interface. They do not cancel Google authentication, shared storage, carousel editing, animated templates, video export, or publishing history. A minimal setup still has to deliver the requested cooperative publishing workflow.
 
+## Choosing a layout
+
+Show a small starting selection with the slide's own photos. The first view offers three layouts for one item and six for a group. It adapts the grid to the number of items and favors Layers for a website over photos. All layouts groups the original 35 renderers into 24 choices. Related styles share a tile and keep their stored IDs and individual adjustments. Show the action in transition thumbnails, load samples only for mounted tiles, and describe the selected result in one sentence. Keep the most useful controls visible and group the others under More controls.
+
+The background picker folds Drift into Halo. The Animate background switch works for all five graphic treatments. A missing animation flag preserves the original style's behavior. The Motion tab shows easing choices for continuous movement and Original for videos. Hard cuts, repeats, timing presets and material emphasis use the existing timeline. Selection and preview must work without rewriting saved slides.
+
+Checks covered the full layout list, canceling previews on a disposable copy, legacy animated backgrounds, narrow screens, stored styling, local and simulated team edits, and automatic still or H.264 output. No live publication changes were made.
+
 ## Backgrounds
 
 A slide can keep its original solid color, use a photo or silent video, or render a two-color gradient or loop. Presets should produce a finished composition in one click. The background picker samples a photograph locally and adjusts suggested colors for title contrast. Custom colors remain literal. A margin reveals backgrounds under full-bleed photos without changing their crop, position, order or timing. A background asset plays independently of foreground beats and reuses the project media store. Selecting Solid restores the underlying color. Existing projects require no migration.

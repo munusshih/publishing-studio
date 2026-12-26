@@ -41,8 +41,32 @@ try {
   const before = state();
   assert.equal(before.publication.assets.length, 2);
   await btn('Layout').click();
+  const selectLayout = (name, value) =>
+    page.getByLabel(name, { exact: true }).selectOption(value);
+  assert.equal(await page.locator('.card').count(), 6);
+  await btn('Carousel').click();
+  await selectLayout('Direction', '3');
+  assert.equal(
+    await page.getByLabel('Direction', { exact: true }).inputValue(),
+    '3',
+  );
+  await selectLayout('Layout style', 'strip');
+  await btn('Cancel').click();
+  await btn('All layouts').click();
+  assert.equal(await page.locator('.card').count(), 24);
+  await btn('3D gallery').click();
+  await selectLayout('Direction', '2');
+  await selectLayout('Layout style', 'reel');
+  await selectLayout('Layout style', 'gallery');
+  assert.equal(
+    await page.getByLabel('Direction', { exact: true }).inputValue(),
+    '2',
+  );
   for (const name of Object.values(motionNames)) {
-    await btn(name).click();
+    if (name === 'Split shift') {
+      await btn('Shutters').click();
+      await selectLayout('Layout style', 'slices');
+    } else await btn(name).click();
     await btn('Apply layout').waitFor();
   }
   await btn('Cancel').click();
@@ -65,6 +89,7 @@ try {
   await field('Rotation').selectOption('1');
   await btn('Apply layout').click();
   await setValue('Spacing', 108);
+  await btn('More controls').click();
   await setValue('Image size', 84);
   await saved();
   assert.deepEqual(state().publication.slides[0].layoutOptions.orbit, {
@@ -248,7 +273,8 @@ try {
   await btn('Close projects').click();
   await btn('Layout').click();
   await btn('Background options').click();
-  await btn('Drift background').click();
+  await btn('Halo background').click();
+  await page.getByLabel('Animate background').check();
   await btn('Adjust colors and motion').click();
   await setValue('Background cycles', 2);
   await saved();
@@ -261,14 +287,16 @@ try {
       )
     ).backdrop;
   assert.equal((await readPaper()).cycles, 2);
+  assert.equal((await readPaper()).animated, true);
   await page.reload();
   await saved();
   await btn('Pause preview').waitFor();
   await btn('Background options').click();
   assert.equal(
-    await btn('Drift background').getAttribute('aria-pressed'),
+    await btn('Halo background').getAttribute('aria-pressed'),
     'true',
   );
+  assert.ok(await page.getByLabel('Animate background').isChecked());
   await btn('Photo or video').click();
   await page.getByLabel('Search materials').fill('tzu');
   await page.locator('dialog[open] .results button').first().click();

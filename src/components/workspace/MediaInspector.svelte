@@ -1,42 +1,26 @@
 <script>
   import {
-    layouts,
     cycleStart,
-    motions,
     framesOf,
     mediaLayout,
-    durationOf,
     isCarousel,
     fitOf,
     setLayout,
     putMaterial,
     moveMaterial,
   } from '../../lib/layouts.js';
-  import { outputType } from '../../lib/frames.js';
-  import { resolveAppearance } from '../../lib/appearance.js';
+  import MotionControls from './MotionControls.svelte';
+  import { setOptions } from '../../lib/layout-options.js';
+  import { familyOf } from '../../lib/layout-menu.js';
   import LayoutGallery from './LayoutGallery.svelte';
   import MediaLibrary from './MediaLibrary.svelte';
   export let library;
   export let preview = null;
   let libraryDialog;
-  const presets = [
-    { name: 'Easy', motion: 'smooth', duration: 10, passes: 1 },
-    { name: 'Continuous', motion: 'linear', duration: 12, passes: 1 },
-    { name: 'Quick cuts', motion: 'steps', duration: 6, passes: 2, rate: 6 },
-    { name: 'Slow glide', motion: 'glide', duration: 15, passes: 1 },
-  ];
-  function usePreset(p) {
-    slide.motion = p.motion;
-    slide.duration = p.duration;
-    slide.passes = p.passes;
-    slide.speed = 1;
-    slide.transition = undefined;
-    if (p.rate) slide.rate = p.rate;
-    update();
-  }
   import { tick } from 'svelte';
   import {
     PanelRight,
+    ChevronDown,
     ArrowUpDown,
     GripVertical,
     Globe,
@@ -87,12 +71,22 @@
   let browsingAt = 0;
   async function startPreview(candidate) {
     const pane = root?.closest('.controls');
-    if (candidate && pane) browsingAt = pane.scrollTop;
+    if (candidate && pane && !preview) browsingAt = pane.scrollTop;
+    const returning = preview && !candidate;
     preview = candidate;
     await tick();
-    if (pane) pane.scrollTop = candidate ? 0 : browsingAt;
+    if (pane) pane.scrollTop = returning ? browsingAt : 0;
     if (candidate && matchMedia('(max-width:800px)').matches)
       document.querySelector('.stage')?.scrollIntoView({ block: 'start' });
+  }
+  function tryVariant(id, direction) {
+    const next = items.some(Boolean)
+      ? structuredClone(preview || slide)
+      : slide;
+    setLayout(next, id);
+    if (direction !== undefined) setOptions(next, { direction });
+    if (next === slide) update();
+    else startPreview(next);
   }
   function changeOptions() {
     if (preview) preview = { ...preview };
@@ -183,27 +177,6 @@
     e.stopPropagation();
     move(i, i + (e.key === 'ArrowUp' ? -1 : 1), true);
   }
-  const icons = {
-    fan: 'M28 450L240 372V961L181 989Z M318 218H762V1110H318Z M840 372L1052 450L899 989L840 961Z',
-    helix:
-      'M80 288L532 72L656 302L184 476Z M243 515H837V855H243Z M424 1050L896 877L1000 1063L548 1278Z',
-    echo: 'M63 434H552V1196H63Z M162 337H660V1100H597V389H162Z M276 241H768V992H707V294H276Z M393 140H880V892H817V196H393Z M512 46H996V778H935V98H512Z',
-    shutters:
-      'M102 180H268V968H102Z M340 397H506V1190H340Z M574 180H740V968H574Z M812 397H978V1190H812Z',
-    reel: 'M211 60H869L935 320H145Z M105 414H975V929H105Z M145 1024H935L869 1290H211Z',
-    arc: 'M32 530L181 460L282 1030L115 1090Z M323 284H757V970H323Z M899 460L1048 530L965 1090L798 1030Z',
-    deck: 'M74 353H716V1194H74Z M215 225L858 252V1080H789V305H215Z M369 109L1014 174L961 952L921 949V205L369 160Z',
-    gallery:
-      'M46 430L198 330V1020L46 920Z M263 250H817V1100H263Z M882 330L1034 430V920L882 1020Z',
-    overlay: 'M90 95H990V1255H90Z M155 555H925V155H155Z M220 220H860V490H220Z',
-    reverse:
-      'M105 475L405 210V394H935V552H405V740Z M975 881L675 610V800H145V958H675V1148Z',
-    carousel: 'M110 180H340V1150H110Z M460 180H965V1150H460Z',
-    vertical: 'M120 120H960V890H120Z M120 990H960V1220H120Z',
-    pan: 'M85 690L395 365V595H685V365L995 690L685 1015V785H395V1015Z',
-    shuffle:
-      'M100 110H490V610H100Z M595 110H980V610H595Z M100 740H490V1240H100Z M705 810L995 990L705 1170Z',
-  };
   export let onFocusMaterial = () => {};
   export let time = 0;
   function select(i) {
@@ -217,12 +190,13 @@
   $: items = slide.materials || [];
   $: chosen = items[index];
   $: current = publication.assets.find((a) => a.id === chosen?.assetId);
-  $: format = outputType(publication, { ...slide, output: undefined });
   $: filled = items.slice(0, count).filter(Boolean).length;
   function update() {
     onChange();
   }
   function pickLayout(id) {
+    if (!mediaLayout(slide) && id !== 'project')
+      panel = items.some(Boolean) ? 'Layout' : 'Materials';
     if (preview?.layout === id) {
       // A preview may have explicitly reset overrides that existed on the original.
       for (const k of [
@@ -318,15 +292,18 @@
             {hiddenCount === 1 ? 'item is' : 'items are'} hidden. All are kept.
           </p>{/if}
       {/if}
-      <LayoutControls
-        bind:this={layoutTools}
-        {library}
-        {resolveAsset}
-        onApply={background}
-        slide={preview || slide}
-        {publication}
-        onChange={changeOptions}
-      />
+      {#key (preview || slide).layout}
+        <LayoutControls
+          onVariant={tryVariant}
+          bind:this={layoutTools}
+          {library}
+          {resolveAsset}
+          onApply={background}
+          slide={preview || slide}
+          {publication}
+          onChange={changeOptions}
+        />
+      {/key}
     {/if}
     {#if allowProject}
       <h3>
@@ -339,206 +316,23 @@
         </button>
       </h3>
     {/if}
-    {#if mediaLayout(slide) && items.some(Boolean)}
-      {#if panel === 'Layout'}
-        {#key slide.backdrop?.assetId}
-          <LayoutGallery
-            {slide}
-            {publication}
-            {resolveAsset}
-            {preview}
-            onPreview={startPreview}
-          />
-        {/key}
-      {/if}
-    {:else}
-      <div class="layouts">
-        {#each Object.entries(layouts) as [id, layout]}
-          {#if id !== 'project'}
-            {#if ['sequence', 'carousel', 'fan', 'rows'].includes(id)}
-              <span class="category">
-                {id === 'sequence'
-                  ? 'Sequences'
-                  : id === 'rows'
-                    ? 'Grids'
-                    : id === 'fan'
-                      ? 'Kinetic'
-                      : 'Carousels'}
-              </span>
-            {/if}
-            <button
-              aria-pressed={(slide.layout || 'project') === id}
-              on:click={() => pickLayout(id)}
-            >
-              <svg
-                width="24"
-                height="28"
-                viewBox="-60 -60 1200 1470"
-                aria-hidden="true"
-              >
-                <rect
-                  width="1080"
-                  height="1350"
-                  rx="58"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="60"
-                />
-                {#if icons[id]}
-                  <path d={icons[id]} fill="currentColor" />
-                {:else if id === 'sequence'}
-                  <path
-                    d="M235 250H685V410H395V875H235Z M480 505L865 750L480 1000Z"
-                    fill="currentColor"
-                  />
-                {:else}
-                  {#each layout.frames as [x, y, w, h], n}
-                    <rect
-                      x={x + 65}
-                      y={y + 65}
-                      width={w - 130}
-                      height={h - 130}
-                      rx="24"
-                      fill="currentColor"
-                      fill-rule="evenodd"
-                      stroke={id === 'inset' && n === 1 ? 'white' : 'none'}
-                      stroke-width="50"
-                    />
-                  {/each}
-                {/if}
-              </svg>
-              {layout.name}
-            </button>
-          {/if}
-        {/each}
-      </div>
+    {#if !mediaLayout(slide) || panel === 'Layout'}
+      {#key JSON.stringify( [mediaLayout(slide), slide.backdrop?.assetId, items.map((m) => m?.assetId)] )}
+        <LayoutGallery
+          {slide}
+          {publication}
+          {resolveAsset}
+          {preview}
+          onPick={pickLayout}
+          onPreview={startPreview}
+        />
+      {/key}
     {/if}
   </div>
   {#if mediaLayout(slide)}
-    <div class="section timing" hidden={panel !== 'Motion'}>
-      <h3>Playback</h3>
-      <div class="timing-fields">
-        <label>
-          Animation
-          <select
-            aria-label="Animation"
-            value={slide.motion || 'none'}
-            on:change={(e) => {
-              slide.motion = e.currentTarget.value;
-              if (slide.motion === 'freeze') slide.poster = time;
-              update();
-            }}
-          >
-            {#each Object.entries(motions) as [key, label]}<option value={key}>
-                {label}
-              </option>{/each}
-          </select>
-        </label>
-        <label>
-          Duration<select
-            aria-label="Slide duration"
-            value={durationOf(slide)}
-            on:change={(e) => {
-              slide.duration = Number(e.currentTarget.value);
-              update();
-            }}
-          >
-            {#each Array.from({ length: 28 }, (_, i) => i + 3) as n}<option
-                value={n}
-              >
-                {n} s
-              </option>{/each}
-          </select>
-        </label>
-        {#if slide.motion !== 'freeze'}
-          <label>
-            Speed
-            <select
-              aria-label="Animation speed"
-              value={slide.speed ?? 1}
-              on:change={(e) => {
-                slide.speed = +e.currentTarget.value;
-                update();
-              }}
-            >
-              {#each [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4] as speed}
-                <option value={speed}>{speed}×</option>
-              {/each}
-            </select>
-          </label>
-          {#if (slide.speed || 1) !== 1}<p class="hint">
-              {slide.speed < 1
-                ? 'Slower playback shows part of the sequence.'
-                : 'Playback loops within the selected duration.'}
-            </p>{/if}
-          {#if isCarousel(slide) && !['strip', 'chapter'].includes(slide.layout) && !['glide', 'linear'].includes(slide.motion)}
-            <label>
-              Transition
-              <select
-                aria-label="Transition time"
-                value={slide.transition ?? 0}
-                on:change={(e) => {
-                  slide.transition = +e.currentTarget.value || undefined;
-                  update();
-                }}
-              >
-                <option value={0}>Auto</option>
-                {#each [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3] as length}<option
-                    value={length}
-                  >
-                    {length} s
-                  </option>{/each}
-              </select>
-            </label>
-          {/if}
-        {/if}
-        {#if cycleStart(slide) >= 0 && items.filter(Boolean).length > cycleStart(slide) + 1 && slide.motion !== 'freeze'}
-          <label>
-            Sequence
-            <select
-              aria-label="Sequence repeats"
-              value={slide.passes || 1}
-              on:change={(e) => {
-                slide.passes = Number(e.currentTarget.value);
-                update();
-              }}
-            >
-              {#each [1, 2, 3] as n}<option value={n}>
-                  {n === 1 ? '1 pass' : n + ' passes'}
-                </option>{/each}
-            </select>
-          </label>
-        {/if}
-
-        {#if slide.motion === 'steps'}
-          <label>
-            Frame rate
-            <select
-              aria-label="Frame rate"
-              value={slide.rate || 4}
-              on:change={(e) => {
-                slide.rate = +e.currentTarget.value;
-                update();
-              }}
-            >
-              {#each [2, 3, 4, 6, 8, 12] as value}<option {value}>
-                  {value} fps
-                </option>{/each}
-            </select>
-          </label>
-        {/if}
-      </div>
-      <details class="advanced">
-        <summary>Timing presets</summary>
-        <div class="presets">
-          {#each presets as p}
-            <button class="quiet" on:click={() => usePreset(p)}>
-              {p.name}<small>{motions[p.motion]} / {p.duration}s</small>
-            </button>
-          {/each}
-        </div>
-      </details>
-    </div>
+    {#if panel === 'Motion'}
+      <MotionControls {slide} {publication} {time} onChange={update} />
+    {/if}
     {#if panel === 'Type'}
       <TypeControls
         {slide}
@@ -550,7 +344,7 @@
     {/if}
     <div class="section material-section" hidden={panel !== 'Materials'}>
       <h3>
-        <span>{layouts[slide.layout].name}</span>
+        <span>{familyOf(slide.layout).name}</span>
         <small>
           {filled} / {count}
         </small>
@@ -717,20 +511,6 @@
             />
           </label>
         {/if}
-        {#if cycleStart(slide) >= 0 && index >= cycleStart(slide) && items.length > 1 && !(isCarousel(slide) && slide.motion === 'linear')}
-          <label
-            class="option"
-            title={slide.layout === 'gallery'
-              ? 'Enlarge this image and hold it twice as long'
-              : 'Hold this shot twice as long'}
-          >
-            Hero shot<input
-              type="checkbox"
-              checked={!!chosen.hero}
-              on:change={(e) => edit({ hero: e.currentTarget.checked })}
-            />
-          </label>
-        {/if}
       {/if}
       {#if chosen?.website && !current?.website}<p class="hint">
           {new URL(chosen.website.url).hostname} requires sign-in. Showing the saved
@@ -766,18 +546,43 @@
               />
             </label>{/if}
         {/if}
-        {#if cycleStart(slide) >= 0 && index >= cycleStart(slide) && items.length > 1 && !(isCarousel(slide) && slide.motion === 'linear')}
-          <label>
-            Hold time
-            <select
-              value={chosen.hold || 1}
-              on:change={(e) => edit({ hold: Number(e.currentTarget.value) })}
-            >
-              {#each [1, 2, 3, 4, 5, 6, 7, 8] as value}<option {value}>
-                  {value}×
-                </option>{/each}
-            </select>
-          </label>
+        {#if cycleStart(slide) >= 0 && index >= cycleStart(slide) && items
+            .slice(cycleStart(slide))
+            .filter(Boolean).length > 1 && slide.motion !== 'freeze' && !(isCarousel(slide) && slide.motion === 'linear')}
+          <details class="shot">
+            <summary>
+              Shot timing
+              <span>
+                {chosen.hero ? 'Hero / ' : ''}{(chosen.hold || 1) *
+                  (chosen.hero ? 2 : 1)}×
+              </span>
+              <ChevronDown size={15} />
+            </summary>
+            <label>
+              Hold time
+              <select
+                value={chosen.hold || 1}
+                on:change={(e) => edit({ hold: Number(e.currentTarget.value) })}
+              >
+                {#each [1, 2, 3, 4, 5, 6, 7, 8] as value}<option {value}>
+                    {value}×
+                  </option>{/each}
+              </select>
+            </label>
+            <label>
+              Hero shot<input
+                type="checkbox"
+                checked={!!chosen.hero}
+                on:change={(e) => edit({ hero: e.currentTarget.checked })}
+              />
+            </label>
+            <p class="hint">
+              {['gallery', 'reel'].includes(slide.layout) &&
+              slide.motion !== 'glide'
+                ? 'Hero doubles the hold time and brings the photo forward.'
+                : 'Hero doubles the hold time for this shot.'}
+            </p>
+          </details>
         {/if}
 
         <div class="fit segments">
@@ -827,40 +632,6 @@
         </div>
       {/if}
     </div>
-    <div class="section" hidden={panel !== 'Motion'}>
-      <label>
-        Output
-        <select
-          aria-label="Slide output"
-          value={slide.output || 'auto'}
-          on:change={(e) => {
-            if (e.currentTarget.value === 'auto') delete slide.output;
-            else slide.output = e.currentTarget.value;
-            update();
-          }}
-        >
-          <option value="auto">Auto ({format.toUpperCase()})</option><option
-            value="png"
-          >
-            PNG
-          </option><option value="mp4">MP4</option>
-        </select>
-      </label>
-      {#if slide.output === 'png' && slide.motion !== 'freeze'}
-        <button
-          class="quiet"
-          on:click={() => {
-            slide.poster = time;
-            update();
-          }}
-        >
-          Set frame for batch export
-        </button>
-        <p class="hint">
-          Batch PNG at {(slide.poster || 0).toFixed(1)} s
-        </p>
-      {/if}
-    </div>
   {/if}
 </section>
 
@@ -885,29 +656,6 @@
   .candidate button:last-child {
     flex: 1.5;
   }
-  .presets {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    margin-bottom: 18px;
-  }
-  .presets button {
-    text-align: left;
-    font-weight: 550;
-    padding: 10px 9px;
-  }
-
-  .presets small {
-    display: block;
-    margin-top: 4px;
-    font-size: 10px;
-  }
-  .advanced summary {
-    font-size: 12px;
-    font-weight: 550;
-    padding: 13px 0;
-    color: var(--ink);
-  }
   .inspector {
     font-size: 12px;
     --selected: var(--ink);
@@ -930,18 +678,6 @@
     font-size: 11px;
     font-weight: 400;
   }
-  .category {
-    grid-column: 1/-1;
-    color: #575b56;
-    font-size: 11px;
-    font-weight: 500;
-    margin: 6px 0 1px;
-  }
-  .layouts {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
-  }
   .text-layout {
     border: 0;
     background: none;
@@ -959,27 +695,8 @@
     background: var(--selected);
     color: white;
   }
-  .layouts button {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: 4px;
-    border: 1px solid var(--edge);
-    border-radius: var(--radius);
-    padding: 6px 0 5px;
-    color: #545750;
-    background: white;
-    font-size: 11px;
-  }
-  .layouts button:hover,
   .source:hover {
     background: var(--tint);
-  }
-  .layouts button[aria-pressed='true'] {
-    color: white;
-    background: var(--selected);
-    border-color: var(--selected);
   }
   select {
     min-width: 0;
@@ -1012,10 +729,7 @@
     font-size: 11px;
     color: #60635d;
   }
-  .layouts svg {
-    width: 20px;
-    height: 23px;
-  }
+
   .material {
     display: flex;
     align-items: center;
@@ -1253,6 +967,28 @@
     padding: 8px 3px;
     gap: 5px;
   }
+  .shot {
+    margin: 0;
+    border-top: 1px solid var(--line);
+  }
+  .shot summary {
+    min-height: 35px;
+    color: var(--ink);
+    font: 12px var(--font);
+  }
+  .shot summary::before {
+    display: none;
+  }
+  .shot summary span {
+    margin-left: auto;
+    color: #595c55;
+  }
+  .shot[open] summary :global(svg) {
+    transform: rotate(180deg);
+  }
+  .shot label {
+    margin-top: 0;
+  }
   .fit {
     margin: 13px 0;
   }
@@ -1268,52 +1004,13 @@
     cursor: pointer;
     margin: 0;
   }
-  .category {
-    font-size: 12px;
-    margin: 12px 0 4px;
-    color: #545850;
-  }
-  .layouts button {
-    min-height: 60px;
-    font-size: 11px;
-    line-height: 1.14;
-    overflow-wrap: normal;
-  }
-  .layouts button:nth-child(6),
-  .layouts button:nth-child(7),
-  .layouts button:nth-child(8) {
-    grid-column: span 1;
-  }
-  .layouts .category {
-    grid-column: 1/-1;
-  }
-  .layouts button {
-    letter-spacing: -0.02em;
-  }
-  @media (max-width: 1100px) {
-    .layouts button {
-      font-size: 10px;
-    }
-  }
-  .timing label {
-    margin: 0;
-    min-height: 37px;
-  }
-  .advanced {
-    margin: 12px 0 0;
-    border-block: 1px solid var(--line);
-  }
-  .timing h3,
   .material-section h3:first-child {
     font-size: 15px;
     letter-spacing: -0.025em;
     height: 28px;
     margin-bottom: 7px;
   }
-  .layouts svg {
-    height: 25px;
-    width: 22px;
-  }
+
   .hint {
     margin: 4px 0 12px;
   }

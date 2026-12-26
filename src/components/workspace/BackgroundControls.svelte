@@ -14,6 +14,7 @@
     patterns,
     palettes,
     marginOf,
+    animatedPaper,
     movingPaper,
   } from '../../lib/backdrop.js';
   import { samplePhoto } from '../../lib/photo-colors.js';
@@ -37,7 +38,14 @@
     busy = false,
     task = 0;
   let cancelSample;
-  const styles = { ...gradients, ...patterns };
+  const styles = { ...gradients, rings: patterns.rings, pleat: patterns.pleat };
+  $: selectedStyle = paper?.style === 'drift' ? 'halo' : paper?.style;
+  function thumbnail(style, selected, current, colors) {
+    if (selected === style) return current;
+    const option = { style, colors };
+    if (current?.animated != null) option.animated = current.animated;
+    return option;
+  }
   $: paper = slide.backdrop;
   $: media = paper?.style === 'media';
   $: file = media
@@ -83,9 +91,15 @@
     apply({ ...paper, ...patch });
   }
   function select(style) {
+    if (selectedStyle === style) return;
     advanced = false;
     apply(
-      style ? { style, colors: [...colors], margin: paper?.margin } : undefined,
+      style
+        ? {
+            ...thumbnail(style, selectedStyle, paper, [...colors]),
+            margin: paper?.margin,
+          }
+        : undefined,
     );
   }
   function useMedia(asset) {
@@ -163,16 +177,16 @@
       on:click={() => (expanded ? (expanded = false) : open())}
     >
       <strong>Background</strong>
-      <span class="value">
-        {media
-          ? video
-            ? 'Video'
-            : 'Photo'
-          : paper
-            ? styles[paper.style]
-            : 'Solid'}
-      </span>
-      {#if paper}
+      {#if !expanded}<span class="value">
+          {media
+            ? video
+              ? 'Video'
+              : 'Photo'
+            : paper
+              ? styles[selectedStyle]
+              : 'Solid'}
+        </span>{/if}
+      {#if paper && !expanded}
         <span class="sample">
           {#if file}
             {#if video}<video
@@ -205,13 +219,6 @@
   {#if expanded}
     <div class="body">
       <div class="row">
-        <button
-          class:chosen={!paper}
-          aria-pressed={!paper}
-          on:click={() => select(null)}
-        >
-          <i style:background={base}></i>Solid
-        </button>
         <button
           class:chosen={media}
           aria-pressed={media}
@@ -262,37 +269,39 @@
           {/each}
         </div>
       {/if}
-      {#each [['Gradient', gradients], ['Motion', patterns]] as [title, group]}
-        <div class="caption">{title}</div>
-        <div class="grid">
-          {#each Object.entries(group) as [key, name]}
-            <button
-              class="paper-tile"
-              aria-label={name + ' background'}
-              aria-pressed={paper?.style === key}
-              on:click={() => select(key)}
-              on:mouseenter={() => (hovered = key)}
-              on:mouseleave={() => (hovered = '')}
-              on:focus={() => (hovered = key)}
-              on:blur={() => (hovered = '')}
-            >
-              <span class="preview">
-                <BackgroundTile
-                  {base}
-                  paper={paper?.style === key ? paper : { style: key, colors }}
-                  hover={hovered === key}
-                />
-              </span>
-              <span class="label">
-                {#if group === patterns}<Play
-                    size={9}
-                    fill="currentColor"
-                  />{/if}{name}
-              </span>
-            </button>
-          {/each}
-        </div>
-      {/each}
+      <div class="grid">
+        <button
+          class="paper-tile"
+          aria-pressed={!paper}
+          on:click={() => select(undefined)}
+        >
+          <span class="preview" style:background={base}></span>
+          <span class="label">Solid</span>
+        </button>
+        {#each Object.entries(styles) as [key, name]}
+          {@const option = thumbnail(key, selectedStyle, paper, colors)}
+          <button
+            class="paper-tile"
+            aria-label={name + ' background'}
+            aria-pressed={selectedStyle === key}
+            on:click={() => select(key)}
+            on:mouseenter={() => (hovered = key)}
+            on:mouseleave={() => (hovered = '')}
+            on:focus={() => (hovered = key)}
+            on:blur={() => (hovered = '')}
+          >
+            <span class="preview">
+              <BackgroundTile {base} paper={option} hover={hovered === key} />
+            </span>
+            <span class="label">
+              {#if animatedPaper(option)}<Play
+                  size={9}
+                  fill="currentColor"
+                />{/if}{name}
+            </span>
+          </button>
+        {/each}
+      </div>
       {#if !media}
         <div class="caption">{paper ? 'Palette' : 'Color'}</div>
         <div class="pairs">
@@ -328,6 +337,15 @@
         {#if sample}<small>First swatch from your photo</small>{/if}
       {/if}
       {#if paper}
+        {#if !media}
+          <label class="animate">
+            Animate background<input
+              type="checkbox"
+              checked={moving}
+              on:change={(e) => edit({ animated: e.currentTarget.checked })}
+            />
+          </label>
+        {/if}
         {#if moving && (slide.motion === 'freeze' || (slide.output && slide.output !== 'mp4'))}<p
             role="status"
           >
@@ -344,7 +362,7 @@
         {#if mediaLayout(slide)}
           <ValueSlider
             name="Background margin"
-            spec={{ label: 'Margin', min: 0, max: 200, unit: 'px' }}
+            spec={{ label: 'Outer margin', min: 0, max: 200, unit: 'px' }}
             value={marginOf(slide)}
             onValue={(margin) => edit({ margin })}
           />
@@ -499,7 +517,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 1fr 1.72fr 32px;
+    grid-template-columns: 1fr 32px;
     gap: 6px;
   }
   .row button {
@@ -512,12 +530,19 @@
   .row .chosen {
     border-color: var(--ink);
   }
-  .row i {
-    width: 12px;
-    height: 12px;
-    border: 1px solid #0002;
-    border-radius: 2px;
+  .animate {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 35px;
   }
+  .animate input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--ink);
+  }
+
   .caption {
     font-size: 11px;
     font-weight: 500;
@@ -525,6 +550,7 @@
     margin: 14px 0 6px;
   }
   .grid {
+    margin-top: 14px;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
@@ -542,7 +568,8 @@
   }
   .preview {
     width: 100%;
-    height: clamp(42px, 6vh, 59px);
+    height: clamp(38px, 5vh, 48px);
+    box-shadow: inset 0 0 0 1px var(--line);
     overflow: hidden;
     border-radius: 3px;
     position: relative;

@@ -177,7 +177,7 @@ try {
   });
   // Swap between project and media layouts in the same draft.
   await page.getByRole('button', { name: 'Slides', exact: true }).click();
-  await page.getByRole('button', { name: 'Horizontal', exact: true }).click();
+  await page.getByRole('button', { name: 'Carousel', exact: true }).click();
   const panel = (name) =>
     page
       .locator('.right-panel .switcher')
@@ -192,15 +192,34 @@ try {
   await page.locator('.material img').nth(1).waitFor();
   await page.getByRole('button', { name: 'Swap materials 1 and 2' }).click();
   await panel('Layout');
-  await page.getByRole('button', { name: 'Full', exact: true }).click();
+  await page.getByRole('button', { name: 'All layouts', exact: true }).click();
+  await page.getByRole('button', { name: 'Frame', exact: true }).click();
   await page.getByRole('button', { name: 'Apply layout' }).click();
   await panel('Materials');
   await page.getByText('Hidden in this layout').waitFor();
   await panel('Layout');
-  await page.getByRole('button', { name: 'Sequence', exact: true }).click();
+  await page.getByRole('button', { name: 'Slideshow', exact: true }).click();
   await page.getByRole('button', { name: 'Apply layout' }).click();
   await panel('Motion');
-  await page.getByLabel('Animation', { exact: true }).selectOption('steps');
+  const animation = page.getByLabel('Animation', { exact: true });
+  assert.deepEqual(
+    await animation
+      .locator('option')
+      .allTextContents()
+      .then((labels) => labels.map((s) => s.trim())),
+    ['Hard cuts', 'Stepped', 'Still frame'],
+  );
+  await animation.selectOption('steps');
+  await page.getByLabel('Frame rate', { exact: true }).waitFor();
+  await page.getByText('More timing options', { exact: true }).click();
+  await page.getByLabel('Sequence repeats').selectOption('2');
+  await panel('Materials');
+  await page.getByText('Shot timing', { exact: false }).first().click();
+  await page.getByLabel('Hero shot').check();
+  await page.getByLabel('Hold time').selectOption('2');
+  await page.getByText('Hero / 4×', { exact: true }).waitFor();
+  await panel('Motion');
+  await page.getByLabel('Frame rate', { exact: true }).waitFor();
   await page.getByLabel('Slide duration').selectOption('3');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const downloadSlide = async (format) => {
@@ -232,7 +251,7 @@ try {
   await clickButton('Close dialog');
   await clickButton('Solid');
   await paper.waitFor({ state: 'hidden' });
-  await page.getByRole('button', { name: 'Horizontal', exact: true }).click();
+  await page.getByRole('button', { name: 'Carousel', exact: true }).click();
   await panel('Materials');
   await page.locator('.material img').nth(1).waitFor();
   assert.equal(

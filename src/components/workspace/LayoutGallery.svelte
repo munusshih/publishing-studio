@@ -1,29 +1,81 @@
 <script>
-  import { motionFamilies } from '../../lib/choreography.js';
+  import {
+    familyOf,
+    menuSections,
+    samplePosition,
+    descriptions,
+  } from '../../lib/layout-menu.js';
+  import Square from 'lucide-svelte/icons/square';
+  import Layers from 'lucide-svelte/icons/layers';
+  import Grid2x2 from 'lucide-svelte/icons/grid-2x2';
+  import Images from 'lucide-svelte/icons/images';
+  import Aperture from 'lucide-svelte/icons/aperture';
+  import Blinds from 'lucide-svelte/icons/blinds';
+  import GalleryHorizontal from 'lucide-svelte/icons/gallery-horizontal';
+  import GalleryHorizontalEnd from 'lucide-svelte/icons/gallery-horizontal-end';
+  import Fan from 'lucide-svelte/icons/fan';
+  import Orbit from 'lucide-svelte/icons/orbit';
+  import Cylinder from 'lucide-svelte/icons/cylinder';
+  import Dna from 'lucide-svelte/icons/dna';
+  import Copy from 'lucide-svelte/icons/copy';
+  import SquareStack from 'lucide-svelte/icons/square-stack';
+  import RotateCw from 'lucide-svelte/icons/rotate-cw';
+  import Flower from 'lucide-svelte/icons/flower';
+  import PanelsTopLeft from 'lucide-svelte/icons/panels-top-left';
+  import Clapperboard from 'lucide-svelte/icons/clapperboard';
+  import Columns3 from 'lucide-svelte/icons/columns-3';
+  import Album from 'lucide-svelte/icons/album';
+  import Captions from 'lucide-svelte/icons/captions';
+  import TypeOutline from 'lucide-svelte/icons/type-outline';
+  import GalleryThumbnails from 'lucide-svelte/icons/gallery-thumbnails';
+  import Grid3x3 from 'lucide-svelte/icons/grid-3x3';
+  const icons = {
+    full: Square,
+    overlay: Layers,
+    columns: Grid2x2,
+    sequence: Images,
+    iris: Aperture,
+    shutters: Blinds,
+    carousel: GalleryHorizontal,
+    gallery: GalleryHorizontalEnd,
+    arc: GalleryThumbnails,
+    fan: Fan,
+    orbit: Orbit,
+    drum: Cylinder,
+    helix: Dna,
+    deck: SquareStack,
+    echo: Copy,
+    spiral: RotateCw,
+    bloom: Flower,
+    pivot: PanelsTopLeft,
+    shuffle: Clapperboard,
+    domino: Grid3x3,
+    weave: Columns3,
+    poster: Album,
+    ticker: Captions,
+    chapter: TypeOutline,
+  };
   import { onMount, onDestroy } from 'svelte';
   import {
     layouts,
     drawLayout,
     setLayout,
-    framesOf,
     durationOf,
   } from '../../lib/layouts.js';
   import { resolveAppearance } from '../../lib/appearance.js';
   import { waitForEvent } from '../../lib/dom.js';
   export let slide, publication, resolveAsset, preview, onPreview;
-  const groups = [
-    ...motionFamilies.map(([name, ids]) => [name, Object.keys(ids)]),
-    [
-      'Carousels',
-      ['carousel', 'vertical', 'gallery', 'arc', 'deck', 'reel', 'strip'],
-    ],
-    ['Kinetic', ['fan', 'helix', 'echo', 'shutters', 'shuffle']],
-    ['Sequences', ['sequence', 'reverse', 'pan']],
-    ['Layers', ['full', 'center', 'inset', 'overlay']],
-    ['Grids', ['rows', 'columns', 'trio', 'grid']],
-  ];
+  export let onPick;
   const tiles = new Map();
-  let filter = '';
+  let all = false;
+  $: count = (slide.materials || []).filter(Boolean).length;
+  $: groups = menuSections(preview || slide, publication.assets, all);
+  $: selected = familyOf(preview?.layout || slide.layout).root;
+  function pick(id) {
+    if (!count || slide.layout === 'project' || !slide.layout) onPick(id);
+    else if (preview?.layout !== id)
+      onPreview(id === slide.layout ? null : candidate(id));
+  }
   let ready = false,
     failed = false,
     frame,
@@ -38,27 +90,27 @@
     setLayout(copy, id);
     return copy;
   }
-  function render(id, phase = 0) {
+  // Only construct variants that have a visible tile. Reuse them during hover.
+  function sample(id) {
+    if (!samples.has(id)) {
+      const copy = candidate(id);
+      copy.projectTitle = publication.title;
+      for (const m of copy.materials) {
+        if (!m?.browserFrame) continue;
+        const asset = publication.assets.find((a) => a.id === m.assetId);
+        if (asset?.website) m.website = asset.website;
+      }
+      samples.set(id, copy);
+    }
+    return samples.get(id);
+  }
+  function render(id, phase) {
     const tile = tiles.get(id);
     if (!tile || !ready) return;
     const ctx = tile.getContext('2d', { alpha: false });
     ctx.setTransform(tile.width / 1080, 0, 0, tile.height / 1350, 0, 0);
-    const item = samples.get(id);
-    const position =
-      phase ||
-      (item.layout === 'chapter'
-        ? 0.5
-        : [
-              'carousel',
-              'vertical',
-              'slices',
-              'iris',
-              'domino',
-              'pivot',
-            ].includes(id)
-          ? 0.84
-          : 0) /
-        Math.max(1, item.materials.filter(Boolean).length * (item.passes || 1));
+    const item = sample(id);
+    const position = phase ?? samplePosition(item);
     drawLayout(
       ctx,
       item,
@@ -71,7 +123,13 @@
   function remember(node, id) {
     tiles.set(id, node);
     if (ready) render(id);
-    return { destroy: () => tiles.delete(id) };
+    return {
+      destroy: () => {
+        if (active === id) stop();
+        if (tiles.get(id) === node) tiles.delete(id);
+        samples.delete(id);
+      },
+    };
   }
   function stop() {
     cancelAnimationFrame(frame);
@@ -90,7 +148,7 @@
     since = performance.now();
     function animate(now) {
       if (active !== id) return;
-      render(id, ((now - since) / 4000) % 1);
+      render(id, (Math.max(0, now - since) / 4000) % 1);
       frame = requestAnimationFrame(animate);
     }
     frame = requestAnimationFrame(animate);
@@ -98,20 +156,11 @@
   // Decode each distinct asset once, then share small stills across every layout.
   onMount(() => {
     let closed = false;
+    if (!count || slide.layout === 'project' || !slide.layout) return;
     const items = [...(slide.materials || []), slide.backdrop],
       jobs = new Map();
     const videos = new Set();
     const pending = [...new Set(items.map((m) => m?.assetId).filter(Boolean))];
-    for (const [, ids] of groups)
-      for (const id of ids) {
-        const copy = candidate(id);
-        copy.projectTitle = publication.title;
-        copy.materials.forEach((m, i) => {
-          const asset = publication.assets.find((a) => a.id === m?.assetId);
-          if (m?.browserFrame && asset?.website) m.website = asset.website;
-        });
-        samples.set(id, copy);
-      }
     async function worker() {
       while (!closed && pending.length) {
         const id = pending.shift(),
@@ -167,72 +216,70 @@
       videos.clear();
     };
   });
-  $: currentStyle = JSON.stringify([
-    slide.layout,
-    slide.layoutOptions,
-    slide.gap,
-    slide.backdrop,
-    background,
-    slide.settings,
-    slide.fullHeight,
-    slide.overlayWidth,
-    slide.overlayY,
-    slide.verticalGallery,
-    slide.cuts,
-  ]);
+  $: currentStyle = JSON.stringify([slide, background, publication.title]);
   let repaint;
-  // Keep slider drags and typing responsive. Refresh the examples after the gesture.
+  // A drag should update the canvas immediately and the gallery once it settles.
   $: if (ready && currentStyle) {
     clearTimeout(repaint);
-    repaint = setTimeout(refreshSamples, 140);
+    repaint = setTimeout(() => {
+      samples.clear();
+      for (const id of tiles.keys()) render(id);
+    }, 140);
   }
   onDestroy(() => clearTimeout(repaint));
-  function refreshSamples() {
-    for (const [id, item] of samples) {
-      Object.assign(item, {
-        layoutOptions: slide.layoutOptions,
-        gap: slide.gap,
-        backdrop: slide.backdrop,
-        fullHeight: slide.fullHeight,
-        overlayWidth: slide.overlayWidth,
-        overlayY: slide.overlayY,
-        verticalGallery: slide.verticalGallery,
-        cuts: slide.cuts,
-      });
-      if (tiles.has(id)) render(id);
-    }
-  }
 </script>
 
 <div class="bar">
-  <b>Browse</b>
-  <select aria-label="Layout category" bind:value={filter}>
-    <option value="">All layouts</option>
-    {#each groups as [label]}<option value={label}>{label}</option>{/each}
-  </select>
+  <strong>
+    {all ? 'All layouts' : count ? 'For this slide' : 'Start here'}
+  </strong>
+  <button aria-expanded={all} on:click={() => (all = !all)}>
+    {all ? 'Show fewer' : 'All layouts'}
+    <span aria-hidden="true">{all ? '−' : '+'}</span>
+  </button>
 </div>
 {#if failed}<small role="alert">Some materials could not load.</small>{/if}
-{#each groups.filter((group) => !filter || filter === group[0]) as [name, ids] (name)}
-  <h4>{name}</h4>
-  <div class="grid">
-    {#each ids as id}
+{#each groups as [name, ids] (name)}
+  {#if name}<h4>{name}</h4>{/if}
+  <div class="grid" class:single={count === 1}>
+    {#each ids as id (id)}
+      {@const family = familyOf(id)}
+      {@const thumbnail =
+        slide.layout &&
+        slide.layout !== 'project' &&
+        (count > 1 ||
+          (count &&
+            ['full', 'sequence', 'poster', 'chapter', 'ticker'].includes(
+              family.root,
+            )))}
       <button
         class="card"
-        aria-pressed={(preview?.layout || slide.layout) === id}
-        on:click={() => onPreview(id === slide.layout ? null : candidate(id))}
-        on:pointerenter={() => hover(id)}
+        title={descriptions[id]}
+        aria-pressed={selected === family.root}
+        on:click={() => pick(id)}
+        on:pointerenter={() => thumbnail && hover(id)}
         on:pointerleave={stop}
-        on:focus={() => hover(id)}
+        on:focus={() => thumbnail && hover(id)}
         on:blur={stop}
       >
-        <canvas
-          width="176"
-          height="220"
-          class:ready
-          use:remember={id}
-          aria-hidden="true"
-        ></canvas>
-        <span>{layouts[id].name}</span>
+        {#if thumbnail}
+          <canvas
+            width="176"
+            height="220"
+            class:ready
+            use:remember={id}
+            aria-hidden="true"
+          ></canvas>
+        {:else}
+          <span class="icon">
+            <svelte:component
+              this={icons[family.root]}
+              size={20}
+              strokeWidth={1.6}
+            />
+          </span>
+        {/if}
+        <span>{family.name}</span>
       </button>
     {/each}
   </div>
@@ -241,25 +288,40 @@
 <style>
   .bar {
     display: flex;
-    align-items: center;
     justify-content: space-between;
-    padding: 14px 0 0;
-    gap: 10px;
-    border-top: 1px solid var(--line);
+    align-items: center;
+    margin: 4px 0 6px;
   }
-  .bar b {
-    font-size: 13px;
-    font-weight: 600;
+  .bar strong {
+    font: 600 13px var(--font);
   }
-  .bar select {
-    font: inherit;
-    color: var(--ink);
-    width: 55%;
-    padding: 5px 7px;
+  .bar button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #545750;
     background: white;
-    border: 1px solid var(--edge);
-    height: 30px;
-    border-radius: 4px;
+    border: 0;
+    padding: 8px 2px;
+    font: 500 12px var(--font);
+  }
+  .bar button span {
+    font: 400 16px/1 var(--font);
+  }
+  .bar button:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+  .icon {
+    height: 55px;
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+    margin-bottom: 6px;
+  }
+  .single .icon {
+    height: auto;
+    aspect-ratio: 4/5;
   }
   small {
     display: block;
@@ -278,6 +340,7 @@
   }
   .card {
     border: none;
+    align-self: start;
     padding: 0;
     line-height: 1.25;
     font-size: 11px;
@@ -287,11 +350,11 @@
     border-radius: 0;
     min-width: 0;
   }
-  .card:hover canvas {
+  .card:hover :is(canvas, .icon) {
     outline: 1px solid #555;
     outline-offset: 1px;
   }
-  .card[aria-pressed='true'] canvas {
+  .card[aria-pressed='true'] :is(canvas, .icon) {
     outline: 2px solid var(--ink);
     outline-offset: 1px;
   }

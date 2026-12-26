@@ -40,10 +40,15 @@ export function pairForTone(pair, tone) {
   });
 }
 
+// Older backgrounds encode motion in their style. An explicit choice wins.
+export function animatedPaper(paper) {
+  return paper.animated ?? Object.hasOwn(patterns, paper.style);
+}
+
 export function movingPaper(content, paper) {
   if (!paper) return false;
   return (
-    Object.hasOwn(patterns, paper.style) ||
+    animatedPaper(paper) ||
     (paper.style === 'media' &&
       content.assets.some(
         (a) => a.id === paper.assetId && a.type === 'video/mp4',
@@ -65,6 +70,7 @@ export function validatePaper(paper, assets) {
   const fields = media ? ['style', 'assetId', 'effect'] : ['style', 'colors'];
   for (const [name, v] of Object.entries(paper)) {
     if (fields.includes(name)) continue;
+    if (!media && name === 'animated' && typeof v === 'boolean') continue;
     if (
       !Object.hasOwn(bounds, name) ||
       !Number.isInteger(v) ||
@@ -182,9 +188,13 @@ export function drawPaper(ctx, paper, base, phase, source) {
     style,
     colors: [a, b],
   } = paper;
-  const time = (Math.max(0, phase) * (paper.cycles ?? 1)) % 1;
+  const time = animatedPaper(paper)
+    ? (Math.max(0, phase) * (paper.cycles ?? 1)) % 1
+    : 0;
   const turn = 2 * Math.PI * time;
-  const angle = ((paper.angle ?? (style === 'foil' ? 78 : 55)) * Math.PI) / 180;
+  const angle =
+    ((paper.angle ?? (style === 'foil' ? 78 : 55)) * Math.PI) / 180 +
+    (style === 'linear' || style === 'foil' ? turn : 0);
   const dx = Math.cos(angle),
     dy = Math.sin(angle);
   const span = Math.abs(dx) * 540 + Math.abs(dy) * 675;
@@ -200,7 +210,7 @@ export function drawPaper(ctx, paper, base, phase, source) {
     stops.forEach((p, i) => g.addColorStop(p, i % 2 ? b : a));
     fill(g);
   } else if (style === 'halo' || style === 'drift') {
-    const t = angle + (style === 'drift' ? turn : 0);
+    const t = angle + turn;
     const x = 540 + 470 * Math.cos(t),
       y = 675 + 550 * Math.sin(t);
     const g = ctx.createRadialGradient(x, y, 0, x, y, 1260);

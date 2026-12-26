@@ -104,7 +104,7 @@ test('margin hit testing and media crops agree with the drawing surface', () => 
   assert.deepEqual(paperDelta(photo, source, 0, -600, true), { zoom: 200 });
 });
 test('animated patterns loop seamlessly and accept an early animation timestamp', () => {
-  const record = (style, t) => {
+  const record = (style, t, animated) => {
     const commands = [];
     const ctx = new Proxy(
       {},
@@ -118,9 +118,28 @@ test('animated patterns loop seamlessly and accept an early animation timestamp'
           },
       },
     );
-    drawPaper(ctx, { style, colors }, '#ffffff', t);
+    drawPaper(ctx, { style, colors, animated }, '#ffffff', t);
     return JSON.stringify(commands);
   };
+  assert.equal(record('drift', 0.3), record('halo', 0.3, true));
+  for (const style of [...Object.keys(patterns), ...Object.keys(gradients)]) {
+    for (const animated of [true, false]) {
+      const backdrop = { style, colors, animated };
+      validatePaper(backdrop, assets);
+      assert.equal(
+        outputType({ assets }, { ...slide, backdrop }),
+        animated ? 'mp4' : 'png',
+      );
+      assert.equal(record(style, 0, animated), record(style, 1, animated));
+      assert.equal(
+        record(style, 0, animated) !== record(style, 0.3, animated),
+        animated,
+      );
+    }
+    assert.throws(() =>
+      validatePaper({ style, colors, animated: 'false' }, assets),
+    );
+  }
   for (const style of Object.keys(patterns)) {
     assert.equal(record(style, 0), record(style, 1));
     assert.equal(record(style, 0), record(style, -0.00001));
