@@ -253,9 +253,7 @@
   {/if}
   {#if failed}<small role="alert">Some materials could not load.</small>{/if}
   {#each groups.filter(([name]) => lettering || !all || !category || category === name) as [name, ids] (name)}
-    {#if name && (!all || !category || lettering)}<h4 class:lettering>
-        {lettering ? 'Text-only layouts' : name}
-      </h4>{/if}
+    {#if name && !lettering && (!all || !category)}<h4>{name}</h4>{/if}
     <div
       class="grid"
       class:single={count === 1}
@@ -378,12 +376,6 @@
     margin: 20px 0 10px;
     font-weight: 500;
     color: #61645d;
-  }
-  h4.lettering {
-    font: var(--heading);
-    border-top: 1px solid var(--line);
-    padding-top: 16px;
-    color: var(--ink);
   }
   .grid {
     display: grid;

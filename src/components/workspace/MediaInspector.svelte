@@ -57,6 +57,7 @@
   import ValueSlider from './ValueSlider.svelte';
   import LayoutControls from './LayoutControls.svelte';
   import TypeControls from './TypeControls.svelte';
+  import TypeSection from './TypeSection.svelte';
   export let onType = () => {};
   let picker,
     root,
@@ -487,15 +488,17 @@
         onChange={update}
       />
       {#if !textOnly(slide)}
-        <LayoutGallery
-          lettering
-          {slide}
-          {publication}
-          {resolveAsset}
-          {preview}
-          onPick={pickLayout}
-          onPreview={startPreview}
-        />
+        <TypeSection label="Text-only layouts">
+          <LayoutGallery
+            lettering
+            {slide}
+            {publication}
+            {resolveAsset}
+            {preview}
+            onPick={pickLayout}
+            onPreview={startPreview}
+          />
+        </TypeSection>
       {/if}
     {/if}
     {#if textOnly(slide) && panel === 'Materials'}

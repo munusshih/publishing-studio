@@ -102,6 +102,10 @@ Tested in Chrome at nine viewport sizes, including delayed and failed reads, can
 
 ## Layout controls and direct text editing
 
+The Text panel lists the slide's title, photo text, cards and layers together. Selecting an item on the canvas or in the list shows its font, size, color and treatment. All cards stays accessible when the list scrolls. Position, Layout details and Text-only layouts expand on demand. Choosing a counter or other detail on the canvas opens its controls directly.
+
+On a disposable copy of Motion studies, the default panel fit all 81 slides at 1190 × 754. Checks also covered a narrow phone viewport and switching between the last card in a 20-card list, the group and a separate layer.
+
 Editing a visible title, photo caption, text card, layer or counter keeps the original canvas rendering and pauses the animation in place. A native input handles keyboard, paste and composition. Selection and caret positions come from the painted lines. The inspector can reveal hidden cards. Enter commits, Shift+Enter inserts a line break and Escape restores the original copy and sizing.
 
 Replacing fitted copy with shorter text retains its measured size. Left-aligned display titles retain their first baseline. Longer copy can still shrink to fit. Only actual edits can save fitted sizes, in design units, with the corresponding text style, layer or material. Size controls remain relative. Auto-fit text and Auto-fit all cards release those limits. Existing projects need no conversion.

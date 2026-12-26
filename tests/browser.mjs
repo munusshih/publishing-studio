@@ -466,6 +466,7 @@ try {
   await card.fill('Fresh type');
   await card.press('Enter');
   await clickButton('Text outline');
+  await page.getByText('Layout details', { exact: true }).click();
   await clickButton('Counter');
   await clickButton('Edit counter');
   await page.getByLabel('Counter on canvas').fill('Fig. 1');
@@ -538,6 +539,7 @@ async function reproduceWordRoll(page, slides, click) {
   const original = await sample();
   await slides.nth(5).click();
   await click('Text');
+  await page.getByText('Text-only layouts', { exact: true }).click();
   await click('Word roll');
   await click('Apply layout');
 
@@ -554,6 +556,10 @@ async function reproduceWordRoll(page, slides, click) {
   await click('Text mixed');
   await set('Text color hex', '#191912');
   await set('Text size value', '93');
+  const position = page
+    .locator('.controls summary')
+    .filter({ hasText: /^Position$/ });
+  await position.click();
   await set('Cards Y', '-31');
   for (const [text, x, y, size, face] of [
     ['CoAssembly', -390, -604, 25],
@@ -563,6 +569,7 @@ async function reproduceWordRoll(page, slides, click) {
     await click('Add text');
     await set('Text layer on canvas', text);
     await set('Layer size value', String(size));
+    if (!(await field('Layer X').isVisible())) await position.click();
     await set('Layer X', String(x));
     await set('Layer Y', String(y));
     if (face) await field('Layer typeface').selectOption(face);

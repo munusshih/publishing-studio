@@ -137,6 +137,14 @@ try {
   await btn('Cancel').click();
   assert.deepEqual(state(), before);
   const field = (name) => page.getByLabel(name, { exact: true });
+  const expand = async (label) => {
+    const section = page
+      .locator('.controls details')
+      .filter({ has: page.getByText(label, { exact: true }) })
+      .last();
+    if (!(await section.evaluate((el) => el.open)))
+      await section.locator('summary').first().click();
+  };
   const canvas = page.locator('.central canvas').first();
   const pixels = () => canvas.evaluate((c) => c.toDataURL());
   async function pauseAtStart() {
@@ -210,6 +218,8 @@ try {
     size: 84,
   });
   await btn('Text').click();
+  assert.equal(await btn('Word roll').isVisible(), false);
+  assert.equal(await page.locator('.controls .card canvas').count(), 0);
   await btn('Title at top').click();
   await field('Motion title').fill('Opening');
   await field('Motion title').press('Enter');
@@ -245,7 +255,13 @@ try {
   await saved();
   assert.equal(state().publication.slides[0].motionText, 'A day in the studio');
   assert.ok(state().publication.slides[0].layoutOptions.poster.titleY > 160);
+  assert.equal(await field('Photo for caption').count(), 0);
   await btn('Edit photo text').click();
+  await field('Photo for caption').waitFor();
+  assert.equal(
+    await btn('Edit photo text').getAttribute('aria-pressed'),
+    'true',
+  );
   const caption = field('Photo text on canvas');
   await caption.fill('一起看展');
   await caption.press('Enter');
@@ -310,10 +326,14 @@ try {
       await btn('Text outline').click();
       await field('Text stroke width value').fill('9');
       await field('Text stroke width value').press('Enter');
+      assert.equal(await field('Card X').count(), 0);
+      await expand('Position');
       await field('Card X').fill('-32');
       await field('Card X').press('Enter');
     }
     if (name === 'Split type') {
+      assert.equal(await btn('Total').count(), 0);
+      await expand('Layout details');
       await btn('Total').click();
       await btn('Edit total').click();
       await field('Total on canvas').fill('End');
@@ -334,6 +354,7 @@ try {
     await layer.fill(label);
     await layer.press('Enter');
   }
+  assert.equal(await field('Typeface').count(), 0);
   await field('Layer typeface').selectOption('serif');
   await btn('Layer both').click();
   await field('Layer stroke color hex').fill('#1030FF');

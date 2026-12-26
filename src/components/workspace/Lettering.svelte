@@ -17,7 +17,8 @@
 </script>
 
 <div class="letters" role="group" aria-label={name + ' style'}>
-  <div class="face">
+  <label class="face">
+    Font
     <select
       aria-label={name === 'Text' ? 'Typeface' : name + ' typeface'}
       style:font-family={displayFaces[value.typeface] ||
@@ -41,6 +42,10 @@
             {label}
           </option>{/each}{/if}
     </select>
+  </label>
+  <slot />
+  <div class="stroke">
+    Color
     <Ink
       name={name + ' color'}
       value={value.ink}
@@ -62,7 +67,8 @@
       >
         <span aria-hidden="true" class={id}>
           A{#if id === 'alternate'}<i>a</i>{:else}a{/if}
-        </span>{label}
+        </span>
+        {label}
       </button>
     {/each}
   </div>
@@ -96,77 +102,65 @@
         >
           Reset mixed style
         </button>
-      {:else}<span class="note">
-          Stroke width adapts to the type until adjusted.
-        </span>{/if}
+      {/if}
     {/if}
   {/if}
 </div>
 
 <style>
   .letters {
+    container-type: inline-size;
     font: var(--control);
-    margin: 9px 0 0;
   }
   .face,
   .stroke,
-  .modes {
+  .modes,
+  button {
     display: flex;
     align-items: center;
-    gap: 8px;
   }
-  .face {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+  .face,
+  .stroke {
+    min-height: var(--control-height);
+    justify-content: space-between;
   }
   .face select {
-    width: 100%;
+    width: var(--field-width);
     min-width: 0;
-  }
-  .restore {
-    display: block;
-    margin: 4px 0;
-    font: var(--caption);
-    background: none;
-    color: var(--ink);
-    border: 0;
-    text-decoration: underline;
-    padding: 0;
-  }
-  .stroke {
-    font: var(--control);
-    justify-content: space-between;
-    height: var(--control-height);
   }
   .modes {
-    margin: 10px 0 6px;
-    gap: 5px;
+    gap: 2px;
+    margin: 5px 0 4px;
+    background: var(--surface);
+    padding: 3px;
+    min-height: 36px;
+    border-radius: var(--radius);
   }
   button {
-    display: grid;
-    justify-items: center;
-    gap: 3px;
-    flex: 1;
-    min-width: 0;
-    padding: 6px 0;
-    color: var(--muted);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius);
-    background: var(--paper);
     font: var(--caption);
-  }
-  button:hover,
-  button.active {
-    background: var(--surface);
+    border-radius: var(--radius);
+    border: 1px solid transparent;
+    background: none;
     color: var(--ink);
-    border-color: var(--ink);
+    gap: 5px;
+    padding: 0 3px;
+    min-width: 0;
+    height: 30px;
+    flex: 1;
+    justify-content: center;
   }
-  button span {
+  button.active {
+    border-color: var(--edge);
+    background: var(--paper);
+  }
+  button:hover {
+    background: var(--paper);
+  }
+  button span:first-child {
     font:
-      bold 20px/22px Arial,
+      bold 16px/1 Arial,
       sans-serif;
     letter-spacing: -1px;
-    color: var(--ink);
   }
   i {
     font-style: normal;
@@ -178,10 +172,20 @@
   }
   .both {
     -webkit-text-stroke: 1px var(--ink);
-    color: #aaa;
+    color: #898989;
   }
-  .note {
-    font: var(--caption);
+  .restore {
+    margin-top: 5px;
     color: var(--muted);
+    padding: 0;
+    height: 24px;
+  }
+  .restore:hover {
+    text-decoration: underline;
+  }
+  @container (max-width:285px) {
+    .modes button span {
+      display: none;
+    }
   }
 </style>
