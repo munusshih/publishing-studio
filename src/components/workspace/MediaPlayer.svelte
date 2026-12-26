@@ -1,5 +1,5 @@
 <script>
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import { loadFrames } from '../../lib/frames.js';
   import {
     framesOf,
@@ -8,6 +8,7 @@
     frameAt,
     materialTime,
     cycleStart,
+    beatsOf,
   } from '../../lib/layouts.js';
   import {
     Play,
@@ -22,7 +23,137 @@
   export let thumbnail = false;
   export let time = 0;
   import { materialAt, cropDelta } from '../../lib/canvas-edit.js';
-  import { withType } from '../../lib/choreography.js';
+  import { optionsOf, setOptions } from '../../lib/layout-options.js';
+  import { resolveAppearance } from '../../lib/appearance.js';
+  import { titleOf } from '../../lib/choreography.js';
+  export let onType = null,
+    onTypeSelect = null;
+  let editor = null,
+    input,
+    hot = null;
+  const boxFor = (key) => frames?.textBoxes().find((b) => b.key === key);
+  function typeAt(x, y) {
+    const boxes = frames?.textBoxes();
+    if (!boxes?.length) return null;
+    if (slide.layout === 'chapter' && materialAt(slide, time, x, y))
+      return null;
+    return [...boxes]
+      .reverse()
+      .find(
+        (b) =>
+          x >= b.x - 6 &&
+          x <= b.x + b.w + 6 &&
+          y >= b.y - 8 &&
+          y <= b.y + b.h + 8,
+      );
+  }
+  function hoverType(e) {
+    if (gesture || !onType || editor) return;
+    hot = typeAt(...point(e));
+  }
+  export async function editType(key = 'title', index = 0, reveal = true) {
+    if (!onType) return;
+    stop();
+    await tick();
+    if (!frames) return;
+    if (reveal && (slide.layout === 'chapter' || key === 'caption')) {
+      const beat = beatsOf(slide).find((b) => b.i === index);
+      if (beat && slide.motion !== 'freeze')
+        await seek(
+          (duration *
+            (beat.start +
+              (beat.end - beat.start) *
+                (slide.layout === 'chapter' ? 0.5 : 0.04))) /
+            (slide.speed || 1),
+        );
+    }
+    frames.editType(key, time);
+    const box = boxFor(key);
+    const orig =
+      key === 'caption' ? slide.materials[index]?.label : slide.motionText;
+    const value =
+      orig ??
+      (key === 'title'
+        ? titleOf({ ...slide, projectTitle: publication.title })
+        : '');
+    hot = box;
+    editor = { key, index, orig, value };
+    await tick();
+    input?.focus({ preventScroll: true });
+    input?.select();
+  }
+  function finishEdit() {
+    if (editor) frames?.editType(null, time);
+    editor = null;
+    hot = null;
+  }
+  function editBounds(box, value) {
+    const lines = value.split('\n').length,
+      center = box?.center ?? true;
+    const x = (box?.x ?? 40) + (center ? (box?.w ?? 1000) / 2 : 0);
+    const y = (box?.y ?? 600) + (box?.h ?? 150) / 2;
+    const size = Math.min(300, Math.max(22, box?.size ?? 80));
+    const left = center
+      ? Math.min(750, Math.max(3, 2 * x - 1077))
+      : Math.min(890, Math.max(3, x));
+    const width = center
+      ? Math.min(1074, Math.max(320, 2 * (x - left)))
+      : 1077 - left;
+    const height = Math.min(1280, Math.max(size * 1.12 * lines, 50));
+    return {
+      size,
+      center,
+      left: Math.min(1077 - width, left),
+      width,
+      height,
+      top: Math.max(4, Math.min(1346 - height, y - height / 2)),
+    };
+  }
+  function typeKey(e) {
+    e.stopPropagation();
+    if (e.isComposing) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onType(editor.key, editor.index, editor.orig);
+      finishEdit();
+    } else if (
+      (e.key === 'Enter' && !e.shiftKey) ||
+      ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's')
+    ) {
+      e.preventDefault();
+      finishEdit();
+    }
+  }
+  function restyle(next) {
+    frames?.restyle(
+      time,
+      next,
+      resolveAppearance(publication, next).background,
+      publication.title,
+    );
+    if (editor || hot) hot = boxFor(editor?.key || hot.key);
+  }
+  function dragType(dx, dy) {
+    const { box } = gesture;
+    const o = optionsOf(slide),
+      x = box.key + 'X',
+      y = box.key + 'Y';
+    function move(delta, start, width, extent, old = 0) {
+      const limit = extent;
+      const shift = Math.max(
+        26 - start - width,
+        Math.min(extent - start - 26, delta),
+      );
+      return Math.round(Math.min(limit, Math.max(-limit, old + shift)));
+    }
+    gesture.patch = {
+      [x]: move(dx, box.x, box.w, 1080, o[x]),
+      [y]: move(dy, box.y, box.h, 1350, o[y]),
+    };
+    const copy = { ...slide };
+    setOptions(copy, gesture.patch);
+    restyle(copy);
+  }
   export let onEdit = null,
     onSelect = null;
   let gesture = null;
@@ -38,11 +169,20 @@
       return;
     const [x, y] = point(e);
     stop();
-    const hit = materialAt(slide, time, x, y);
-    if (!hit) {
-      if (withType(slide.layout)) onSelect?.(-1);
+    if (editor) {
+      input?.blur();
+      finishEdit();
+    }
+    const box = onType && typeAt(x, y);
+    if (box) {
+      hot = box;
+      canvas.setPointerCapture(e.pointerId);
+      gesture = { id: e.pointerId, x, y, box, patch: null };
       return;
     }
+    hot = null;
+    const hit = materialAt(slide, time, x, y);
+    if (!hit) return;
     if (!frames.source(hit.i)) return;
     canvas.setPointerCapture(e.pointerId);
     gesture = { id: e.pointerId, hit, x, y, zoom: e.shiftKey, patch: null };
@@ -53,6 +193,7 @@
       dx = x - gesture.x,
       dy = y - gesture.y;
     if (!gesture.patch && Math.hypot(dx, dy) < 4) return;
+    if (gesture.box) return dragType(dx, dy);
     const { hit, zoom } = gesture;
     const patch = cropDelta(slide, hit, frames.source(hit.i), dx, dy, zoom);
     gesture.patch = patch;
@@ -60,8 +201,19 @@
   }
   function endEdit(e, cancel = false) {
     if (!gesture || e.pointerId !== gesture.id) return;
-    const { hit, patch } = gesture;
+    const { hit, patch, box } = gesture;
     gesture = null;
+    if (box) {
+      if (cancel) {
+        restyle(slide);
+        hot = null;
+        return;
+      }
+      if (patch) onType('move', box.i, patch);
+      onTypeSelect?.(box.key, box.i);
+      if (!patch) editType(box.key, box.i, false);
+      return;
+    }
     if (cancel) {
       if (patch) load();
       return;
@@ -99,34 +251,58 @@
   $: signature = JSON.stringify([
     slide.id,
     slide.layout,
-    slide.motionText,
-    slide.typeface,
-    slide.ink,
-    slide.headline,
-    publication.title,
-    slide.materials,
+    slide.materials?.map((m) => {
+      if (!m) return null;
+      const { label, ...item } = m;
+      return item;
+    }),
+    optionsOf(slide).order,
     slide.motion,
     slide.rate,
     slide.cuts,
     slide.passes,
     slide.speed,
     slide.transition,
+    slide.poster,
+    slide.duration,
+    publication.slides.findIndex((s) => s.id === slide.id),
+  ]);
+  $: appearance = JSON.stringify([
+    slide.motionText,
+    slide.layoutOptions,
+    slide.typeface,
+    slide.ink,
+    slide.headline,
+    publication.title,
+    slide.materials?.map((m) => m?.label),
     slide.fullHeight,
     slide.verticalGallery,
-    slide.poster,
     slide.gap,
     slide.overlayWidth,
     slide.overlayY,
     slide.settings,
-    slide.duration,
     publication.settings,
-    publication.slides.findIndex((s) => s.id === slide.id),
   ]);
-  $: if (ready && signature) load();
+  $: if (ready && (signature || appearance)) refresh(signature, appearance);
+  let loadedSignature = '',
+    thumbnailTimer;
+  function refresh(next) {
+    if (loadedSignature === next && frames && !thumbnail) {
+      restyle(slide);
+      return;
+    }
+    const defer = thumbnail && loadedSignature !== '';
+    loadedSignature = next;
+    if (defer) {
+      clearTimeout(thumbnailTimer);
+      thumbnailTimer = setTimeout(load, 120);
+    } else load();
+  }
   onMount(() => {
     ready = true;
   });
   onDestroy(() => {
+    clearTimeout(thumbnailTimer);
     version++;
     stop();
     frames?.destroy();
@@ -139,6 +315,7 @@
     }
   }
   async function load() {
+    finishEdit();
     gesture = null;
     const v = ++version;
     const keepTime =
@@ -184,6 +361,7 @@
     running = false;
   }
   async function seek(t) {
+    finishEdit();
     stop();
     time = t;
     const v = version;
@@ -199,6 +377,7 @@
     lastFrame = -1;
     if (time >= duration) await seek(0);
     if (v !== version) return;
+    finishEdit();
     running = true;
     start = performance.now() - time * 1000;
     raf = requestAnimationFrame(step);
@@ -237,16 +416,60 @@
     height="1350"
     bind:this={canvas}
     class:edit={!!onEdit}
+    class:textHover={!!hot}
     class:dragging={!!gesture}
     title={onEdit
       ? 'Select a photo, drag to reframe or Shift-drag vertically to zoom'
       : undefined}
     on:pointerdown={startEdit}
-    on:pointermove={moveEdit}
+    on:pointermove={(e) => {
+      moveEdit(e);
+      hoverType(e);
+    }}
+    on:pointerleave={() => {
+      if (!gesture && !editor) hot = null;
+    }}
     on:pointerup={(e) => endEdit(e)}
     on:pointercancel={(e) => endEdit(e, true)}
     aria-label={slide.alt || 'Slide preview'}
   ></canvas>
+  {#if hot && onType && !running && !editor}
+    <div
+      class="type-bounds"
+      style:left={hot.x / 10.8 + '%'}
+      style:top={hot.y / 13.5 + '%'}
+      style:width={hot.w / 10.8 + '%'}
+      style:height={hot.h / 13.5 + '%'}
+    ></div>
+  {/if}
+  {#if editor && onType}
+    {@const box = editBounds(hot, editor.value)}
+    <textarea
+      class="type-editor"
+      class:serif={slide.typeface === 'serif'}
+      bind:this={input}
+      aria-label={editor.key === 'caption'
+        ? 'Photo text on canvas'
+        : 'Motion title'}
+      maxlength="120"
+      wrap="off"
+      rows="1"
+      style:top={box.top / 13.5 + '%'}
+      style:left={box.left / 10.8 + '%'}
+      style:width={box.width / 10.8 + '%'}
+      style:height={box.height / 13.5 + '%'}
+      style:text-align={box.center ? 'center' : 'left'}
+      style:color={hot?.color || '#191919'}
+      style:font-size={box.size / 10.8 + 'cqw'}
+      style:letter-spacing={(hot?.spacing || 0) / 10.8 + 'cqw'}
+      value={editor.value}
+      on:input={(e) => {
+        editor.value = e.currentTarget.value;
+        onType(editor.key, editor.index, editor.value);
+      }}
+      on:keydown={typeKey}
+      on:blur={finishEdit}></textarea>
+  {/if}
   {#if error}<p class="problem" role="alert">{error}</p>
   {:else if !thumbnail}
     {#each framesOf(slide) as [x, y, w, h], i}
@@ -333,6 +556,7 @@
     position: relative;
     width: 100%;
     aspect-ratio: 4/5;
+    container-type: inline-size;
     overflow: hidden;
     background: var(--surface);
   }
@@ -344,6 +568,44 @@
   canvas.edit {
     cursor: grab;
     touch-action: none;
+  }
+  canvas.textHover {
+    cursor: move;
+  }
+  .type-bounds {
+    position: absolute;
+    pointer-events: none;
+    outline: 2px solid #3366ff;
+    box-shadow: inset 0 0 0 1px white;
+    z-index: 1;
+  }
+  .type-editor {
+    position: absolute;
+    display: block;
+    font:
+      bold 1em/1.12 'Helvetica Neue',
+      Arial,
+      sans-serif;
+    border: 0;
+    background: none;
+    resize: none;
+    outline: 2px solid #3164fa;
+    outline-offset: 0;
+    padding: 0;
+    margin: 0;
+    z-index: 3;
+    overflow: auto;
+    scrollbar-width: none;
+    border-radius: 0;
+  }
+  .type-editor.serif {
+    font-family: Georgia, serif;
+    font-style: italic;
+    font-weight: 400;
+  }
+  .type-editor::selection {
+    background: #2757ed;
+    color: white;
   }
   canvas.dragging {
     cursor: grabbing;
@@ -357,14 +619,14 @@
   }
   .empty {
     position: absolute;
-    background: #ffffff33;
+    background: #f1f2ee;
     border: 1px dashed #777;
     color: #444;
     border-radius: 0;
     font-size: 13px;
   }
   .empty:hover {
-    background: #ffffffa6;
+    background: #e6e8e4;
   }
   .transport {
     display: flex;

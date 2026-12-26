@@ -1,12 +1,17 @@
 // A row of separate mounted photographs. Each photo turns slightly away
 // from the viewer as it passes out of the center of the frame.
-export function photoPlane(offset, scale = 1, landscape = false) {
+export function photoPlane(offset, scale = 1, landscape = false, options = {}) {
   const d = Math.min(Math.abs(offset), 1);
-  const yaw = Math.sign(offset) * d * 0.53;
-  const width = landscape ? 522 : 696,
-    height = landscape ? 1200 : 870;
-  const distance = 1 + 0.23 * d * d;
-  const center = offset * (landscape ? 570 : 708);
+  const yaw =
+    Math.sign(offset) *
+    d *
+    (options.angle == null ? 0.53 : (options.angle * Math.PI) / 180);
+  const size = (options.size ?? 100) / 100,
+    width = (landscape ? 522 : 696) * size,
+    height = (landscape ? 1200 : 870) * size;
+  const distance = 1 + ((options.depth ?? 23) / 100) * d * d;
+  const center =
+    (offset * (landscape ? 570 : 708) * (options.spread ?? 100)) / 100;
   // Project the left and right edges with their own camera distances.
   const edges = [-1, 1].map((sign) => {
     const x = (sign * width) / 2;
@@ -76,6 +81,7 @@ function createRenderer() {
       placement.offset ?? 0,
       placement.scale,
       placement.landscape,
+      placement.opt,
     );
     if (!placement.quad && (right.x < 0 || left.x > 1080)) return;
     // Sources are recreated on every material, fit or position change.
@@ -160,7 +166,12 @@ export function drawGallery(ctx, placements, sources, paint) {
       });
       continue;
     }
-    const [a, b] = photoPlane(item.offset, item.scale, item.landscape);
+    const [a, b] = photoPlane(
+      item.offset,
+      item.scale,
+      item.landscape,
+      item.opt,
+    );
     const h = (a.h + b.h) / 2;
     paint(ctx, {
       ...item,

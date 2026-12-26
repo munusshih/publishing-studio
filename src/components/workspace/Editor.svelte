@@ -12,6 +12,21 @@
     await inspector?.focusSlot(i);
     if (controls && i >= 0) controls.scrollTop = 0;
   }
+  import { setOptions } from '../../lib/layout-options.js';
+  import { hasTitle } from '../../lib/choreography.js';
+  function selectType(key, index) {
+    panel = 'Type';
+    hideRight = false;
+    all = false;
+    if (slide.materials?.[index]) slot = index;
+    if (controls) controls.scrollTop = 0;
+  }
+  function editType(key, i, value) {
+    if (key === 'move') setOptions(slide, value);
+    else if (key === 'caption') slide.materials[i].label = value;
+    else slide.motionText = value;
+    change();
+  }
   function adjust(i, patch) {
     Object.assign(slide.materials[i], patch);
     change();
@@ -76,6 +91,8 @@
   $: local = library.local;
   $: saved = saving === (local ? 'Saved on Mac' : 'Saved to Shared');
   $: slide = publication.slides[selected];
+  $: if (connected && !opening && !panel)
+    panel = slide.materials?.some(Boolean) ? 'Layout' : 'Materials';
   $: if (preview && (preview.id !== slide.id || panel !== 'Layout'))
     preview = null;
   $: document.title = (connected ? publication.title + ' / ' : '') + 'Studio';
@@ -174,7 +191,7 @@
     go(0);
   }
 
-  let panel = 'Materials',
+  let panel = null,
     rail,
     source = -1,
     over = -1,
@@ -326,7 +343,7 @@
       opening ||
       !connected ||
       busy ||
-      e.target.closest('[contenteditable=true]')
+      e.target.closest('[contenteditable]')
     )
       return;
     if (
@@ -363,7 +380,27 @@
       if (connected && !busy && !e.repeat && onCheckpoint) checkpoint();
       return;
     }
-    if (e.target.closest('input,select,dialog,textarea')) return;
+    if (e.target.closest('input,select,dialog,textarea,[contenteditable]'))
+      return;
+    if (
+      e.key.toLowerCase() === 't' &&
+      !e.altKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.repeat &&
+      !preview &&
+      !all &&
+      mediaLayout(slide)
+    ) {
+      e.preventDefault();
+      selectType('title', slot);
+      if (!hasTitle(slide)) {
+        setOptions(slide, { showTitle: 1 });
+        change();
+      }
+      player?.editType('title', slot);
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       undoTo(versions.cursor + (e.shiftKey ? 1 : -1));
@@ -416,7 +453,11 @@
     {#if saved && !busy}<Check size={14} />{/if}{busy || confirmation || saving}
   </span>
   <div class="spacer"></div>
-  <div class="panels">
+  <div
+    class="panels"
+    class:leftDocked={!showArtwork && !hideLeft}
+    class:rightDocked={mediaLayout(slide) && !artworkSelected && !hideRight}
+  >
     <button
       class="icon-button"
       aria-label="Toggle slides"
@@ -593,6 +634,15 @@
         <slot name="artwork" />
       </aside>{:else}<aside class="rail" bind:this={rail} aria-label="Slides">
         <div class="rail-title">
+          <button
+            class="icon-button dock"
+            aria-label="Toggle slides"
+            aria-expanded="true"
+            title="Hide slides"
+            on:click={() => (hideLeft = true)}
+          >
+            <PanelLeft size={16} />
+          </button>
           <b>Slides</b>
           {#if all}<button class="stop" on:click={sequence}>
               <Pause size={12} />Stop
@@ -739,6 +789,8 @@
               {resolveAsset}
               onEdit={preview || all ? null : adjust}
               onSelect={selectOnCanvas}
+              onType={preview || all ? null : editType}
+              onTypeSelect={selectType}
               bind:time
               onNavigate={(d) => {
                 all = false;
@@ -769,7 +821,15 @@
       {#key slide.id}
         {#if !artworkSelected}<MediaInspector
             bind:this={inspector}
+            collapse={() => (hideRight = true)}
             bind:panel
+            onType={(key, i) => {
+              player?.editType(key, i);
+              if (matchMedia('(max-width:800px)').matches)
+                document
+                  .querySelector('.stage')
+                  ?.scrollIntoView({ block: 'center' });
+            }}
             {time}
             onFocusMaterial={(i) => player?.focusMaterial(i)}
             {publication}
@@ -871,7 +931,7 @@
   }
   .sync {
     font-size: 12px;
-    color: #516353;
+    color: #636661;
     gap: 5px;
     margin-left: 11px;
   }
@@ -1091,7 +1151,7 @@
   }
   .tile {
     padding: 4px;
-    border-radius: 5px;
+    border-radius: 2px;
     background: white;
     color: #5e645c;
     border: 1px solid transparent;
@@ -1103,8 +1163,8 @@
     background: var(--surface);
   }
   .tile[aria-pressed='true'] {
-    background: #f4f5f1;
-    color: var(--ink);
+    background: var(--ink);
+    color: white;
     border-color: var(--ink);
   }
   .tile div {
@@ -1343,6 +1403,22 @@
   }
   .panels button[aria-expanded='false'] {
     background: #e7e9e2;
+  }
+  .rail-title .dock {
+    margin-left: -5px;
+    margin-right: 3px;
+  }
+  @media (min-width: 801px) {
+    .panels.leftDocked.rightDocked,
+    .panels.leftDocked button:first-child,
+    .panels.rightDocked button:last-child {
+      display: none;
+    }
+  }
+  @media (max-width: 800px) {
+    .rail-title .dock {
+      display: none;
+    }
   }
   main.hideLeft .rail,
   main.hideRight .controls {

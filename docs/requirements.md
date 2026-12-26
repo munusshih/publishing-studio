@@ -14,6 +14,14 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 These decisions change the implementation approach and interface. They do not cancel Google authentication, shared storage, carousel editing, animated templates, video export, or publishing history. A minimal setup still has to deliver the requested cooperative publishing workflow.
 
+## Layout controls and direct text editing
+
+All 35 media layouts have controls specific to their composition. For example, Orbit 3D exposes angle, spacing, image size, tilt, depth and rotation. Gallery supports horizontal and vertical movement. The inspector shows the selected layout's controls first. Numeric parameters have both a slider and an exact input. A candidate uses the same controls, with an explicit apply or cancel. A slide keeps its overrides by layout, so switching back recovers the previous adjustments. Older slides use the existing geometry until edited.
+
+Every media slide supports one editable title. Intertitle and Poster also support separate copy per material. Text content, typeface and ink belong to the slide, while size, placement and title visibility follow the layout. Drag visible text to position it or click to edit on the canvas. The team text template exposes a move handle beside its editable text blocks. Thumbnails and exports use the same positions without editor controls.
+
+Verified with layout and validation tests, Chrome on a disposable Mac desk, and mocked team storage. Checks covered preview cancellation, numeric edits, undo and redo, moving and editing copy, reopening saved work, and a six-second 1080 × 1350 H.264 export with Chinese text. Live team publication was left untouched.
+
 ## Unified Social workspace
 
 The current request unifies the editing surface, keeps existing drafts and media in place, and separates the Mac folder from authenticated team storage. A common project picker shows covers, available edit timestamps, search and device favorites. The shared editor retains direct text, editable artwork and publication snapshots. The companion Mac host keeps its own version files, local backups and Finder exports. [Setup and recovery](desktop.md) describes storage boundaries.
@@ -24,7 +32,7 @@ Verification included a disposable local project, mocked authenticated workspace
 
 ## Mixed media carousel
 
-The media inspector separates Materials, Motion and Layout. It shows the selected layout with the number of materials, labels distinct crops, and keeps secondary swap actions available on hover, keyboard focus and touch. The local Mac editor groups History with Save version and separates manual versions from recent edits. Slide numbers identify thumbnails and export targets. The preview has one playback bar. Play all is in the Slides menu. One Export action opens the choice of the current slide or the complete series.
+The media inspector separates Layout, Materials, Type and Motion. It shows the selected layout with the number of materials, labels distinct crops, and keeps secondary swap actions available on hover, keyboard focus and touch. The local Mac editor groups History with Save version and separates manual versions from recent edits. Slide numbers identify thumbnails and export targets. The preview has one playback bar. Play all is in the Slides menu. One Export action opens the choice of the current slide or the complete series.
 
 Members choose a layout, animation and replaceable materials for each feed slide. Project text and artwork stay intact when switching to media. The main choices include full-bleed and inset layouts. Overlay keeps the first material in front while the remaining images change behind it. Members can adjust its size and height or move it to the bottom for a particular photo. Website clips have an optional browser frame. A sequence cuts between individual materials with adjustable hold times. Other options include ping-pong, pan, horizontal or vertical carousels and a perspective gallery with separate images. The Layout tab also offers Arc, Card deck, Vertical reel, Filmstrip, Flip grid, Center, Stack, Split, Trio and Grid. Batch uploads default to individual cuts when the layout has too few slots.
 

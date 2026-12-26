@@ -31,7 +31,7 @@ export function materialAt(slide, time, x, y) {
       continue;
     let q = shot.quad;
     if (shot.offset !== undefined)
-      q = photoPlane(shot.offset, shot.scale, shot.landscape).flatMap(
+      q = photoPlane(shot.offset, shot.scale, shot.landscape, shot.opt).flatMap(
         ({ x, h }) =>
           [-1, 1].map((s) =>
             shot.vertical

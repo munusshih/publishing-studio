@@ -14,7 +14,7 @@
   export let palettes;
   export let onError;
   export let selectedArtworkId = null;
-  export let onDirect;
+  export let onDirect, onMoveText;
   export let onArtworkSelect;
   export let onArtworkTransform;
   export let onArtworkDelete;
@@ -102,6 +102,7 @@
           onSelect: onArtworkSelect,
           onTransform: onArtworkTransform,
           onText: onDirect,
+          onMoveText,
           onDelete: onArtworkDelete,
         });
       })

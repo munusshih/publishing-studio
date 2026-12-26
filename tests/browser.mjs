@@ -75,6 +75,27 @@ try {
   });
   await text.fill('Made together.');
   await text.blur();
+  const handle = page.getByRole('button', { name: 'Move headline' });
+  await text.hover();
+  const position = await handle.boundingBox();
+  await page.mouse.move(
+    position.x + position.width / 2,
+    position.y + position.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    position.x + position.width / 2 + 6,
+    position.y + position.height / 2 + 20,
+    { steps: 10 },
+  );
+  await page.mouse.up();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.preview-viewport [data-editable=headline]')
+        ?.style.translate,
+  );
+  await page.waitForTimeout(120);
+  assert.match(await text.getAttribute('style'), /translate/);
   await page.getByLabel('Background', { exact: true }).fill('#ffeedd');
   await page.getByLabel('Background', { exact: true }).dispatchEvent('input');
   await page.waitForTimeout(200);

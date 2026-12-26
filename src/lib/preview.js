@@ -43,6 +43,10 @@ export async function mountPreview(
   try {
     const definition = templates.find((t) => t.id === props.content.templateId);
     template = await (await definition.load()).mount(root, props);
+    for (const node of root.querySelectorAll('[data-editable]')) {
+      const xy = props.slide.textPositions?.[node.dataset.editable];
+      if (xy) node.style.translate = xy[0] + 'px ' + xy[1] + 'px';
+    }
     const layer = element('div', 'artwork-layer');
     for (const artwork of props.slide.artwork || [])
       layer.append(

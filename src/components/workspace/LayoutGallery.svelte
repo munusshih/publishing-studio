@@ -1,6 +1,6 @@
 <script>
   import { motionFamilies } from '../../lib/choreography.js';
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import {
     layouts,
     drawLayout,
@@ -10,7 +10,7 @@
   } from '../../lib/layouts.js';
   import { resolveAppearance } from '../../lib/appearance.js';
   import { waitForEvent } from '../../lib/dom.js';
-  export let slide, publication, resolveAsset, preview, onPreview, onApply;
+  export let slide, publication, resolveAsset, preview, onPreview;
   const groups = [
     ...motionFamilies.map(([name, ids]) => [name, Object.keys(ids)]),
     [
@@ -31,7 +31,7 @@
     since = 0;
   const sources = [];
   const samples = new Map();
-  const background = resolveAppearance(publication, slide).background;
+  $: background = resolveAppearance(publication, slide).background;
   function candidate(id) {
     const copy = structuredClone(slide);
     setLayout(copy, id);
@@ -158,39 +158,49 @@
       videos.clear();
     };
   });
-  $: hidden = preview
-    ? preview.materials.slice(framesOf(preview).length).filter(Boolean).length
-    : 0;
+  $: currentStyle = JSON.stringify([
+    slide.layout,
+    slide.layoutOptions,
+    slide.gap,
+    background,
+    slide.settings,
+    slide.fullHeight,
+    slide.overlayWidth,
+    slide.overlayY,
+    slide.verticalGallery,
+    slide.cuts,
+  ]);
+  let repaint;
+  // Keep slider drags and typing responsive. Refresh the examples after the gesture.
+  $: if (ready && currentStyle) {
+    clearTimeout(repaint);
+    repaint = setTimeout(refreshSamples, 140);
+  }
+  onDestroy(() => clearTimeout(repaint));
+  function refreshSamples() {
+    for (const [id, item] of samples) {
+      Object.assign(item, {
+        layoutOptions: slide.layoutOptions,
+        gap: slide.gap,
+        fullHeight: slide.fullHeight,
+        overlayWidth: slide.overlayWidth,
+        overlayY: slide.overlayY,
+        verticalGallery: slide.verticalGallery,
+        cuts: slide.cuts,
+      });
+      if (tiles.has(id)) render(id);
+    }
+  }
 </script>
 
 <div class="bar">
-  {#if preview}
-    <div>
-      <strong>{layouts[preview.layout].name}</strong><span>Preview</span>
-    </div>
-    <div>
-      <button class="quiet" on:click={() => onPreview(null)}>
-        Cancel
-      </button><button on:click={() => onApply(preview.layout)}>
-        Apply layout
-      </button>
-    </div>
-    {#if hidden}<small>
-        {hidden}
-        {hidden === 1 ? 'item is' : 'items are'} hidden in this layout. All are kept.
-      </small>{/if}
-  {:else}<select aria-label="Layout category" bind:value={filter}>
-      <option value="">All layouts</option>{#each groups as [label]}<option
-          value={label}
-        >
-          {label}
-        </option>{/each}
-    </select>
-    <span>
-      {ready ? 'Select to preview on the canvas' : 'Preparing previews…'}
-    </span>{/if}
-  {#if failed}<small role="alert">Some materials could not load.</small>{/if}
+  <b>Browse</b>
+  <select aria-label="Layout category" bind:value={filter}>
+    <option value="">All layouts</option>
+    {#each groups as [label]}<option value={label}>{label}</option>{/each}
+  </select>
 </div>
+{#if failed}<small role="alert">Some materials could not load.</small>{/if}
 {#each groups.filter((group) => !filter || filter === group[0]) as [name, ids] (name)}
   <h4>{name}</h4>
   <div class="grid">
@@ -218,44 +228,27 @@
 {/each}
 
 <style>
-  .bar select {
-    width: 100%;
-    font: inherit;
-    border: 1px solid var(--edge);
-    background: white;
-    border-radius: 4px;
-    padding: 7px 8px;
-    margin: 0 0 6px;
-  }
   .bar {
-    position: sticky;
-    top: 52px;
-    background: #fff;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--edge);
-    z-index: 2;
-  }
-  .bar > div {
     display: flex;
     align-items: center;
-    gap: 6px;
     justify-content: space-between;
+    padding: 14px 0 0;
+    gap: 10px;
+    border-top: 1px solid var(--line);
   }
-  .bar > div + div {
-    margin-top: 8px;
+  .bar b {
+    font-size: 13px;
+    font-weight: 600;
   }
-  .bar button {
-    padding: 7px 10px;
-    flex: 1;
-    white-space: nowrap;
-  }
-  .bar button:last-child {
-    flex: 1.4;
-  }
-  .bar span,
-  small {
-    color: #565e54;
-    font-size: 11px;
+  .bar select {
+    font: inherit;
+    color: var(--ink);
+    width: 55%;
+    padding: 5px 7px;
+    background: white;
+    border: 1px solid var(--edge);
+    height: 29px;
+    border-radius: 4px;
   }
   small {
     display: block;
@@ -264,38 +257,42 @@
   h4 {
     font-size: 12px;
     margin: 15px 0 7px;
-    font-weight: 550;
+    font-weight: 500;
+    color: #61645d;
   }
   .grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px 5px;
+    gap: 10px 8px;
   }
   .card {
-    border: 1px solid var(--edge);
-    padding: 3px 3px 5px;
+    border: none;
+    padding: 0;
     line-height: 1.25;
     font-size: 11px;
     background: #fff;
     color: var(--ink);
     letter-spacing: -0.02em;
-    border-radius: 5px;
+    border-radius: 0;
     min-width: 0;
   }
-  .card:hover {
-    border-color: #555;
+  .card:hover canvas {
+    outline: 1px solid #555;
+    outline-offset: 1px;
   }
-  .card[aria-pressed='true'] {
-    background: #20241f;
-    color: white;
-    border-color: #20241f;
+  .card[aria-pressed='true'] canvas {
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
+  }
+  .card[aria-pressed='true'] span {
+    font-weight: 650;
   }
   canvas {
     display: block;
     margin-bottom: 6px;
     width: 100%;
     height: auto;
-    border-radius: 2px;
+    border-radius: 0;
   }
   canvas:not(.ready) {
     background: #eff0ec;

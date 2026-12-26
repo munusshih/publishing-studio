@@ -3,11 +3,11 @@ import interact from 'interactjs';
 export function attachCanvasControls(
   root,
   slide,
-  { onSelect, onTransform, onText, onDelete },
+  { onSelect, onTransform, onText, onDelete, onMoveText },
 ) {
   const owned = [];
   const deselect = (e) => {
-    if (!e.target.closest('[data-artwork-id],[data-editable]')) {
+    if (!e.target.closest('[data-artwork-id],[data-editable],.text-drag')) {
       root
         .querySelectorAll('.artwork-selected')
         .forEach((n) => n.classList.remove('artwork-selected'));
@@ -26,6 +26,92 @@ export function attachCanvasControls(
   root.addEventListener('keydown', escape);
   const ratio = () => root.getBoundingClientRect().width / 1080;
   for (const node of root.querySelectorAll('[data-editable]')) {
+    const field = node.dataset.editable;
+    let [x, y] = slide.textPositions?.[field] || [0, 0];
+    const handle = document.createElement('button');
+    handle.className = 'text-drag';
+    handle.type = 'button';
+    handle.dataset.editor = 'true';
+    handle.setAttribute('aria-label', 'Move ' + field);
+    handle.title = 'Drag to move text. Double-click to reset.';
+    root.append(handle);
+    function position() {
+      const r = node.getBoundingClientRect(),
+        parent = root.getBoundingClientRect();
+      handle.style.top = Math.max(0, (r.top - parent.top) / ratio() - 4) + 'px';
+      handle.style.left =
+        Math.max(0, (r.left - parent.left) / ratio() - 51) + 'px';
+    }
+    function move(dx, dy) {
+      const rect = node.getBoundingClientRect(),
+        parent = root.getBoundingClientRect();
+      const limit = (val, min, max) =>
+        Math.max(
+          -1350,
+          Math.min(1350, Math.round(Math.max(min, Math.min(max, val)))),
+        );
+      x = limit(
+        x + dx,
+        x + (parent.left - rect.right) / ratio() + 80,
+        x + (parent.right - rect.left) / ratio() - 80,
+      );
+      y = limit(
+        y + dy,
+        y + (parent.top - rect.bottom) / ratio() + 48,
+        y + (parent.bottom - rect.top) / ratio() - 48,
+      );
+      node.style.translate = x + 'px ' + y + 'px';
+      position();
+    }
+    const save = () => onMoveText(field, [x, y]);
+
+    handle.addEventListener('dblclick', () => {
+      x = 0;
+      y = 0;
+      node.style.translate = '';
+      position();
+      save();
+    });
+    handle.addEventListener('keydown', (e) => {
+      const arrows = {
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0],
+        ArrowDown: [0, 1],
+        ArrowUp: [0, -1],
+      };
+      if (Object.hasOwn(arrows, e.key)) {
+        e.preventDefault();
+        e.stopPropagation();
+        const [dx, dy] = arrows[e.key],
+          step = e.shiftKey ? 10 : 1;
+        move(dx * step, dy * step);
+        save();
+      }
+    });
+    owned.push(
+      interact(handle).draggable({
+        listeners: {
+          move(e) {
+            move(e.dx / ratio(), e.dy / ratio());
+          },
+          end: save,
+        },
+      }),
+    );
+    const show = () => {
+      position();
+      handle.classList.add('shown');
+    };
+    const hide = () => {
+      if (document.activeElement !== node && !node.matches(':hover'))
+        handle.classList.remove('shown');
+    };
+    node.addEventListener('pointerenter', show);
+    node.addEventListener('pointerleave', hide);
+    node.addEventListener('focus', show);
+    node.addEventListener('blur', hide);
+    handle.addEventListener('focus', position);
+    position();
     node.contentEditable = 'plaintext-only';
     node.dataset.placeholder =
       node.dataset.editable === 'headline' ? 'Add a headline' : 'Add text';

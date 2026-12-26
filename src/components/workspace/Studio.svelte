@@ -623,6 +623,11 @@
             onLibrary={() => (leftTab = 'assets')}
             onError={(e) => (error = e.message)}
             onDirect={directText}
+            onMoveText={(field, xy) => {
+              const item = publication.slides[selected];
+              item.textPositions = { ...item.textPositions, [field]: xy };
+              changed();
+            }}
             selectedArtworkId={artworkId}
             onArtworkSelect={(id) => (artworkId = id)}
             onArtworkTransform={transformArtwork}

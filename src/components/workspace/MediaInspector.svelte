@@ -36,6 +36,7 @@
   }
   import { tick } from 'svelte';
   import {
+    PanelRight,
     ArrowUpDown,
     GripVertical,
     Globe,
@@ -52,14 +53,36 @@
   export let onFiles;
   export let allowProject = true;
   export let index = 0;
-  import { withType, typeColor } from '../../lib/choreography.js';
-  let picker, titleInput;
+  import ValueSlider from './ValueSlider.svelte';
+  import LayoutControls from './LayoutControls.svelte';
+  import TypeControls from './TypeControls.svelte';
+  export let onType = () => {},
+    collapse;
+  let picker, root;
+  function top() {
+    const pane = root?.closest('.controls');
+    if (pane) pane.scrollTop = 0;
+  }
+  let browsingAt = 0;
+  async function startPreview(candidate) {
+    const pane = root?.closest('.controls');
+    if (candidate && pane) browsingAt = pane.scrollTop;
+    preview = candidate;
+    await tick();
+    if (pane) pane.scrollTop = candidate ? 0 : browsingAt;
+    if (candidate && matchMedia('(max-width:800px)').matches)
+      document.querySelector('.stage')?.scrollIntoView({ block: 'start' });
+  }
+  function changeOptions() {
+    if (preview) preview = { ...preview };
+    else update();
+  }
   export async function focusSlot(i) {
     panel = 'Materials';
     if (i >= 0) index = i;
     await tick();
-    if (i < 0) titleInput?.focus();
-    else revealRow(i);
+    top();
+    revealRow(i);
   }
   export let panel = mediaLayout(slide) ? 'Materials' : 'Layout';
   let list,
@@ -67,10 +90,11 @@
     dropAt = -1,
     announcement = '',
     touchId = null;
-  const tabs = ['Materials', 'Motion', 'Layout'];
+  const tabs = ['Layout', 'Materials', 'Type', 'Motion'];
   async function showTab(tab) {
     preview = null;
     panel = tab;
+    top();
     await tick();
     if (tab === 'Materials') revealRow(index);
   }
@@ -178,9 +202,21 @@
     onChange();
   }
   function pickLayout(id) {
-    setLayout(slide, id);
+    if (preview?.layout === id) {
+      // A preview may have explicitly reset overrides that existed on the original.
+      for (const k of [
+        'layoutOptions',
+        'overlayWidth',
+        'overlayY',
+        'fullHeight',
+        'verticalGallery',
+        'cuts',
+      ])
+        if (!(k in preview)) delete slide[k];
+      Object.assign(slide, preview);
+    } else setLayout(slide, id);
     index = 0;
-    if (withType(id)) panel = 'Materials';
+    top();
     preview = null;
     update();
   }
@@ -220,7 +256,7 @@
   }
 </script>
 
-<section class="inspector" aria-label="Slide controls">
+<section bind:this={root} class="inspector" aria-label="Slide controls">
   {#if mediaLayout(slide)}
     <div class="switcher" role="group" aria-label="Inspector">
       {#each tabs as tab}<button
@@ -229,19 +265,52 @@
         >
           {tab}
         </button>{/each}
+      <button
+        class="dock"
+        aria-label="Toggle controls"
+        aria-expanded="true"
+        title="Hide controls"
+        on:click={collapse}
+      >
+        <PanelRight size={16} />
+      </button>
     </div>
   {/if}
   <div class="section" hidden={mediaLayout(slide) && panel !== 'Layout'}>
-    <h3 hidden={!allowProject && mediaLayout(slide) && items.some(Boolean)}>
-      {mediaLayout(slide) && items.some(Boolean) ? '' : 'Composition'}
-      {#if allowProject}<button
+    {#if mediaLayout(slide) && panel === 'Layout'}
+      {#if preview}
+        <div class="candidate">
+          <button class="quiet" on:click={() => startPreview(null)}>
+            Cancel
+          </button><button on:click={() => pickLayout(preview.layout)}>
+            Apply layout
+          </button>
+        </div>
+        {@const hiddenCount = preview.materials
+          .slice(framesOf(preview).length)
+          .filter(Boolean).length}
+        {#if hiddenCount}<p class="hint">
+            {hiddenCount}
+            {hiddenCount === 1 ? 'item is' : 'items are'} hidden. All are kept.
+          </p>{/if}
+      {/if}
+      <LayoutControls
+        slide={preview || slide}
+        {publication}
+        onChange={changeOptions}
+      />
+    {/if}
+    {#if allowProject}
+      <h3>
+        Composition<button
           class="text-layout"
           aria-pressed={(slide.layout || 'project') === 'project'}
           on:click={() => pickLayout('project')}
         >
           Text
-        </button>{/if}
-    </h3>
+        </button>
+      </h3>
+    {/if}
     {#if mediaLayout(slide) && items.some(Boolean)}
       {#if panel === 'Layout'}
         <LayoutGallery
@@ -249,8 +318,7 @@
           {publication}
           {resolveAsset}
           {preview}
-          onPreview={(s) => (preview = s)}
-          onApply={pickLayout}
+          onPreview={startPreview}
         />
       {/if}
     {:else}
@@ -318,30 +386,10 @@
   </div>
   {#if mediaLayout(slide)}
     <div class="section timing" hidden={panel !== 'Motion'}>
-      <h3>Motion presets</h3>
-      <div class="presets">
-        {#each presets as p}
-          <button
-            class="quiet"
-            aria-pressed={slide.motion === p.motion &&
-              durationOf(slide) === p.duration &&
-              (slide.passes || 1) === p.passes &&
-              (slide.speed || 1) === 1 &&
-              !slide.transition &&
-              (!p.rate || p.rate === slide.rate)}
-            on:click={() => usePreset(p)}
-          >
-            {p.name}<small>
-              {motions[p.motion]} / {p.duration}s{p.rate
-                ? ' / ' + p.rate + 'fps'
-                : ''}
-            </small>
-          </button>
-        {/each}
-      </div>
+      <h3>Playback</h3>
       <div class="pair">
         <label>
-          Playback
+          Animation
           <select
             aria-label="Animation"
             value={slide.motion || 'none'}
@@ -373,8 +421,7 @@
           </select>
         </label>
       </div>
-      <details class="advanced">
-        <summary>Advanced timing</summary>
+      <div class="timing-fields">
         {#if slide.motion !== 'freeze'}
           <label>
             Speed
@@ -396,7 +443,7 @@
                 ? 'Slower playback shows part of the sequence.'
                 : 'Playback loops within the selected duration.'}
             </p>{/if}
-          {#if isCarousel(slide) && slide.layout !== 'strip' && !['glide', 'linear'].includes(slide.motion)}
+          {#if isCarousel(slide) && !['strip', 'chapter'].includes(slide.layout) && !['glide', 'linear'].includes(slide.motion)}
             <label>
               Transition
               <select
@@ -434,25 +481,7 @@
             </select>
           </label>
         {/if}
-        {#if slide.layout === 'gallery'}
-          <label>
-            Direction
-            <select
-              aria-label="Gallery direction"
-              value={slide.verticalGallery ? 'vertical' : 'horizontal'}
-              on:change={(e) => {
-                slide.verticalGallery = e.currentTarget.value === 'vertical';
-                update();
-              }}
-            >
-              <option value="horizontal">Horizontal</option><option
-                value="vertical"
-              >
-                Vertical
-              </option>
-            </select>
-          </label>
-        {/if}
+
         {#if slide.motion === 'steps'}
           <label>
             Frame rate
@@ -470,75 +499,43 @@
             </select>
           </label>
         {/if}
+      </div>
+      <details class="advanced">
+        <summary>Timing presets</summary>
+        <div class="presets">
+          {#each presets as p}
+            <button class="quiet" on:click={() => usePreset(p)}>
+              {p.name}<small>{motions[p.motion]} / {p.duration}s</small>
+            </button>
+          {/each}
+        </div>
       </details>
     </div>
+    {#if panel === 'Type'}
+      <TypeControls
+        {slide}
+        {publication}
+        bind:index
+        {onType}
+        onChange={update}
+      />
+    {/if}
     <div class="section material-section" hidden={panel !== 'Materials'}>
-      {#if withType(slide.layout)}
-        <div class="type">
-          <h3>Typography</h3>
-          <label>
-            Title
-            <textarea
-              aria-label="Motion title"
-              bind:this={titleInput}
-              rows="2"
-              maxlength="120"
-              placeholder={slide.headline || publication.title}
-              value={slide.motionText || ''}
-              on:input={(e) => {
-                slide.motionText = e.currentTarget.value;
-                update();
-              }}></textarea>
-          </label>
-          <label>
-            Typeface
-            <select
-              value={slide.typeface || 'sans'}
-              on:change={(e) => {
-                slide.typeface = e.currentTarget.value;
-                update();
-              }}
-            >
-              <option value="sans">Grotesk</option><option value="serif">
-                Serif italic
-              </option>
-            </select>
-          </label>
-          <label>
-            Text color<input
-              type="color"
-              value={slide.ink ||
-                typeColor(resolveAppearance(publication, slide).background)}
-              on:input={(e) => {
-                slide.ink = e.currentTarget.value;
-                update();
-              }}
-            />
-          </label>
-        </div>
-      {/if}
       <h3>
-        {layouts[slide.layout].name}
+        <span>{layouts[slide.layout].name}</span>
         <small>
-          {filled === count
-            ? count + (count === 1 ? ' item' : ' items')
-            : filled + ' of ' + count + ' filled'}
+          {filled} / {count}
         </small>
+        {#if cycleStart(slide) >= 0 && items.length < 20 && index < items.length}
+          <button
+            class="append"
+            aria-label="Add material"
+            on:click={() => select(items.length)}
+          >
+            <Plus size={14} /> Add
+          </button>
+        {/if}
       </h3>
-      {#if slide.layout === 'rows' || slide.layout === 'grid'}
-        <label>
-          {slide.layout === 'rows'
-            ? 'Cycle bottom images'
-            : 'Cycle bottom right'}<input
-            type="checkbox"
-            checked={slide.cuts || false}
-            on:change={(e) => {
-              slide.cuts = e.currentTarget.checked;
-              update();
-            }}
-          />
-        </label>
-      {/if}
       <div
         class="materials"
         bind:this={list}
@@ -648,11 +645,7 @@
         {/each}
       </div>
       <span class="sr-only" aria-live="polite">{announcement}</span>
-      {#if cycleStart(slide) >= 0 && items.length < 20 && index < items.length}
-        <button class="append quiet" on:click={() => select(items.length)}>
-          <Plus size={14} /> Add material
-        </button>
-      {/if}
+
       <h3 class="material-title">
         {current ? 'Replace material' : 'Choose a source'}
       </h3>
@@ -756,17 +749,7 @@
             </select>
           </label>
         {/if}
-        {#if ['poster', 'chapter'].includes(slide.layout)}
-          <label class="type">
-            Text for this photo
-            <textarea
-              rows="2"
-              maxlength="120"
-              value={chosen.label || ''}
-              placeholder={slide.motionText || publication.title}
-              on:input={(e) => edit({ label: e.currentTarget.value })}
-            ></textarea>
-          </label>{/if}
+
         <div class="fit">
           {#each [['contain', 'Fit'], ['cover', 'Fill']] as [fit, label]}
             <button
@@ -777,9 +760,7 @@
             </button>
           {/each}
         </div>
-        <p class="hint">
-          Drag on the canvas to reframe. Shift-drag up or down to zoom.
-        </p>
+
         <div class="position">
           {#if fitOf(slide, index) === 'contain'}<label>
               Extend edges<input
@@ -788,27 +769,22 @@
                 on:change={(e) => edit({ extend: e.currentTarget.checked })}
               />
             </label>{/if}
-          <label>
-            Zoom <input
-              type="range"
-              min="1"
-              max="2"
-              step=".01"
-              value={chosen.zoom ?? 1}
-              on:input={(e) => edit({ zoom: +e.currentTarget.value })}
-            />
-          </label>
+          <ValueSlider
+            spec={{ label: 'Zoom', min: 100, max: 200, unit: '%' }}
+            value={Math.round((chosen.zoom ?? 1) * 100)}
+            onValue={(v) => edit({ zoom: v / 100 })}
+          />
           {#each ['x', 'y'] as key}
-            <label>
-              {key === 'x' ? 'Horizontal' : 'Vertical'}<input
-                type="range"
-                min="0"
-                max="1"
-                step=".01"
-                value={chosen[key] ?? 0.5}
-                on:input={(e) => edit({ [key]: +e.currentTarget.value })}
-              />
-            </label>
+            <ValueSlider
+              spec={{
+                label: key === 'x' ? 'Horizontal' : 'Vertical',
+                min: 0,
+                max: 100,
+                unit: '%',
+              }}
+              value={Math.round((chosen[key] ?? 0.5) * 100)}
+              onValue={(v) => edit({ [key]: v / 100 })}
+            />
           {/each}
           {#if (chosen.x ?? 0.5) !== 0.5 || (chosen.y ?? 0.5) !== 0.5 || (chosen.zoom ?? 1) !== 1}
             <button
@@ -821,75 +797,7 @@
         </div>
       {/if}
     </div>
-    <div class="section" hidden={panel !== 'Layout' || !!preview}>
-      <h3>Canvas</h3>
-      {#if slide.layout === 'overlay'}
-        <label class="option">
-          Full-height artwork
-          <input
-            type="checkbox"
-            checked={!!slide.fullHeight}
-            on:change={(e) => {
-              slide.fullHeight = e.currentTarget.checked;
-              update();
-            }}
-          />
-        </label>
-        <label>
-          Foreground width
-          <input
-            type="range"
-            min="360"
-            max="1080"
-            step="10"
-            aria-label="Foreground width"
-            value={slide.overlayWidth ?? 800}
-            on:input={(e) => {
-              slide.overlayWidth = Number(e.currentTarget.value);
-              update();
-            }}
-          />
-        </label>
-        <label>
-          Vertical position
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step=".01"
-            aria-label="Foreground position"
-            value={slide.overlayY ?? 0.07}
-            on:input={(e) => {
-              slide.overlayY = Number(e.currentTarget.value);
-              update();
-            }}
-          />
-        </label>
-      {/if}
-
-      <label>
-        Spacing <input
-          type="range"
-          min="0"
-          max="80"
-          step="2"
-          value={slide.gap || 0}
-          on:input={(e) => {
-            slide.gap = +e.currentTarget.value;
-            update();
-          }}
-        />
-      </label>
-      <label>
-        Background <input
-          type="color"
-          value={resolveAppearance(publication, slide).background}
-          on:input={(e) => {
-            slide.settings.background = e.currentTarget.value;
-            update();
-          }}
-        />
-      </label>
+    <div class="section" hidden={panel !== 'Motion'}>
       <label>
         Output
         <select
@@ -927,20 +835,26 @@
 </section>
 
 <style>
-  .type {
-    margin-bottom: 14px;
+  .candidate {
+    display: flex;
+    gap: 8px;
+    position: sticky;
+    top: 52px;
+    background: white;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    margin: -15px 0 12px;
+    z-index: 3;
   }
-  .type textarea {
-    resize: vertical;
-    width: 65%;
-    border: 1px solid var(--edge);
-    padding: 7px;
-    border-radius: 5px;
+  .candidate button {
+    font: 500 12px var(--font);
+    padding: 9px;
+    flex: 1;
+    border-radius: 4px;
   }
-  .type select {
-    width: 65%;
+  .candidate button:last-child {
+    flex: 1.5;
   }
-
   .presets {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -952,10 +866,7 @@
     font-weight: 550;
     padding: 10px 9px;
   }
-  .presets button[aria-pressed='true'] {
-    border-color: #282c25;
-    background: #f2f4ef;
-  }
+
   .presets small {
     display: block;
     margin-top: 4px;
@@ -971,9 +882,14 @@
     padding: 13px 0;
     color: var(--ink);
   }
-  .advanced label select {
-    max-width: 58%;
-    width: auto;
+  .timing-fields label select {
+    width: 55%;
+  }
+  .timing-fields select {
+    height: 30px;
+  }
+  .timing .pair {
+    margin-bottom: 15px;
   }
 
   .inspector {
@@ -1093,10 +1009,6 @@
       max-height: 218px;
     }
   }
-  .append {
-    width: 100%;
-    margin-top: 8px;
-  }
   .hint {
     font-size: 11px;
     color: #60635d;
@@ -1203,20 +1115,6 @@
     margin: 9px 0;
     min-height: 26px;
   }
-  label input[type='range'] {
-    width: 56%;
-    height: 4px;
-    accent-color: #292c27;
-    margin: 0;
-  }
-  label input[type='color'] {
-    width: 36px;
-    height: 25px;
-    border: 1px solid var(--edge);
-    background: white;
-    padding: 1px;
-    cursor: pointer;
-  }
   @media (max-height: 900px) {
     .materials {
       max-height: 238px;
@@ -1233,14 +1131,14 @@
     z-index: 4;
     display: flex;
     justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 18px;
+    gap: 4px;
+    margin-bottom: 14px;
     border-bottom: 1px solid var(--line);
     background: white;
   }
   .switcher button {
     height: 52px;
-    padding: 0 4px;
+    padding: 0 1px;
     border: none;
     border-radius: 0;
     background: white;
@@ -1248,6 +1146,18 @@
     color: #5a5e56;
     font-size: 13px;
     font-weight: 500;
+  }
+  .switcher .dock {
+    display: grid;
+    place-items: center;
+    padding-left: 4px;
+    min-width: 22px;
+    color: var(--ink);
+  }
+  @media (max-width: 800px) {
+    .switcher .dock {
+      display: none;
+    }
   }
   .switcher button:hover {
     color: var(--ink);
@@ -1295,8 +1205,9 @@
     background: var(--surface);
   }
   .material.active {
-    background: #f1f5ef;
-    border-color: #52634d;
+    background: #eff0ec;
+    border-color: transparent;
+    border-radius: 3px;
   }
   .material:focus-within {
     outline: 1px solid #6d8370;
@@ -1344,14 +1255,25 @@
   .material > button:last-child {
     color: #696e64;
   }
+  .material-section h3 {
+    justify-content: flex-start;
+    gap: 9px;
+    margin-bottom: 8px;
+    height: 29px;
+  }
   .append {
+    margin-left: auto;
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: 8px;
-    border: 1px dashed #ced1c9;
-    border-radius: 6px;
+    gap: 4px;
+    padding: 5px 0 5px 7px;
+    color: var(--ink);
+    background: none;
+    font-size: 12px;
+    border: 0;
+  }
+  .append:hover {
+    text-decoration: underline;
   }
   .actions {
     margin: 0 0 14px;
@@ -1372,9 +1294,7 @@
     padding: 6px 12px;
     border-radius: 6px;
   }
-  .position input {
-    cursor: ew-resize;
-  }
+
   input[type='checkbox'] {
     width: 16px;
     height: 16px;

@@ -217,6 +217,17 @@ function label(a, b) {
     a.ink !== b.ink
   )
     return 'Typography';
+  if (!equal(a.layoutOptions, b.layoutOptions)) {
+    const key = b.layout;
+    const prev = a.layoutOptions?.[key] || {},
+      next = b.layoutOptions?.[key] || {};
+    if (
+      [...Object.keys(next), ...Object.keys(prev)].some(
+        (k) => /^(title|caption|showTitle)/.test(k) && prev[k] !== next[k],
+      )
+    )
+      return 'Typography';
+  }
   if (a.motion !== b.motion) return 'Animation';
   if (a.speed !== b.speed) return 'Speed';
   if (a.transition !== b.transition) return 'Transition';

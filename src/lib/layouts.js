@@ -1,4 +1,11 @@
-import { arrange, motionNames, drawType, withType } from './choreography.js';
+import { optionsOf, reversePath, validateOptions } from './layout-options.js';
+import {
+  arrange,
+  motionNames,
+  drawType,
+  withType,
+  hasTitle,
+} from './choreography.js';
 import { printMotion } from './print-motion.js';
 import { drawGallery } from './gallery.js';
 
@@ -113,28 +120,74 @@ export function playbackTime(slide, seconds) {
     return seconds;
   return (seconds * slide.speed) % d;
 }
+function scaledFrame([x, y, w, h], o) {
+  const scale = (o.size ?? 100) / 100;
+  return [
+    x + (w * (1 - scale)) / 2 + 10.8 * (o.offsetX || 0),
+    y + (h * (1 - scale)) / 2 + 13.5 * (o.offsetY || 0),
+    w * scale,
+    h * scale,
+  ];
+}
+function gridFrames(layout, o) {
+  const x =
+      o.split == null
+        ? layout === 'trio'
+          ? 380
+          : 540
+        : Math.round(o.split * 10.8),
+    y = Math.round((o.row ?? 50) * 13.5);
+  if (layout === 'rows')
+    return [
+      [0, 0, 1080, y],
+      [0, y, 1080, 1350 - y],
+    ];
+  if (layout === 'columns')
+    return [
+      [0, 0, x, 1350],
+      [x, 0, 1080 - x, 1350],
+    ];
+  const bottom = [
+    [0, y, x, 1350 - y],
+    [x, y, 1080 - x, 1350 - y],
+  ];
+  if (layout === 'trio') return [[0, 0, 1080, y], ...bottom];
+  return [[0, 0, x, y], [x, 0, 1080 - x, y], ...bottom];
+}
 export function framesOf(slide) {
+  const o = optionsOf(slide);
   const count = slide.materials?.length || 0;
   if (slide.layout === 'overlay') {
     const w = slide.overlayWidth ?? 800,
       h = w * (slide.fullHeight ? 1.25 : 0.625);
     return [
-      [(1080 - w) / 2, (1350 - h) * (slide.overlayY ?? 0.07), w, h],
+      [
+        (1080 - w) / 2 + 10.8 * (o.offsetX || 0),
+        (1350 - h) * (slide.overlayY ?? 0.07),
+        w,
+        h,
+      ],
       ...Array(Math.max(1, count - 1)).fill(page),
     ];
   }
   if (layouts[slide.layout]?.cycle) return Array(Math.max(1, count)).fill(page);
-  if (slide.layout === 'grid' && slide.cuts && count > 4)
-    return [
-      ...layouts.grid.frames,
-      ...Array(count - 4).fill(layouts.grid.frames[3]),
-    ];
-  if (slide.layout === 'rows' && slide.cuts && count > 2)
-    return [
-      layouts.rows.frames[0],
-      ...Array(count - 1).fill(layouts.rows.frames[1]),
-    ];
-  return layouts[slide.layout || 'project'].frames;
+  if (['rows', 'grid', 'columns', 'trio'].includes(slide.layout)) {
+    const result = gridFrames(slide.layout, o);
+    if (slide.cuts && ['rows', 'grid'].includes(slide.layout))
+      while (result.length < count) result.push(result.at(-1));
+    return result;
+  }
+  if (slide.layout === 'inset') {
+    const [w, h] = [
+      [960, 960],
+      [784, 980],
+      [960, 600],
+    ][o.shape || 0];
+    return [page, scaledFrame([(1080 - w) / 2, (1350 - h) / 2, w, h], o)];
+  }
+  return layouts[slide.layout || 'project'].frames.map((f) =>
+    scaledFrame(f, o),
+  );
 }
 export function fitOf(slide, index) {
   return (
@@ -196,6 +249,22 @@ export function putMaterial(slide, index, asset) {
     slide.duration = Math.min(12, Math.max(3, Math.ceil(asset.duration)));
 }
 export function validateLayout(slide, assets) {
+  validateOptions(slide.layoutOptions);
+  const positions = slide.textPositions;
+  if (
+    positions !== undefined &&
+    (!positions ||
+      typeof positions !== 'object' ||
+      Array.isArray(positions) ||
+      Object.entries(positions).some(
+        ([field, xy]) =>
+          !['headline', 'body', 'credits'].includes(field) ||
+          !Array.isArray(xy) ||
+          xy.length !== 2 ||
+          xy.some((n) => !Number.isFinite(n) || Math.abs(n) > 1350),
+      ))
+  )
+    throw Error('Invalid text position.');
   if (
     (slide.motionText !== undefined &&
       (typeof slide.motionText !== 'string' ||
@@ -290,6 +359,7 @@ export function beatsOf(slide) {
   if (first < 0) return [];
   const items = slide.materials || [];
   const indices = items.flatMap((item, i) => (item && i >= first ? [i] : []));
+  if (optionsOf(slide).order) indices.reverse();
   if (slide.layout === 'reverse')
     indices.push(...indices.slice(1, -1).reverse());
   if (indices.length > 1 && slide.passes > 1) {
@@ -366,6 +436,23 @@ function ease(x) {
 }
 
 export function placements(slide, t) {
+  const o = optionsOf(slide);
+  const shots = compose(slide, t, o);
+  if (
+    !o.direction ||
+    ['iris', 'slices', 'shutters', 'gallery', 'reel', 'pan'].includes(
+      slide.layout,
+    )
+  )
+    return shots;
+  const flipY =
+    ['vertical', 'drum', 'helix', 'chapter', 'weave'].includes(slide.layout) ||
+    (slide.layout === 'domino' && o.axis);
+  return reversePath(shots, flipY);
+}
+function compose(slide, t, o) {
+  const size = (o.size ?? 100) / 100,
+    spread = (o.spread ?? 100) / 100;
   const beats = beatsOf(slide);
   if (!beats.length) return framesOf(slide).map((frame, i) => ({ i, frame }));
   const n = beats.length;
@@ -394,37 +481,55 @@ export function placements(slide, t) {
     ];
   }
   if (slide.layout === 'grid' && slide.cuts)
-    return layouts.grid.frames.map((frame, cell) => ({
+    return gridFrames('grid', o).map((frame, cell) => ({
       frame,
       i: cell === 3 ? i : cell,
     }));
   if (slide.layout === 'rows')
     return [
-      { i: 0, frame: layouts.rows.frames[0] },
-      { i, frame: layouts.rows.frames[1] },
+      { i: 0, frame: gridFrames('rows', o)[0] },
+      { i, frame: gridFrames('rows', o)[1] },
     ];
   if (slide.layout === 'pan')
-    return [{ i, frame: page, pan: current % 2 ? 1 - travel : travel }];
+    return [
+      {
+        i,
+        frame: page,
+        pan: (o.direction ? o.direction === 2 : current % 2)
+          ? 1 - travel
+          : travel,
+      },
+    ];
   if (slide.layout === 'shuffle') {
     // Replace one quadrant on each cut, cycling small collections together.
-    return layouts.grid.frames.map((frame, j) => {
+    return gridFrames('grid', o).map((frame, j) => {
       const offset =
         n <= 4 ? j : j + 4 * Math.floor((current + 3 - j) / 4) - current;
       return { i: at(offset), frame };
     });
   }
   if (n === 1 && withType(slide.layout)) {
-    const list = arrange(slide.layout, at, n, travel);
+    const list = arrange(slide.layout, at, n, travel, o);
     list[0].typeBeat = { i, p: travel, k: 0, n };
     return list;
   }
-  if (n === 1 || slide.layout === 'sequence' || slide.layout === 'reverse')
+  if (slide.layout === 'sequence' || slide.layout === 'reverse')
+    return [{ i, frame: scaledFrame(page, o) }];
+  if (
+    n === 1 &&
+    !Object.keys(o).some((k) => !k.startsWith('title') && k !== 'showTitle')
+  )
     return [{ i, frame: page }];
   if (slide.layout === 'strip') {
-    const x = 120 - travel * 840;
+    const step = 840 * size + (o.gap || 0);
     return [-1, 0, 1, 2].map((d) => ({
       i: at(d),
-      frame: [x + d * 840, 150, 840, 1050],
+      frame: [
+        540 + (d - travel) * step - 420 * size,
+        675 - 525 * size + 13.5 * (o.offsetY || 0),
+        840 * size,
+        1050 * size,
+      ],
     }));
   }
   const vertical = slide.layout === 'vertical';
@@ -435,19 +540,25 @@ export function placements(slide, t) {
   const push = linear || glide ? travel : ease(1 - (1 - phase) / part);
   if (Object.hasOwn(motionNames, slide.layout)) {
     const p = slide.layout === 'chapter' ? travel : push;
-    const list = arrange(slide.layout, at, n, p);
+    const list = arrange(slide.layout, at, n, p, o);
     if (withType(slide.layout)) list[0].typeBeat = { i, p, k: current, n };
     return list;
   }
-  const print = printMotion(slide.layout, at, push);
+  const print = printMotion(slide.layout, at, push, o);
   if (print) return print;
   if (slide.layout === 'arc') {
     // Keep a constant gap along a shallow circular track.
-    return [-1, 0, 1, 2].map((d) => {
-      const angle = (d - push) * 0.345;
-      const x = 540 + 2020 * Math.sin(angle),
-        y = 648 + 2020 * (1 - Math.cos(angle));
-      return { i: at(d), frame: [x - 329, y - 411.25, 658, 822.5], angle };
+    return [-2, -1, 0, 1, 2, 3].map((d) => {
+      const rad = o.angle == null ? 0.345 : (o.angle * Math.PI) / 180;
+      const angle = (d - push) * rad * spread,
+        r = rad ? (2020 * 0.345) / rad : 0;
+      const x = 540 + (rad ? r * Math.sin(angle) : (d - push) * spread * 696.9),
+        y = 648 + 13.5 * (o.offsetY || 0) + r * (1 - Math.cos(angle));
+      return {
+        i: at(d),
+        frame: [x - 329 * size, y - 411.25 * size, 658 * size, 822.5 * size],
+        angle,
+      };
     });
   }
   if (slide.layout === 'deck') {
@@ -456,15 +567,20 @@ export function placements(slide, t) {
       .filter((d) => d < Math.min(n + 1, 4))
       .map((d) => {
         const depth = Math.min(Math.min(2, n - 1), Math.max(0, d - push));
-        const width = 750 - 66 * depth,
+        const width = (750 - 66 * depth) * size,
           height = width * 1.25;
-        const x = 495 + 55 * depth - (d === 0 ? 1090 * push : 0);
-        const y = 731 - 72 * depth + (d === 0 ? 64 * push : 0);
+        const x =
+          495 +
+          55 * depth * spread -
+          (d === 0 ? Math.max(1090, 560 + 528 * size) * push : 0);
+        const y = 731 - 72 * depth * spread + (d === 0 ? 64 * push : 0);
         return {
           i: at(d),
           frame: [x - width / 2, y - height / 2, width, height],
-          angle: depth * 0.068 - (d === 0 ? 0.17 * push : 0),
-          edge: 8,
+          angle:
+            depth * (o.angle == null ? 0.068 : (o.angle * Math.PI) / 180) -
+            (d === 0 ? 0.17 * push : 0),
+          edge: o.border ?? 8,
         };
       });
   }
@@ -473,14 +589,28 @@ export function placements(slide, t) {
       hero && !linear && !glide
         ? ease(phase / 0.24) * ease((1 - part - phase) / 0.24)
         : 0;
-    return [-1, 0, 1, 2].map((d) => ({
-      i: at(d),
-      frame: page,
-      offset: d - push,
-      vertical: slide.layout === 'reel' || !!slide.verticalGallery,
-      landscape: slide.layout === 'reel',
-      scale: 1 + (slide.layout === 'reel' ? 0.12 : 0.55) * lift,
-    }));
+    const shots = (o.spread < 100 ? [-2, -1, 0, 1, 2, 3] : [-1, 0, 1, 2]).map(
+      (d) => ({
+        i: at(d),
+        frame: page,
+        opt: o,
+        offset: (d - push) * (o.direction ? -1 : 1),
+        vertical: slide.layout === 'reel' || !!slide.verticalGallery,
+        landscape: slide.layout === 'reel',
+        scale: 1 + (slide.layout === 'reel' ? 0.12 : 0.55) * lift,
+      }),
+    );
+    return o.spread < 100 || o.size > 100 || o.angle != null || o.depth != null
+      ? shots.sort((a, b) => Math.abs(b.offset) - Math.abs(a.offset))
+      : shots;
+  }
+  if (size !== 1 || o.gap || o.offsetX || o.offsetY) {
+    const step = (vertical ? 1350 : 1080) * size + (o.gap || 0);
+    return [-1, 0, 1, 2].map((d) => {
+      const frame = scaledFrame(page, o);
+      frame[vertical ? 1 : 0] += Math.round((d - push) * step);
+      return { i: at(d), frame };
+    });
   }
   if (!push) return [{ i, frame: page }];
   return [0, 1].map((d) => ({
@@ -505,7 +635,9 @@ export function drawLayout(ctx, slide, sources, background, seconds) {
     drawGallery(ctx, shots, sources, (target, p) =>
       drawMaterial(target, slide, sources, p),
     );
-    return;
+    return hasTitle(slide)
+      ? drawType(ctx, slide, background, { i: 0, p: t, k: 0, n: 1 })
+      : [];
   }
   const typeBeat = shots[0]?.typeBeat || {
     i: shots[0]?.i || 0,
@@ -513,10 +645,12 @@ export function drawLayout(ctx, slide, sources, background, seconds) {
     k: 0,
     n: 1,
   };
-  if (slide.layout === 'chapter') drawType(ctx, slide, background, typeBeat);
+  const chapter = slide.layout === 'chapter';
+  const boxes = chapter ? drawType(ctx, slide, background, typeBeat) : [];
   for (const p of shots) drawMaterial(ctx, slide, sources, p);
-  if (slide.layout === 'poster' || slide.layout === 'ticker')
-    drawType(ctx, slide, background, typeBeat);
+  if (!chapter && (withType(slide.layout) || hasTitle(slide)))
+    return drawType(ctx, slide, background, typeBeat);
+  return boxes;
 }
 
 // Draw a compact, opaque browser toolbar around the original capture.
@@ -573,6 +707,8 @@ function drawMaterial(
   const source = sources[i];
   if (!source) return;
   const [left, top, width, height] = frame;
+  const o = optionsOf(slide);
+  if (width <= (slide.gap || 0) || height <= (slide.gap || 0)) return;
   const item = slide.materials[i],
     pad = (slide.gap || 0) / 2;
   let x = left + pad,
@@ -617,17 +753,18 @@ function drawMaterial(
     fy = item.y ?? 0.5;
   scale *= item.zoom || 1;
   if (pan !== undefined && fit === 'cover' && !item.browserFrame)
-    scale = Math.max(scale, 1.1 * Math.max(w / sw, h / sh));
+    scale = Math.max(scale, ((o.zoom ?? 110) / 100) * Math.max(w / sw, h / sh));
   const dw = sw * scale,
     dh = sh * scale;
   if (pan !== undefined && !item.browserFrame) {
     // Move within the source, keeping the focal point and the frame covered.
     const move = (f) => {
-      const start = Math.max(0, f - 0.18);
-      const end = Math.min(1, f + 0.18);
+      const start = Math.max(0, f - (o.travel ?? 18) / 100);
+      const end = Math.min(1, f + (o.travel ?? 18) / 100);
       return start + (end - start) * pan;
     };
-    if (Math.abs(dw - w) >= Math.abs(dh - h)) fx = move(fx);
+    if (o.axis === 1 || (!o.axis && Math.abs(dw - w) >= Math.abs(dh - h)))
+      fx = move(fx);
     else fy = move(fy);
   }
 

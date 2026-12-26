@@ -20,7 +20,7 @@ export function outputType(content, slide) {
 
 export async function loadFrames(canvas, content, slide, resolveAsset) {
   const ctx = canvas.getContext('2d', { alpha: false });
-  const background = resolveAppearance(content, slide).background;
+  let background = resolveAppearance(content, slide).background;
   // Enrich the render copy without editing the saved source.
   slide = {
     ...slide,
@@ -110,11 +110,36 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
     }
     draw(time);
   }
-  const draw = (t) => drawLayout(ctx, slide, sources, background, t);
+  let textBoxes = [],
+    editingType = null;
+  const draw = (t) => {
+    textBoxes = drawLayout(
+      ctx,
+      editingType ? { ...slide, editingType } : slide,
+      sources,
+      background,
+      t,
+    );
+  };
   return {
     destroy,
     draw,
     source: (i) => sources[i],
+    textBoxes: () => textBoxes,
+    editType(key, time) {
+      if (key === editingType) return;
+      editingType = key;
+      draw(playbackTime(slide, frameAt(slide, time)));
+    },
+    // Reuse decoded media for geometry and type edits, even during playback.
+    restyle(time, next, paper, title) {
+      const materials = slide.materials;
+      slide = { ...next, projectTitle: title, materials };
+      for (const [i, m] of materials.entries())
+        if (m) m.label = next.materials[i]?.label;
+      background = paper;
+      draw(playbackTime(slide, frameAt(slide, time)));
+    },
     adjust(time, i, patch) {
       Object.assign(slide.materials[i], patch);
       draw(playbackTime(slide, frameAt(slide, time)));
