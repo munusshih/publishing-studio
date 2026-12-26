@@ -39,6 +39,44 @@ const count = choice('Counter', ['Show', 'Hide']);
 const margin = range('Margin', 44, 0, 134, 'px');
 const gutter = range('Gutter', 16, 0, 60, 'px');
 export const controlsFor = {
+  headline: { margin, order },
+  interleaf: { margin, order },
+  programme: { size, gap: gutter, order },
+  footnote: { margin, gap: gutter, order },
+  placard: { size, order },
+  sundial: {
+    size,
+    radius: range('Radius', 100, 60, 160),
+    angle: angle(18, 90),
+    direction: turn,
+  },
+  eight: {
+    size,
+    radius: range('Radius', 100, 50, 145),
+    angle: angle(18, 72),
+    direction: turn,
+  },
+  pendulum: {
+    size,
+    radius: range('Radius', 100, 62, 140),
+    angle: angle(18, 56),
+    direction: horizontal,
+  },
+  rail: { size, gap: gutter, direction: horizontal },
+  perimeter: { size, direction: turn },
+  diagonal: { angle: angle(18, 48), direction: horizontal },
+  corner: {
+    split: range('First move', 50, 15, 85),
+    direction: choice('Corner', ['Right', 'Left']),
+  },
+  punch: { zoom: range('Zoom step', 35, 5, 75), order },
+  elbow: { gap: gutter, direction: horizontal },
+  bookmark: { size, margin, direction: choice('Anchor', ['Left', 'Right']) },
+  cross: { size, gap: gutter, direction: horizontal },
+  salon: { size, gap: gutter, direction: horizontal },
+  quilt: { gap: gutter, order },
+  horizon: { gap: gutter, order },
+  atlas: { size, gap: gutter, direction: horizontal },
   cadence: { margin, gap: gutter, order },
   layers: { size: range('Group scale', 100, 40, 130), offsetX, offsetY },
   folio: { margin, order },
@@ -266,6 +304,7 @@ export function reversePath(shots, vertical = false) {
     const out = { ...shot, frame: flip(shot.frame) };
     if (shot.angle) out.angle = -shot.angle;
     if (shot.mask) out.mask = flip(shot.mask);
+    if (shot.polygon) out.polygon = shot.polygon.map(([x, y]) => [1080 - x, y]);
     if (shot.quad)
       out.quad = shot.quad.map((_, j) => {
         const point = shot.quad[j ^ (vertical ? 1 : 2)].slice();
@@ -288,6 +327,20 @@ export function stripTransition(at, p, o, shutter) {
     const start = Math.round((j * width) / n),
       step = Math.round(((j + 1) * width) / n) - start;
     const mask = vertical ? [start, 0, step, 1350] : [0, start, 1080, step];
+    if (shutter) {
+      const extent = Math.round(progress * length);
+      const pos = o.direction ? 0 : length - extent;
+      if (!j) out.push({ i: at(0), frame: [0, 0, 1080, 1350] });
+      if (extent)
+        out.push({
+          i: at(1),
+          frame: [0, 0, 1080, 1350],
+          mask: vertical
+            ? [start, pos, step, extent]
+            : [pos, start, extent, step],
+        });
+      continue;
+    }
     const sign = (!shutter && j % 2 ? -1 : 1) * (o.direction ? -1 : 1);
     for (const d of [0, 1]) {
       if ((d && !t) || (!d && t === 1)) continue;

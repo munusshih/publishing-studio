@@ -1,11 +1,19 @@
 import { axes } from './size.js';
 import { optionsOf } from './layout-options.js';
-import { letters, pen, drawLetters } from './lettering.js';
+import {
+  letters,
+  pen,
+  drawLetters,
+  displayFaces,
+  tracking,
+} from './lettering.js';
 
 // Automatically numbered labels remain live until their text is overridden.
 // The editor and renderer use the same rectangles and canvas coordinates.
 export const details = {
   splitType: ['counter', 'total', 'rule'],
+  programme: ['counter'],
+  footnote: ['rule'],
   folio: ['counter', 'rule'],
   catalogue: ['counter', 'rule'],
   specimen: ['counter'],
@@ -48,6 +56,8 @@ export function labelStyle(slide, key, base) {
   return style;
 }
 export function fontStyle(face, size) {
+  if (Object.hasOwn(displayFaces, face))
+    return size + 'px "' + displayFaces[face] + '", sans-serif';
   if (face === 'mono') return size + 'px monospace';
   return face === 'serif'
     ? 'italic ' + size + 'px Georgia,serif'
@@ -81,8 +91,9 @@ export function labelMark(
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.font = fontStyle(style.typeface, height);
-  ctx.letterSpacing =
-    style.typeface === 'mono' ? '0px' : -height * 0.045 + 'px';
+  const space =
+    height * tracking(style.typeface, style.typeface === 'mono' ? 0 : -0.045);
+  ctx.letterSpacing = space + 'px';
   const w = (Math.max(16, ctx.measureText(text).width) * unit) / sx;
   if (slide.editingType !== key) drawLetters(ctx, text, 0, 0, paint);
   ctx.restore();
@@ -98,10 +109,10 @@ export function labelMark(
     w,
     h,
     size: (height * unit) / sx,
+    spacing: (space * unit) / sx,
     weight: (paint.weight * unit) / sx,
     center: align === 'center',
     align,
-    spacing: style.typeface === 'mono' ? 0 : (-height * 0.045 * unit) / sx,
   });
 }
 export function ruleMark(ctx, slide, base, size, boxes, x, y, w, h, progress) {

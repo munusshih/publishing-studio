@@ -130,15 +130,15 @@ export function fitShot(shot, layout, size = formats.feed) {
   }
   const projected = { ...shot, frame };
   if (shot.mask) projected.mask = rect(shot.mask);
+  if (shot.polygon)
+    projected.polygon = shot.polygon.map(([x, y]) => [x * sx, y * sy]);
   if (size.width > size.height) {
     if (
-      ['specimen', 'poster', 'proof', 'folio'].includes(layout) &&
+      ['specimen', 'poster', 'proof'].includes(layout) &&
       (layout !== 'proof' || frame[3] > size.height * 0.3)
     ) {
       // Use a centered plate in a wide spread, including its moving mask.
-      const ratio = { specimen: 2.12, poster: 1.95, proof: 2.05, folio: 1.93 }[
-        layout
-      ];
+      const ratio = { specimen: 1.88, poster: 1.95, proof: 2.05 }[layout];
       const max = ratio * frame[3];
       const factor = Math.min(1, max / frame[2]);
       const shrink = ([x, y, w, h]) => [

@@ -4,6 +4,7 @@ import {
   durationOf,
   frameAt,
   renderFit,
+  photoScale,
   printBounds,
   browserBounds,
   playbackTime,
@@ -13,6 +14,15 @@ import { projectedPhoto, samplePhoto } from './gallery.js';
 const clamp = (x) => Math.max(0, Math.min(1, x));
 function inside([l, t, w, h], x, y) {
   return x >= l && x <= l + w && y >= t && y <= t + h;
+}
+function inPolygon(points, x, y) {
+  let hit = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [a, b] = points[i],
+      [c, d] = points[j];
+    if (b > y !== d > y && x < a + ((y - b) * (c - a)) / (d - b)) hit = !hit;
+  }
+  return hit;
 }
 function roundedHit([l, t, w, h, r], x, y) {
   if (!inside([l, t, w, h], x, y)) return false;
@@ -47,9 +57,7 @@ function visibleAt(slide, i, sourceAt, w, h, x, y) {
     );
   }
   const fit = renderFit(slide, i, w, h, sw, sh);
-  const scale =
-    (fit === 'contain' ? Math.min : Math.max)(w / sw, h / sh) *
-    (item.zoom || 1);
+  const scale = photoScale(slide, i, w, h, sw, sh, fit);
   const dw = sw * scale,
     dh = sh * scale;
   const dx = (w - dw) * (item.x ?? 0.5),
@@ -67,7 +75,7 @@ export function materialAt(slide, time, x, y, sourceAt, size = formats.feed) {
   const { sx, sy } = axes(size),
     px = x * sx,
     py = y * sy;
-  const candidates = placements(slide, t).reverse();
+  const candidates = placements(slide, t, size).reverse();
   if (candidates[0]?.quad || candidates[0]?.offset !== undefined) {
     let depth = -Infinity,
       front;
@@ -105,6 +113,7 @@ export function materialAt(slide, time, x, y, sourceAt, size = formats.feed) {
     if (
       !slide.materials[i] ||
       (mask && !inside(mask, px, py)) ||
+      (shot.polygon && !inPolygon(shot.polygon, px, py)) ||
       (circle && Math.hypot(px - circle[0], py - circle[1]) > circle[2])
     )
       continue;
@@ -173,10 +182,7 @@ export function cropDelta(
     h = fh - (slide.gap || 0);
   const sw = source.videoWidth || source.naturalWidth,
     sh = (source.videoHeight || source.naturalHeight) * (1 - (item.trim || 0));
-  const scale =
-    (renderFit(slide, shot.i, w, h, sw, sh) === 'contain'
-      ? Math.min
-      : Math.max)(w / sw, h / sh) * (item.zoom || 1);
+  const scale = photoScale(slide, shot.i, w, h, sw, sh);
   const shift = (start, m, d) =>
     Math.abs(d) < 1
       ? (start ?? 0.5)

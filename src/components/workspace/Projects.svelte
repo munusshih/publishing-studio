@@ -1,4 +1,5 @@
 <script>
+  import { deskLimit } from '../../lib/publication.js';
   import ArrowUpRight from 'lucide-svelte/icons/arrow-up-right';
   import { tick, onDestroy } from 'svelte';
   import {
@@ -402,7 +403,7 @@
           Slides<input
             type="number"
             min="1"
-            max="20"
+            max={library.local ? deskLimit : 20}
             required
             bind:value={count}
           />

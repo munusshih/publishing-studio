@@ -109,7 +109,7 @@ try {
   await selectLayout('Layout style', 'strip');
   await btn('Cancel').click();
   await btn('All layouts').click();
-  assert.equal(await page.locator('.card').count(), 47);
+  assert.equal(await page.locator('.card').count(), 66);
   await btn('3D gallery').click();
   if (!(await btn('Motion').isVisible())) await btn('Layout').click();
   await btn('Motion').click();
@@ -128,7 +128,7 @@ try {
     if (name === 'Split shift') {
       await btn('Panels').click();
       await selectLayout('Layout style', 'slices');
-    } else if (name === 'Iris') {
+    } else if (name === 'Window') {
       await btn('Reveal').click();
       await selectLayout('Layout style', 'iris');
     } else await btn(name).click();
@@ -783,7 +783,47 @@ try {
   await saved();
   await page.reload();
   await saved();
-  const layered = await page.evaluate(
+  const readSlide = () =>
+    page.evaluate(
+      async () =>
+        (
+          await (
+            await fetch(
+              './draft?project=' +
+                document.querySelector('meta[name=social-project]').content,
+            )
+          ).json()
+        ).publication.slides[0],
+    );
+  const layered = await readSlide();
+  assert.equal(layered.layout, 'layers');
+  assert.equal(layered.materials[1].rotation, -12);
+  assert.equal(layered.materials[1].border, 12);
+  assert.equal(layered.materials[1].radius, 17);
+  assert.equal(layered.materials.length, 3);
+  assert.ok(layered.materials[0].layerSize < layered.materials[1].layerSize);
+  await btn('Media').click();
+  await btn('Soft').click();
+  await btn('Duplicate layer').click();
+  await saved();
+  const stack = (await readSlide()).materials;
+  assert.equal(stack.length, 4);
+  assert.equal(stack[0].radius, 8);
+  assert.equal(stack[0].layerX, 0);
+  assert.equal(stack[0].layerY, 0);
+  assert.ok(stack[0].layerSize < stack[1].layerSize);
+  await projects.click();
+  await btn('New project').click();
+  await page.getByLabel('Project name').fill('Long review');
+  await page.getByRole('spinbutton', { name: 'Slides' }).fill('81');
+  await btn('Create').click();
+  await page.locator('.tile').nth(80).waitFor();
+  await saved();
+  await page.getByLabel('Jump to slide').selectOption('80');
+  await page.waitForURL(/#81$/);
+  await page.reload();
+  await saved();
+  const last = await page.evaluate(
     async () =>
       (
         await (
@@ -792,13 +832,35 @@ try {
               document.querySelector('meta[name=social-project]').content,
           )
         ).json()
-      ).publication.slides[0],
+      ).publication.slides[80].id,
   );
-  assert.equal(layered.layout, 'layers');
-  assert.equal(layered.materials[0].rotation, -12);
-  assert.equal(layered.materials[1].border, 12);
-  assert.equal(layered.materials[1].radius, 17);
-  assert.equal(layered.materials.length, 3);
+  await page.keyboard.press('Alt+ArrowUp');
+  await page.waitForURL(/#80$/);
+  await saved();
+  await page.reload();
+  await saved();
+  assert.equal(await page.getByLabel('Jump to slide').inputValue(), '79');
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('.tile[aria-pressed=true]')
+        ?.getBoundingClientRect().bottom <=
+      innerHeight + 1,
+  );
+  const moved = await page.evaluate(
+    async () =>
+      (
+        await (
+          await fetch(
+            './draft?project=' +
+              document.querySelector('meta[name=social-project]').content,
+          )
+        ).json()
+      ).publication.slides[79].id,
+  );
+  assert.equal(moved, last);
+  await page.goto(clean);
+  await saved();
   assert.equal(page.url(), clean);
   assert.deepEqual(errors, []);
   console.log(

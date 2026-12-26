@@ -6,6 +6,8 @@ import {
   drawLetters,
   validateLetters,
   validPen,
+  validFace,
+  tracking,
 } from './lettering.js';
 import { labelMark, ruleMark, fontStyle } from './marks.js';
 import { axes } from './size.js';
@@ -53,7 +55,7 @@ export function validateText(slide) {
           !l ||
           !validText(l.text) ||
           !validPen(l) ||
-          !['serif', 'sans', 'mono'].includes(l.typeface) ||
+          !validFace(l.typeface) ||
           !/^#[0-9a-f]{6}$/i.test(l.ink) ||
           !Number.isInteger(l.size) ||
           l.size < 20 ||
@@ -127,10 +129,11 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
+  const spacing = (px, face) =>
+    px * tracking(face, face === 'serif' ? -0.034 : -0.055);
   function font(px, style) {
     ctx.font = fontStyle(style.typeface, px);
-    ctx.letterSpacing =
-      -px * (style.typeface === 'serif' ? 0.034 : 0.055) + 'px';
+    ctx.letterSpacing = spacing(px, style.typeface) + 'px';
   }
   function measure(i, limit, maxWidth = width, flat = false) {
     const lines = flat
@@ -194,7 +197,7 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
       w: span / sx,
       h: (bottom - top) / sy,
       size: px / sx,
-      spacing: (-px * (style.typeface === 'serif' ? 0.034 : 0.055)) / sx,
+      spacing: spacing(px, style.typeface) / sx,
       weight: (paint.weight * unit) / sx,
       center: true,
     });

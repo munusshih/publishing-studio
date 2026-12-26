@@ -1,4 +1,4 @@
-import { letters, pen, drawLetters } from './lettering.js';
+import { letters, pen, drawLetters, tracking } from './lettering.js';
 import { labelMark, ruleMark, fontStyle, visibleMark } from './marks.js';
 export { typeColor } from './lettering.js';
 import { editorial } from './editions.js';
@@ -9,7 +9,7 @@ import { stripTransition, optionsOf } from './layout-options.js';
 export const motionFamilies = [
   ['In space', { orbit: 'Orbit 3D', drum: 'Drum', domino: 'Domino' }],
   ['In rotation', { spiral: 'Spiral', bloom: 'Rosette', pivot: 'Pivot' }],
-  ['Graphic', { weave: 'Weave', iris: 'Iris', slices: 'Split shift' }],
+  ['Graphic', { weave: 'Weave', iris: 'Window', slices: 'Split shift' }],
   ['With type', { ticker: 'Ticker', chapter: 'Intertitle', poster: 'Poster' }],
 ];
 export const motionNames = Object.assign(
@@ -82,22 +82,33 @@ export function arrange(id, at, n, p, o = {}) {
         .sort((a, b) => a.z - b.z);
     }
     case 'drum': {
-      // The neighbors turn away at the tangent. Keep the entering and
-      // leaving edges outside the aperture throughout the handoff.
+      // Project both rims from the same camera. A panel stops at its
+      // silhouette, before its far edge could cross the near edge.
       const step = angle(0.86);
-      return range(6, (j) => {
-        const d = j - 2,
-          t = d - p;
-        const a = t * 0.82;
-        const depth = Math.cos(a);
-        const turn = Math.max(-1.52, Math.min(1.52, t * step));
-        const w =
-          (595 + 74 * depth) * size * (1 - ease((Math.abs(t) - 1.52) / 0.74));
-        const y = 675 + spread * (751 * Math.sin(a) + 218 * t);
-        return plane(at(d), 540, y, w, 0, -turn, depth);
-      })
-        .filter((s) => Math.abs(s.quad[1][1] - s.quad[0][1]) > 0.1)
-        .sort((a, b) => a.z - b.z);
+      const pitch = Math.max(step, 0.001);
+      const radius = (426 * spread) / Math.tan(pitch / 2);
+      const camera = 2850;
+      const tangent = Math.acos(radius / (camera + radius));
+      const panels = [];
+      for (let d = -3; d <= 4; d++) {
+        const a = (d - p) * pitch;
+        if (Math.abs(a) >= tangent) continue;
+        const quad = [];
+        const w = 658 * size;
+        for (const u of [-0.5, 0.5])
+          for (const v of [-0.5, 0.5]) {
+            const h = 1.25 * w * v;
+            const y = radius * Math.sin(a) + h * Math.cos(a);
+            const z = radius * (1 - Math.cos(a)) + h * Math.sin(a);
+            const distance = 1 + z / camera;
+            quad.push([540 + (u * w) / distance, 675 + y / distance, distance]);
+          }
+        if (quad[1][1] - quad[0][1] < 0.01) continue;
+        panels.push({ i: at(d), frame: whole, quad, z: 0, drum: true });
+      }
+      return panels.sort(
+        (a, b) => b.quad[0][2] + b.quad[1][2] - a.quad[0][2] - a.quad[1][2],
+      );
     }
     case 'domino':
       return range(6, (j) => {
@@ -225,16 +236,17 @@ export function arrange(id, at, n, p, o = {}) {
     case 'iris': {
       const x = (o.x ?? 50) * 10.8,
         y = (o.y ?? 50) * 13.5;
-      const radius =
-        o.x == null && o.y == null
-          ? 874
-          : Math.hypot(Math.max(x, 1080 - x), Math.max(y, 1350 - y)) + 1;
+      // A registered crop grows from the chosen point. Both images remain
+      // stationary so a face or a line of type never splits at the cut.
+      const a = o.direction ? 1 - p : p;
+      const h = 1350 * Math.min(1, a * 1.32),
+        w = 1080 * a;
       return [
         { i: at(o.direction ? 1 : 0), frame: whole },
         {
           i: at(o.direction ? 0 : 1),
           frame: whole,
-          circle: [x, y, (o.direction ? 1 - p : p) * radius],
+          mask: [x * (1 - w / 1080), y * (1 - h / 1350), w, h],
         },
       ];
     }
@@ -331,7 +343,8 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
       paint = pen(style);
     const scale = (o[key + 'Size'] ?? 100) / 100;
     ctx.textAlign = center ? 'center' : 'left';
-    ctx.letterSpacing = spacing * scale + 'px';
+    const em = tracking(style.typeface, null);
+    ctx.letterSpacing = (em === null ? spacing * scale : em * max) + 'px';
     ctx.font = fontStyle(style.typeface, max);
     const size =
       Math.min(
@@ -339,6 +352,8 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         (max * width) / Math.max(1, ctx.measureText(text).width * kx),
       ) * scale;
     ctx.font = fontStyle(style.typeface, size);
+    const letterSpace = em === null ? spacing * scale : em * size;
+    ctx.letterSpacing = letterSpace + 'px';
     const w = ctx.measureText(text).width * kx;
     x += shift(key, 'X');
     y += shift(key, 'Y');
@@ -366,7 +381,7 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
       w: right - left,
       h: bottom - top,
       size: Math.min(size * kx, previous?.size ?? Infinity),
-      spacing: spacing * scale * kx,
+      spacing: letterSpace * kx,
       center,
       ...paint,
       weight: paint.weight * kx,
@@ -395,6 +410,50 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
       ),
     );
   }
+  // Size a display title once, against the longest line. Keep a common
+  // baseline interval and preserve line breaks entered on the canvas.
+  function display(x, y, w, h, limit = 3, center = false) {
+    if (!hasTitle(slide) || !title) return;
+    const words = title.split(/ +/);
+    const lines = title.includes('\n') ? title.split('\n') : [];
+    ctx.font = font(100);
+    ctx.letterSpacing = tracking(heading.typeface, -0.04) * 100 + 'px';
+    const measure = (t) => ctx.measureText(t).width;
+    if (!lines.length) {
+      const count = Math.min(limit, words.length);
+      for (let l = 0; l < count; l++) {
+        const left = count - l;
+        const aim = measure(words.join(' ')) / left;
+        let row = words.shift();
+        while (
+          words.length >= left &&
+          (left === 1 ||
+            Math.abs(measure(row + ' ' + words[0]) - aim) <
+              Math.abs(measure(row) - aim))
+        )
+          row += ' ' + words.shift();
+        lines.push(row);
+      }
+    }
+    const px = Math.min(
+      h / (ky * lines.length),
+      (100 * w) / (Math.max(1, ...lines.map(measure)) * kx),
+    );
+    const step = (px * 0.95 * ky * (o.titleSize ?? 100)) / 100;
+    lines.forEach((l, j) =>
+      line(
+        'title',
+        l,
+        x,
+        y + (j - (lines.length - 1) / 2) * step,
+        w,
+        px,
+        -0.04 * px,
+        center,
+      ),
+    );
+  }
+  const wide = canvasSize.width / canvasSize.height > 1.18;
   if (editorial.has(slide.layout)) {
     const m = o.margin ?? 44,
       b = 1080 - m * 2;
@@ -417,32 +476,68 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
       if (caption) line('caption', caption, x, y, w, 43, -1.2);
     };
     switch (slide.layout) {
+      case 'headline': {
+        const gutter = m * kx;
+        if (wide) {
+          display(gutter, 594, 440 - gutter, 850);
+          label(gutter, 1350 - (m + 24) * ky, 420 - gutter);
+        } else {
+          display(m, 234, b, 370, 2);
+          label(m, 510, b);
+        }
+        break;
+      }
+      case 'interleaf':
+        header(
+          540,
+          caption ? 639 : 675,
+          980,
+          204 + 80 * Math.sin(Math.PI * p),
+          true,
+        );
+        if (caption) line('caption', caption, 540, 766, 880, 40, -1, true);
+        break;
+      case 'programme': {
+        const guide = 44 * kx;
+        number(guide, 343, Math.min(556, 348 / kx));
+        header(guide, 1098, 1080 - 2 * guide, 232);
+        label(guide, 1260, 1080 - 2 * guide);
+        break;
+      }
+      case 'footnote': {
+        const l = m * kx;
+        if (wide) {
+          display(l, 549, 374 - l, 760);
+          mark(ruleMark, l, 1130, 363 - l, 3);
+          label(l, 1214, 368 - l);
+        } else {
+          header(l, 116, 1080 - 2 * l, 188);
+          mark(ruleMark, l, 242, 1080 - 2 * l, 2);
+          label(l, 300, 1080 - 2 * l);
+        }
+        break;
+      }
+      case 'placard':
+        display(540, caption ? 639 : 675, 930, 350, 2, true);
+        if (caption) line('caption', caption, 540, 856, 820, 44, -1, true);
+        break;
       case 'folio':
+        if (wide) {
+          display(m, 600, 356 - m, 822);
+          mark(ruleMark, m, 1150, 355 - m, 2);
+          label(m, 1242, 262 - m);
+          number(355, 1241, 48, 'right');
+          break;
+        }
         header(m, 128, b, 181);
         mark(ruleMark, m, 1237, b, 2);
         label(m, 1290, b - 130);
         number(1080 - m, 1289, 52, 'right');
         break;
       case 'catalogue': {
-        const words = titleLine.split(' ');
         number(36, 188, 278);
         mark(ruleMark, 44, 349, 305, 3);
-        if (hasTitle(slide))
-          block(
-            'title',
-            words.length > 5
-              ? [
-                  words.slice(0, 2).join(' '),
-                  words.slice(2, 4).join(' '),
-                  words.slice(4).join(' '),
-                ].join('\n')
-              : words.join('\n'),
-            39,
-            403 + Math.min(words.length, 4) * 41,
-            312,
-            78,
-            -3.4,
-          );
+        display(44, 694, 302, 542, 4);
         label(44, 1263, 298);
         break;
       }
@@ -477,21 +572,7 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         );
         break;
       case 'broadside': {
-        const words = titleLine.split(' '),
-          mid = Math.ceil(words.length / 2);
-        if (hasTitle(slide))
-          block(
-            'title',
-            [words.slice(0, mid).join(' '), words.slice(mid).join(' ')]
-              .filter(Boolean)
-              .join('\n'),
-            540,
-            675,
-            988,
-            248,
-            -10,
-            true,
-          );
+        display(52, 675, 976, 960, 3);
         break;
       }
     }
@@ -514,7 +595,8 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
       ctx.fillStyle = color;
       const size = (183 * (o.titleSize ?? 100)) / 100;
       ctx.font = font(size);
-      ctx.letterSpacing = (-7 * size) / 183 + 'px';
+      const letterSpace = tracking(heading.typeface, -7 / 183) * size;
+      ctx.letterSpacing = letterSpace + 'px';
       const text = title.replaceAll('\n', ' ') + '      ',
         w = Math.max(1, ctx.measureText(text).width * kx);
       const origin =
@@ -530,31 +612,27 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         w: 1080,
         h: size * ky,
         size: size * kx,
-        spacing: (-7 * size * kx) / 183,
+        spacing: letterSpace * kx,
         center: true,
         ...pen(heading),
         weight: pen(heading).weight * kx,
       });
     }
   } else if (slide.layout === 'poster') {
-    if (hasTitle(slide))
-      block(
-        'title',
-        title,
-        o.margin ?? 44,
-        169,
-        1080 - 2 * (o.margin ?? 44),
-        title.includes('\n') && o.titleSize == null ? 126 : 251,
-        -6,
-      );
-    if (caption) block('caption', caption, 44, 1274, 780, 52, 0);
+    const inset = o.margin ?? 44;
+    const margin = wide
+      ? Math.max(inset, (1080 - 1.95 * (o.height ?? 876) * kx) / 2)
+      : inset;
+    display(margin, 162, 1080 - 2 * margin, 240, 1);
+    if (caption)
+      block('caption', caption, margin, 1274, 948 - margin * 2, 52, -1);
     if (visibleMark(o, 'rule', slide, i))
-      mark(ruleMark, o.margin ?? 44, 1273, 714, 2, [k / n, 1 / n]);
+      mark(ruleMark, margin, 1273, 948 - margin * 2, 2, [k / n, 1 / n]);
     mark(
       labelMark,
       'counter',
       pad(k + 1) + ' / ' + pad(n),
-      1036,
+      1080 - margin,
       1274,
       38,
       'right',

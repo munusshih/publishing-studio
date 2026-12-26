@@ -1,4 +1,5 @@
 <script>
+  import { studyTitles } from '../../lib/studies.js';
   import { hasTitle, titleOf, withType } from '../../lib/choreography.js';
   import {
     optionsOf,
@@ -62,9 +63,11 @@
     if (adding) onType('title', index);
   }
   $: caption =
-    ['chapter', 'poster', 'folio', 'catalogue', 'proof', 'byline'].includes(
-      slide.layout,
-    ) && slide.materials[index];
+    (studyTitles.has(slide.layout) ||
+      ['chapter', 'poster', 'folio', 'catalogue', 'proof', 'byline'].includes(
+        slide.layout,
+      )) &&
+    slide.materials[index];
   function set(patch) {
     setOptions(slide, patch);
     onChange();

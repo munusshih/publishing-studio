@@ -141,7 +141,9 @@ export function normalizePublication(input) {
   }
   return p;
 }
-export function validate(p) {
+export const deskLimit = 100;
+export const validateDesk = (p) => validate(p, deskLimit);
+export function validate(p, maxSlides = 20) {
   if (
     !p ||
     ![1, 2, 3].includes(p.schemaVersion) ||
@@ -154,9 +156,9 @@ export function validate(p) {
     !['together', 'announcement', 'media'].includes(p.templateId) ||
     !Array.isArray(p.slides) ||
     p.slides.length < 1 ||
-    p.slides.length > 20
+    p.slides.length > maxSlides
   )
-    throw new Error('Use between 1 and 20 slides.');
+    throw new Error('Use between 1 and ' + maxSlides + ' slides.');
   if (!Array.isArray(p.assets) || JSON.stringify(p).length > 200000)
     throw new Error('Publication is too large.');
   for (const a of p.assets) {

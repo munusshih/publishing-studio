@@ -1,5 +1,26 @@
 // Text styles are independent of the string. Old files use the original
 // outline rhythm until a member chooses another treatment.
+export const displayFaces = {
+  instrument: 'Instrument Serif',
+  barlow: 'Barlow Condensed',
+  space: 'Space Grotesk',
+};
+// Tight display faces need less negative tracking than the system fonts.
+// Keep the same spacing for measurement, drawing and on-canvas editing.
+export function tracking(face, fallback) {
+  switch (face) {
+    case 'barlow':
+      return -0.009;
+    case 'instrument':
+      return -0.018;
+    case 'space':
+      return -0.046;
+    default:
+      return fallback;
+  }
+}
+export const validFace = (face) =>
+  ['sans', 'serif', 'mono'].includes(face) || Object.hasOwn(displayFaces, face);
 export const cardKey = (key) => /^card(?:[0-9]|1[0-9])$/.test(key);
 export const templateFields = {
   headline: 'Headline',
@@ -186,8 +207,7 @@ export function validateLetters(slide) {
       ) ||
       (s.ink !== undefined &&
         (typeof s.ink !== 'string' || !/^#[a-f0-9]{6}$/i.test(s.ink))) ||
-      (s.typeface !== undefined &&
-        !['serif', 'sans', 'mono'].includes(s.typeface)) ||
+      (s.typeface !== undefined && !validFace(s.typeface)) ||
       (s.text !== undefined &&
         (!automaticLabels.includes(key) ||
           typeof s.text !== 'string' ||

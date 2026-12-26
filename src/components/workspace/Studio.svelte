@@ -279,8 +279,7 @@
     });
   }
   async function insertMaterials(entries, i) {
-    await addMaterials(publication, slide, i, entries, storeAsset);
-    slot = i;
+    slot = await addMaterials(publication, slide, i, entries, storeAsset);
     artworkId = null;
     leftTab = 'slides';
     changed();

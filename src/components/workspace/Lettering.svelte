@@ -1,5 +1,5 @@
 <script>
-  import { typeColor } from '../../lib/lettering.js';
+  import { typeColor, displayFaces } from '../../lib/lettering.js';
   import Ink from './Ink.svelte';
   import ValueSlider from './ValueSlider.svelte';
   export let value, onPatch;
@@ -20,11 +20,12 @@
   <div class="face">
     <select
       aria-label={name === 'Text' ? 'Typeface' : name + ' typeface'}
-      style:font-family={value.typeface === 'serif'
-        ? 'Georgia,serif'
-        : value.typeface === 'mono'
-          ? 'monospace'
-          : 'Arial,sans-serif'}
+      style:font-family={displayFaces[value.typeface] ||
+        (value.typeface === 'serif'
+          ? 'Georgia,serif'
+          : value.typeface === 'mono'
+            ? 'monospace'
+            : 'Arial,sans-serif')}
       style:font-style={italic && value.typeface === 'serif'
         ? 'italic'
         : 'normal'}
@@ -34,6 +35,11 @@
       <option value="sans">Grotesk</option><option value="serif">
         {italic ? 'Serif italic' : 'Serif'}
       </option><option value="mono">Mono</option>
+      {#if italic}{#each Object.entries(displayFaces) as [id, label]}<option
+            value={id}
+          >
+            {label}
+          </option>{/each}{/if}
     </select>
     <Ink
       name={name + ' color'}

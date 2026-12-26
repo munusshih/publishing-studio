@@ -1,4 +1,6 @@
 <script>
+  import { fontReady } from '../../lib/display-fonts.js';
+  import { studyTitles } from '../../lib/studies.js';
   import { textOnly } from '../../lib/kinetic.js';
   import { sizeOf } from '../../lib/size.js';
   import {
@@ -139,9 +141,16 @@
   onMount(() => {
     let closed = false;
     if (lettering || !count || slide.layout === 'project' || !slide.layout) {
-      ready = true;
-      for (const id of tiles.keys()) render(id);
-      return;
+      fontReady.then(() => {
+        if (!closed) {
+          ready = true;
+          for (const id of tiles.keys()) render(id);
+        }
+      });
+      return () => {
+        closed = true;
+        stop();
+      };
     }
     const items = [...(slide.materials || []), slide.backdrop],
       jobs = new Map();
@@ -185,7 +194,7 @@
         }
       }
     }
-    Promise.all([worker(), worker(), worker()]).then(() => {
+    Promise.all([fontReady, worker(), worker(), worker()]).then(() => {
       if (closed) return;
       stills = jobs;
       items.pop();
@@ -259,6 +268,7 @@
           (slide.layout &&
             slide.layout !== 'project' &&
             (count > 1 ||
+              (count && studyTitles.has(id)) ||
               (count &&
                 [
                   'full',

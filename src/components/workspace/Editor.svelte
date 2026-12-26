@@ -67,7 +67,8 @@
   import MediaPlayer from './MediaPlayer.svelte';
   import MediaInspector from './MediaInspector.svelte';
   import Projects from './Projects.svelte';
-  import { durationOf, mediaLayout } from '../../lib/layouts.js';
+  import { deskLimit } from '../../lib/publication.js';
+  import { durationOf, mediaLayout, layouts } from '../../lib/layouts.js';
   import { outputType } from '../../lib/frames.js';
   import {
     moveSlide,
@@ -278,6 +279,25 @@
     slot = 0;
     onReset();
   }
+  // Direct links, history and reopening the rail can all change the
+  // selected tile without a click on the rail.
+  let windowWidth;
+  $: if (rail && !hideLeft && windowWidth) revealSlide(rail, selected);
+  async function revealSlide(parent, index) {
+    await tick();
+    if (parent !== rail || selected !== index || hideLeft) return;
+    const row = parent.querySelector('[data-slide="' + index + '"]');
+    if (!row) return;
+    const r = row.getBoundingClientRect(),
+      bounds = parent.getBoundingClientRect();
+    if (
+      r.top < bounds.top + 60 ||
+      r.bottom > bounds.bottom ||
+      r.left < bounds.left ||
+      r.right > bounds.right
+    )
+      row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   export function go(i) {
     if (busy || !Number.isInteger(i)) return;
     preview = null;
@@ -287,19 +307,6 @@
     error = '';
     closeMenus();
     if (controls) controls.scrollTop = 0;
-    tick().then(() => {
-      const row = rail?.querySelector('[data-slide="' + selected + '"]');
-      if (!row) return;
-      const r = row.getBoundingClientRect(),
-        bounds = rail.getBoundingClientRect();
-      if (
-        r.top < bounds.top + 44 ||
-        r.bottom > bounds.bottom ||
-        r.left < bounds.left ||
-        r.right > bounds.right
-      )
-        row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    });
     if (location.protocol !== 'file:')
       history.replaceState(
         null,
@@ -408,6 +415,7 @@
 </script>
 
 <svelte:window
+  bind:innerWidth={windowWidth}
   on:click={closeOutside}
   on:keydown={key}
   on:hashchange={() => {
@@ -554,7 +562,31 @@
           aria-label="Slides"
         >
           <div class="rail-title">
-            <b>Slides</b>
+            {#if publication.slides.length > 20 && !all}
+              <select
+                class="jump"
+                aria-label="Jump to slide"
+                title="Jump to slide"
+                value={selected}
+                on:change={(event) => {
+                  go(Number(event.currentTarget.value));
+                  event.currentTarget.blur();
+                }}
+              >
+                {#each publication.slides as item, i}
+                  <option value={i}>
+                    {two(i + 1)}{i === selected && windowWidth <= 1150
+                      ? ''
+                      : ' ' +
+                        (layouts[item.layout]?.name ||
+                          item.headline ||
+                          'Slide')}
+                  </option>
+                {/each}
+              </select>
+            {:else}
+              <b>Slides</b>
+            {/if}
             {#if all}<button class="stop" on:click={sequence}>
                 <Pause size={12} />Stop
               </button>{/if}
@@ -574,13 +606,15 @@
                     <Play size={14} />Play all
                   </button>{/if}
                 <button
-                  disabled={publication.slides.length >= 20}
+                  disabled={publication.slides.length >=
+                    (local ? deskLimit : 20)}
                   on:click={() => slideAction('Add slide')}
                 >
                   <Plus size={14} />Add slide
                 </button>
                 <button
-                  disabled={publication.slides.length >= 20}
+                  disabled={publication.slides.length >=
+                    (local ? deskLimit : 20)}
                   on:click={() => slideAction('Duplicate slide')}
                 >
                   <Copy size={14} />Duplicate slide
@@ -637,7 +671,10 @@
                 }}
                 data-slide={i}
                 draggable="true"
-                title={item.alt + ' Drag to reorder.'}
+                title={(layouts[item.layout]?.name || '') +
+                  ' / ' +
+                  item.alt +
+                  ' Drag to reorder.'}
                 class:dragging={source === i}
                 class:before={over === i && source > i}
                 class:after={over === i && source >= 0 && source < i}
@@ -671,9 +708,13 @@
                     {two(i + 1)}
                   </span>
                   <span>
-                    {outputType(publication, item) === 'mp4'
-                      ? durationOf(item) + 's'
-                      : outputType(publication, item).toUpperCase()}
+                    {local &&
+                    publication.slides.length > 20 &&
+                    layouts[item.layout]
+                      ? layouts[item.layout].name
+                      : outputType(publication, item) === 'mp4'
+                        ? durationOf(item) + 's'
+                        : outputType(publication, item).toUpperCase()}
                   </span>
                 </div>
               </button>
@@ -979,6 +1020,30 @@
     height: 60px;
     padding: 0 1px 0 32px;
   }
+  .jump {
+    flex: 1;
+    min-width: 0;
+    background: white;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    text-overflow: ellipsis;
+    height: 30px;
+    margin-right: 5px;
+    padding: 0;
+  }
+  @media (max-width: 1150px) {
+    .rail-title .jump {
+      width: 44px;
+      flex: none;
+      margin: 0;
+      font-size: 12px;
+      text-overflow: clip;
+    }
+  }
   .rail-title b {
     font-weight: 600;
   }
@@ -1049,6 +1114,12 @@
   }
   .tile[aria-pressed='true'] .grab {
     font-weight: 650;
+  }
+  .tile div span:last-child {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-left: 4px;
   }
   .tile .grab {
     flex: 1;

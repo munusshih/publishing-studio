@@ -3,7 +3,10 @@ import { compile } from 'svelte/compiler';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { socialProject, validate } from '../src/lib/publication.js';
+import {
+  socialProject,
+  validateDesk as validate,
+} from '../src/lib/publication.js';
 const here = import.meta.dirname;
 const dir = path.dirname(here);
 const dest = path.resolve(process.argv[2] || '.');
@@ -51,6 +54,7 @@ if (
   throw Error('The project and recovery base must match.');
 const { base, ...legacy } = config;
 const options = {
+  loader: { '.woff2': 'dataurl' },
   bundle: true,
   write: false,
   minify: true,
@@ -169,6 +173,7 @@ const css = ['tokens', 'global']
   .join('\n');
 const render = await build({ ...options, entryPoints: [here + '/render.js'] });
 const server = await build({
+  loader: options.loader,
   entryPoints: [here + '/server.mjs'],
   write: false,
   format: 'esm',

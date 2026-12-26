@@ -1,7 +1,7 @@
 <script>
   import Editor from 'studio/components/workspace/Editor.svelte';
   import { createProject, recoverCopy, suffix } from './draft.js';
-  import { validate } from 'studio/lib/publication.js';
+  import { validateDesk as validate } from 'studio/lib/publication.js';
   import { onMount } from 'svelte';
   import WebsiteDialog from 'studio/components/workspace/WebsiteDialog.svelte';
   import {
@@ -268,8 +268,7 @@
   }
   async function add(i, entries) {
     await attach(entries);
-    await addMaterials(publication, slide, i, entries, () => {});
-    slot = i;
+    slot = await addMaterials(publication, slide, i, entries, () => {});
     change();
   }
   async function website(i, settings, blob) {

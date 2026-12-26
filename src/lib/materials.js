@@ -1,6 +1,12 @@
 import { sizeOf } from './size.js';
 import { digest, optimizeImage } from './media.js';
-import { framesOf, putMaterial, durationOf } from './layouts.js';
+import {
+  framesOf,
+  putMaterial,
+  durationOf,
+  pinLayers,
+  addFrontLayers,
+} from './layouts.js';
 import { loadFrames, outputType } from './frames.js';
 
 export async function videoAsset(
@@ -46,6 +52,10 @@ export async function prepareFile(file) {
 export async function addMaterials(content, slide, index, entries, store) {
   if (index + entries.length > 20)
     throw new Error('Use up to 20 materials on a slide.');
+  const start = index;
+  const inserting =
+    slide.layout === 'layers' && (slide.materials?.length || 0) === index;
+  if (inserting) pinLayers(slide);
   for (const { asset, blob } of entries) {
     await store(asset, blob);
     if (!content.assets.some((a) => a.id === asset.id))
@@ -65,7 +75,8 @@ export async function addMaterials(content, slide, index, entries, store) {
     index++;
   }
   if (entries.length > 1 && index > framesOf(slide).length)
-    slide.layout = 'sequence';
+    slide.layout = 'cadence';
+  return inserting ? addFrontLayers(slide, start) : start;
 }
 export async function exportMaterial(
   content,

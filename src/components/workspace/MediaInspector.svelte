@@ -4,6 +4,9 @@
     framesOf,
     mediaLayout,
     layerSize,
+    pinLayers,
+    duplicateLayer,
+    addFrontLayers,
     setLayout,
     putMaterial,
     moveMaterial,
@@ -35,6 +38,7 @@
   import { tick } from 'svelte';
   import {
     ArrowUpDown,
+    Copy,
     GripVertical,
     Globe,
     Upload,
@@ -282,6 +286,7 @@
     update();
   }
   function swap(i) {
+    pinLayers(slide);
     const a = slide.materials;
     while (a.length <= Math.max(index, i)) a.push(null);
     [a[index], a[i]] = [a[i], a[index]];
@@ -289,6 +294,8 @@
     update();
   }
   function choose(asset) {
+    const adding = asset && slide.layout === 'layers' && items.length === index;
+    if (adding || !asset) pinLayers(slide);
     if (
       !asset &&
       (slide.layout === 'layers' ||
@@ -297,6 +304,7 @@
       slide.materials.splice(index, 1);
       index = Math.max(0, Math.min(index, slide.materials.length - 1));
     } else putMaterial(slide, index, asset);
+    if (adding) select(addFrontLayers(slide, index));
     preview = null;
     update();
   }
@@ -505,7 +513,7 @@
     {:else}
       <div class="section material-section" hidden={panel !== 'Materials'}>
         <h3>
-          <span>Media</span>
+          <span>{slide.layout === 'layers' ? 'Layers' : 'Media'}</span>
           <small>
             {filled} / {count}
           </small>
@@ -523,7 +531,7 @@
           {/if}
         </h3>
         {#if slide.layout === 'layers'}<p class="hint">
-            Drag a layer on the canvas. The first row is on top.
+            Drag on the canvas to move. New layers start centered in front.
           </p>{/if}
         <div
           class="materials"
@@ -765,7 +773,21 @@
           {/if}
           {#if slide.layout === 'layers'}
             <h3 class="material-title">
-              Layer {index + 1}<button
+              Layer {index + 1}
+              {#if items.length < 20}
+                <button
+                  class="append"
+                  aria-label="Duplicate layer"
+                  on:click={() => {
+                    duplicateLayer(slide, index);
+                    update();
+                    select(index);
+                  }}
+                >
+                  <Copy size={14} />Duplicate
+                </button>
+              {/if}
+              <button
                 class="append"
                 on:click={() => edit({ layerX: 0, layerY: 0 })}
               >
@@ -800,6 +822,79 @@
               </details>
             </div>
           {/if}
+          <h3 class="material-title">
+            <span class="family">
+              <span
+                class="edge-sample"
+                style:border-radius={Math.min(chosen.radius || 0, 50) + '%'}
+                style:border-color={chosen.stroke || '#222'}
+              ></span>Corners & border
+            </span>
+            {#if chosen.radius || chosen.border}
+              <button
+                class="append"
+                on:click={() =>
+                  edit({ radius: 0, border: 0, stroke: undefined })}
+              >
+                Reset edges
+              </button>
+            {/if}
+          </h3>
+          <div class="edges" role="group" aria-label="Edge presets">
+            {#each [[0, 0, 'Square'], [8, 0, 'Soft'], [24, 0, 'Round'], [6, 10, 'Outline']] as [radius, border, name]}
+              <button
+                class="quiet"
+                aria-pressed={(chosen.radius || 0) === radius &&
+                  (chosen.border || 0) === border}
+                on:click={() =>
+                  edit({ radius, border, stroke: chosen.stroke || '#171913' })}
+              >
+                <span
+                  class="edge-icon"
+                  class:outlined={border > 0}
+                  style:border-radius={radius + '%'}
+                ></span>{name}
+              </button>
+            {/each}
+          </div>
+          <div class="position">
+            <ValueSlider
+              spec={{ label: 'Corners', min: 0, max: 50, unit: '%' }}
+              value={chosen.radius || 0}
+              onValue={(radius) => edit({ radius })}
+            />
+            <ValueSlider
+              spec={{ label: 'Border', min: 0, max: 50, unit: 'px' }}
+              value={chosen.border || 0}
+              onValue={(border) =>
+                edit({ border, stroke: chosen.stroke || '#171913' })}
+            />
+            {#if chosen.border}
+              <label>
+                Border color<input
+                  type="color"
+                  aria-label="Border color"
+                  value={chosen.stroke || '#ffffff'}
+                  on:input={(e) => edit({ stroke: e.currentTarget.value })}
+                />
+              </label>
+            {/if}
+            {#if filled > 1}<button
+                class="quiet"
+                on:click={() => {
+                  for (const m of items)
+                    if (m)
+                      Object.assign(m, {
+                        radius: chosen.radius || 0,
+                        border: chosen.border || 0,
+                        stroke: chosen.stroke || '#ffffff',
+                      });
+                  update();
+                }}
+              >
+                Apply edges to all photos
+              </button>{/if}
+          </div>
           <h3 class="material-title">
             <span class="family"><Crop size={15} />Crop</span>
             {#if (chosen.x ?? 0.5) !== 0.5 || (chosen.y ?? 0.5) !== 0.5 || (chosen.zoom ?? 1) !== 1}
@@ -858,61 +953,6 @@
                 />
               {/each}
             </details>
-          </div>
-          <h3 class="material-title">
-            <span class="family">
-              <span
-                class="edge-sample"
-                style:border-radius={Math.min(chosen.radius || 0, 50) + '%'}
-                style:border-color={chosen.stroke || '#222'}
-              ></span>Edges
-            </span>
-            {#if chosen.radius || chosen.border}
-              <button
-                class="append"
-                on:click={() =>
-                  edit({ radius: 0, border: 0, stroke: undefined })}
-              >
-                Reset edges
-              </button>
-            {/if}
-          </h3>
-          <div class="position">
-            <ValueSlider
-              spec={{ label: 'Corners', min: 0, max: 50, unit: '%' }}
-              value={chosen.radius || 0}
-              onValue={(radius) => edit({ radius })}
-            />
-            <ValueSlider
-              spec={{ label: 'Border', min: 0, max: 50, unit: 'px' }}
-              value={chosen.border || 0}
-              onValue={(border) => edit({ border })}
-            />
-            {#if chosen.border}
-              <label>
-                Border color<input
-                  type="color"
-                  aria-label="Border color"
-                  value={chosen.stroke || '#ffffff'}
-                  on:input={(e) => edit({ stroke: e.currentTarget.value })}
-                />
-              </label>
-            {/if}
-            {#if filled > 1}<button
-                class="quiet"
-                on:click={() => {
-                  for (const m of items)
-                    if (m)
-                      Object.assign(m, {
-                        radius: chosen.radius || 0,
-                        border: chosen.border || 0,
-                        stroke: chosen.stroke || '#ffffff',
-                      });
-                  update();
-                }}
-              >
-                Apply edges to all photos
-              </button>{/if}
           </div>
         {/if}
       </div>
@@ -1388,6 +1428,35 @@
   }
   .append:hover {
     text-decoration: underline;
+  }
+  .edges {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    margin: 0 0 10px;
+  }
+  .edges button {
+    display: grid;
+    gap: 6px;
+    justify-items: center;
+    padding: 8px 0;
+    font: var(--caption);
+    min-width: 0;
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .edges button[aria-pressed='true'] {
+    border-color: var(--ink);
+    background: var(--surface);
+  }
+  .edge-icon {
+    width: 23px;
+    height: 18px;
+    background: currentColor;
+  }
+  .edge-icon.outlined {
+    background: none;
+    border: 2px solid currentColor;
   }
   .edge-sample {
     width: 17px;

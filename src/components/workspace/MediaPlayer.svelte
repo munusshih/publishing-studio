@@ -1,4 +1,6 @@
 <script>
+  import { samplePosition } from '../../lib/layout-menu.js';
+  import { displayFaces } from '../../lib/lettering.js';
   import { automaticLabels, shapes, setLetters } from '../../lib/lettering.js';
   import { detailNames } from '../../lib/marks.js';
   import { sizeOf, axes, fitShot } from '../../lib/size.js';
@@ -437,7 +439,22 @@
     } else load();
   }
   onMount(() => {
-    ready = true;
+    if (
+      !thumbnail ||
+      publication.slides.length <= 20 ||
+      !window.IntersectionObserver
+    ) {
+      ready = true;
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        ready = entry.isIntersecting;
+      },
+      { rootMargin: '280px' },
+    );
+    observer.observe(canvas);
+    return () => observer.disconnect();
   });
   onDestroy(() => {
     clearTimeout(thumbnailTimer);
@@ -480,7 +497,11 @@
       }
       frames = result;
       lastFrame = -1;
-      await result.seek(initial);
+      const preview =
+        thumbnail && publication.slides.length > 20 && item.motion !== 'freeze'
+          ? samplePosition(item) * durationOf(item)
+          : initial;
+      await result.seek(preview);
       if (v !== version) return;
       if (thumbnail) {
         frames.destroy();
@@ -561,8 +582,10 @@
 
 <div class="media-player" class:thumbnail>
   <canvas
-    width={dimensions.width}
-    height={dimensions.height}
+    width={thumbnail && publication.slides.length > 20 ? 216 : dimensions.width}
+    height={thumbnail && publication.slides.length > 20
+      ? Math.round((216 * dimensions.height) / dimensions.width)
+      : dimensions.height}
     bind:this={canvas}
     class:edit={!!onEdit}
     class:textHover={!!hot}
@@ -599,6 +622,8 @@
       class="type-editor"
       class:serif={hot?.typeface === 'serif'}
       class:mono={hot?.typeface === 'mono'}
+      style:font-family={displayFaces[hot?.typeface]}
+      style:font-weight={displayFaces[hot?.typeface] ? 'normal' : undefined}
       bind:this={input}
       aria-label={editor.key.startsWith('layer')
         ? 'Text layer on canvas'

@@ -254,7 +254,7 @@ try {
   await panel('Media');
   await page.getByText('Hidden in this layout').waitFor();
   await panel('Layout');
-  await page.getByRole('button', { name: 'Slideshow', exact: true }).click();
+  await page.getByRole('button', { name: 'Photo edit', exact: true }).click();
   await page
     .getByLabel('Layout style', { exact: true })
     .selectOption('sequence');

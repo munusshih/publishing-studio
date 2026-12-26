@@ -9,6 +9,7 @@ import {
   withType,
   hasTitle,
 } from './choreography.js';
+import { composeStudy, studies } from './studies.js';
 import { editions, composeEdition } from './editions.js';
 import { printMotion } from './print-motion.js';
 import { drawGallery } from './gallery.js';
@@ -62,7 +63,7 @@ export const layouts = {
     ],
   },
   shuffle: {
-    name: 'Flip grid',
+    name: 'Grid cuts',
     cycle: true,
     frames: [
       [0, 0, 540, 675],
@@ -74,7 +75,7 @@ export const layouts = {
   fan: { name: 'Fan', cycle: true, frames: [page] },
   helix: { name: 'Helix', cycle: true, frames: [page] },
   echo: { name: 'Echo', cycle: true, frames: [page] },
-  shutters: { name: 'Shutters', cycle: true, frames: [page] },
+  shutters: { name: 'Steps', cycle: true, frames: [page] },
   ...Object.fromEntries(
     Object.entries(motionNames).map(([id, name]) => [
       id,
@@ -183,6 +184,38 @@ function gridFrames(layout, o) {
 export function layerSize(i, total) {
   return total <= 1 ? 76 : Math.round(38 + (i / (total - 1)) * 62);
 }
+// Capture implicit sizes before changing stack order or item count. A
+// layer must not jump in size when its neighbour moves or is deleted.
+export function pinLayers(slide) {
+  if (slide.layout !== 'layers') return;
+  const items = slide.materials || [];
+  items.forEach((item, i) => {
+    if (item) item.layerSize ??= layerSize(i, items.length);
+  });
+}
+export function addFrontLayers(slide, from) {
+  if (slide.layout !== 'layers' || !from) return from;
+  const items = slide.materials;
+  const added = items.splice(from);
+  added.forEach((item, i) => {
+    if (item)
+      item.layerSize ??= Math.max(
+        22,
+        Math.min(56, (items[0]?.layerSize ?? 76) - 12) - i * 5,
+      );
+  });
+  items.unshift(...added.reverse());
+  return 0;
+}
+export function duplicateLayer(slide, i) {
+  const items = slide.materials;
+  if (slide.layout !== 'layers' || !items[i] || items.length >= 20) return;
+  pinLayers(slide);
+  const copy = structuredClone(items[i]);
+  copy.layerSize = Math.max(5, Math.round(copy.layerSize * 0.8));
+  copy.layerX = copy.layerY = 0;
+  items.splice(i, 0, copy);
+}
 export function framesOf(slide) {
   const o = optionsOf(slide);
   const count = slide.materials?.length || 0;
@@ -238,7 +271,8 @@ export function fitOf(slide, index) {
     slide.materials?.[index]?.fit ||
     (slide.layout === 'center' ||
     (slide.layout === 'layers' &&
-      (index < slide.materials.length - 1 || slide.materials.length === 1)) ||
+      (slide.materials[index]?.layerSize ??
+        layerSize(index, slide.materials.length)) < 100) ||
     (slide.layout === 'overlay' && index === 0) ||
     (slide.layout === 'inset' && index === 1)
       ? 'contain'
@@ -252,7 +286,36 @@ export function renderFit(slide, index, w, h, sw, sh) {
   const mode = fitOf(slide, index);
   if (slot?.fit || slot?.browserFrame || mode === 'contain') return mode;
   const mismatch = (w * sh) / (h * sw);
-  return mismatch > 2.12 || mismatch < 0.42 ? 'contain' : mode;
+  return mismatch > 1.78 || mismatch < 0.45 ? 'contain' : mode;
+}
+
+// Release a tight crop continuously. A changing plate must never pop from
+// cover to contain in a single frame. Manual Fit, Fill and Zoom stay exact.
+export function photoScale(
+  slide,
+  i,
+  w,
+  h,
+  sw,
+  sh,
+  fit = renderFit(slide, i, w, h, sw, sh),
+) {
+  const m = slide.materials[i];
+  const low = Math.min(w / sw, h / sh),
+    high = Math.max(w / sw, h / sh);
+  let scale = fit === 'contain' ? low : high;
+  if (
+    fit === 'contain' &&
+    !m.fit &&
+    !m.browserFrame &&
+    fitOf(slide, i) === 'cover' &&
+    low > 0
+  ) {
+    const limit = w / sw > h / sh ? 1.78 : 1 / 0.45;
+    const t = Math.max(0, Math.min(1, (high / low - limit) / 0.72));
+    scale = low * (1 + (limit - 1) * (1 - t * t * (3 - 2 * t)));
+  }
+  return scale * (m.zoom || 1);
 }
 export function isMoving(content, slide) {
   return (
@@ -293,6 +356,7 @@ export function moveMaterial(slide, from, to) {
     to >= Math.max(items.length, framesOf(slide).length)
   )
     return false;
+  pinLayers(slide);
   while (items.length <= to) items.push(null);
   if (items[to] === null) [items[from], items[to]] = [null, items[from]];
   else items.splice(to, 0, items.splice(from, 1)[0]);
@@ -303,7 +367,20 @@ export function putMaterial(slide, index, asset) {
   slide.materials ||= [];
   while (slide.materials.length < index) slide.materials.push(null);
   const first = !slide.materials.some(Boolean);
+  const previous = slide.materials[index];
   slide.materials[index] = asset ? { assetId: asset.id } : null;
+  if (previous && asset) {
+    for (const key of [
+      'radius',
+      'border',
+      'stroke',
+      'layerX',
+      'layerY',
+      'layerSize',
+      'rotation',
+    ])
+      if (previous[key] != null) slide.materials[index][key] = previous[key];
+  }
   if (first && asset?.duration && slide.duration == null)
     slide.duration = Math.min(12, Math.max(3, Math.ceil(asset.duration)));
 }
@@ -519,9 +596,9 @@ function ease(x) {
   return p * p * p * (p * (6 * p - 15) + 10);
 }
 
-export function placements(slide, t) {
+export function placements(slide, t, canvas = formats.feed) {
   const o = optionsOf(slide);
-  const shots = compose(slide, t, o);
+  const shots = compose(slide, t, o, canvas);
   if (
     !o.direction ||
     ['iris', 'slices', 'shutters', 'gallery', 'reel', 'pan'].includes(
@@ -542,7 +619,7 @@ export function placements(slide, t) {
     (slide.layout === 'domino' && o.axis);
   return reversePath(shots, flipY);
 }
-function compose(slide, t, o) {
+function compose(slide, t, o, canvas) {
   const size = (o.size ?? 100) / 100,
     spread = (o.spread ?? 100) / 100;
   if (slide.layout === 'layers')
@@ -612,7 +689,9 @@ function compose(slide, t, o) {
   if (Object.hasOwn(editions, slide.layout)) {
     const part = Math.min(0.78, (slide.transition ?? 1.16) / beatSeconds);
     const push = linear || glide ? travel : ease(1 - (1 - phase) / part);
-    const list = composeEdition(slide.layout, at, n, current, travel, push, o);
+    const list = Object.hasOwn(studies, slide.layout)
+      ? composeStudy(slide.layout, at, current, n, travel, push, o, canvas)
+      : composeEdition(slide.layout, at, n, current, travel, push, o, canvas);
     list[0].typeBeat = {
       i,
       p: slide.layout === 'broadside' ? travel : push,
@@ -752,7 +831,7 @@ export function drawLayout(
       ...drawKinetic(ctx, slide, background, t, size),
       ...drawLayers(ctx, slide, background, size),
     ];
-  const shots = placements(slide, t);
+  const shots = placements(slide, t, size);
   const gallery = shots[0]?.offset !== undefined || shots[0]?.quad;
   const typeBeat = shots[0]?.typeBeat || {
     i: gallery ? 0 : shots[0]?.i || 0,
@@ -778,6 +857,7 @@ export function drawLayout(
       s.crop = JSON.stringify([
         slide.materials[s.i],
         slide.gap,
+        slide.layout,
         size.width,
         size.height,
       ]);
@@ -860,7 +940,7 @@ function drawMaterial(
   ctx,
   slide,
   sources,
-  { i, frame, pan, angle, edge, mask, circle },
+  { i, frame, pan, angle, edge, mask, circle, polygon },
 ) {
   const source = sources[i];
   if (!source) return;
@@ -878,6 +958,12 @@ function drawMaterial(
     (source.videoHeight || source.naturalHeight || source.height) *
     (1 - (item.trim || 0));
   ctx.save();
+  if (polygon) {
+    ctx.beginPath();
+    for (const pt of polygon) ctx.lineTo(...pt);
+    ctx.closePath();
+    ctx.clip();
+  }
   if (circle) {
     ctx.beginPath();
     ctx.arc(...circle, 0, 2 * Math.PI);
@@ -893,9 +979,17 @@ function drawMaterial(
     ctx.rotate(angle);
     ctx.translate(-left - width / 2, -top - height / 2);
   }
-  if (edge) {
+  if (edge && !item.border) {
     ctx.fillStyle = '#fbfaf7';
-    ctx.fillRect(x - edge, y - edge, w + 2 * edge, h + 2 * edge);
+    ctx.beginPath();
+    ctx.roundRect(
+      x - edge,
+      y - edge,
+      w + 2 * edge,
+      h + 2 * edge,
+      item.radius ? (Math.min(w, h) * item.radius) / 100 + edge : 0,
+    );
+    ctx.fill();
   }
   if (item.browserFrame && item.website?.url) {
     [x, y, w, h] = browserWindow(
@@ -906,10 +1000,9 @@ function drawMaterial(
     );
   }
   const fit = renderFit(slide, i, w, h, sw, sh);
-  let scale = (fit === 'contain' ? Math.min : Math.max)(w / sw, h / sh);
+  let scale = photoScale(slide, i, w, h, sw, sh, fit);
   let fx = item.x ?? 0.5,
     fy = item.y ?? 0.5;
-  scale *= item.zoom || 1;
   if (pan !== undefined && fit === 'cover' && !item.browserFrame)
     scale = Math.max(scale, ((o.zoom ?? 110) / 100) * Math.max(w / sw, h / sh));
   const dw = sw * scale,

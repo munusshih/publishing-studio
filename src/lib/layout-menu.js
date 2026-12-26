@@ -8,9 +8,18 @@ const families = [
     'Layers',
     { layers: 'Free layers', overlay: 'First on top', inset: 'Second on top' },
   ],
-  ['Grid', { columns: 'Split', rows: 'Stack', trio: 'Trio', grid: 'Four' }],
   [
-    'Slideshow',
+    'Grid',
+    {
+      columns: 'Split',
+      rows: 'Stack',
+      trio: 'Trio',
+      grid: 'Four',
+      shuffle: 'Moving grid',
+    },
+  ],
+  [
+    'Photo edit',
     {
       sequence: 'Cuts',
       cadence: 'Photo edit',
@@ -23,14 +32,21 @@ const families = [
     { carousel: 'Horizontal', vertical: 'Vertical', strip: 'Filmstrip' },
   ],
   ['3D gallery', { gallery: 'Portraits', reel: 'Wide reel' }],
-  ['Panels', { shutters: 'Slide', slices: 'Split shift' }],
-  ['Reveal', { gate: 'Gatefold', iris: 'Circle' }],
+  ['Panels', { shutters: 'Stepped wipe', slices: 'Split shift' }],
+  ['Reveal', { gate: 'Gatefold', iris: 'Window' }],
 ];
 
 export const typeSection = ['Text only', ['wordRoll', 'splitType', 'typeLoop']];
 export const layoutSections = [
   typeSection,
   ['Compose', ['full', 'layers', 'sequence']],
+  [
+    'Type in motion',
+    ['headline', 'interleaf', 'programme', 'footnote', 'placard'],
+  ],
+  ['On a path', ['sundial', 'eight', 'pendulum', 'rail', 'perimeter']],
+  ['Graphic cuts', ['diagonal', 'corner', 'punch', 'elbow', 'bookmark']],
+  ['Photo walls', ['cross', 'salon', 'quilt', 'horizon', 'atlas']],
   ['Posters', ['folio', 'specimen', 'catalogue']],
   ['Image and type', ['byline', 'proof', 'broadside']],
   ['Transitions', ['gate', 'passage', 'mount', 'shutters']],
@@ -42,7 +58,7 @@ export const layoutSections = [
   ['In depth', ['orbit', 'drum', 'helix']],
   ['Cards', ['fan', 'deck', 'echo']],
   ['Rotation', ['spiral', 'bloom', 'pivot']],
-  ['Grids', ['columns', 'shuffle', 'domino', 'weave']],
+  ['Grids', ['columns', 'domino', 'weave']],
   ['Titles', ['poster', 'chapter', 'ticker']],
 ];
 
@@ -60,26 +76,20 @@ export function menuSections(slide, assets, all) {
   const items = (slide.materials || []).filter(Boolean);
   const n = items.length;
   const current = familyOf(slide.layout).root;
-  const isWeb =
-    items[0] && assets.find((a) => a.id === items[0].assetId)?.website;
+  const website = assets.some((a) => a.website && a.id === items[0]?.assetId);
   const grid = n === 3 ? 'trio' : n >= 4 ? 'grid' : 'columns';
   // Favor layouts that use the whole selection without empty slots.
   const suggested =
     n === 1
       ? ['full', 'layers', 'folio', 'sequence', 'poster', 'specimen']
-      : [
-          'passage',
-          'carousel',
-          n > 4 ? 'shuffle' : 'columns',
-          'orbit',
-          'folio',
-          'layers',
-        ];
+      : ['rail', 'carousel', 'columns', 'orbit', 'headline', 'layers'];
+  if (website)
+    suggested.sort((a, b) => Number(b === 'layers') - Number(a === 'layers'));
   const groups = all ? layoutSections : [['', suggested]];
   const variant = (root) => {
     if (current === root) return slide.layout;
-    if (root === 'layers' && isWeb) return 'overlay';
-    if (root === 'columns') return grid;
+
+    if (root === 'columns') return n > 4 ? 'shuffle' : grid;
     if (root === 'sequence') return n === 1 ? 'pan' : 'cadence';
     return root;
   };
@@ -140,8 +150,8 @@ export const descriptions = {
   shuffle: 'Replace one tile at a time in a grid.',
   domino: 'Six tiles turn over in a wave.',
   weave: 'Three columns move in opposite directions.',
-  iris: 'A circle opens or closes to change the image.',
-  shutters: 'Panels move together with a slight delay.',
+  iris: 'A rectangular window opens from a point you choose.',
+  shutters: 'An advancing stepped edge reveals a still image.',
   slices: 'Wider strips ease into place at different times.',
   poster: 'Frame each photo with a title and caption.',
   chapter: 'Alternate photos with full-screen text.',
@@ -152,8 +162,14 @@ export const descriptions = {
 export function samplePosition(item) {
   const end = beatsOf(item)[0]?.end || 1;
   if (['chapter', 'broadside'].includes(item.layout)) return 0.5 * end;
+  if (item.layout === 'cadence') return beatsOf(item)[1]?.start || 0;
+  if (item.layout === 'punch') return 0.72 * end;
   if (
     ![
+      'diagonal',
+      'corner',
+      'elbow',
+      'bookmark',
       'gate',
       'mount',
       'passage',

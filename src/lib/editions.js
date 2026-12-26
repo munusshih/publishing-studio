@@ -1,7 +1,12 @@
 // Each design is a pure function of its current beat. The same placements
 // are used for direct manipulation, thumbnails, playback and video export.
+import { studies, studyTitles } from './studies.js';
 export const editions = {
-  cadence: ['Photo edit', 'Cut between a hero, a pair and a mounted print.'],
+  ...studies,
+  cadence: [
+    'Photo edit',
+    'Alternate full photographs with a changing print on a fixed margin.',
+  ],
   folio: [
     'Folio',
     'A still masthead above a sliding plate and a running caption.',
@@ -34,6 +39,7 @@ export const editions = {
   lightbox: ['Light table', 'Move from an overview to one enlarged image.'],
 };
 export const editorial = new Set([
+  ...studyTitles,
   'folio',
   'catalogue',
   'specimen',
@@ -49,7 +55,7 @@ const seq = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 const offsetAt = (k, n) => ((k % n) + n) % n;
-export function composeEdition(id, at, n, k, travel, p, o) {
+export function composeEdition(id, at, n, k, travel, p, o, canvas) {
   const m = o.margin ?? 44,
     b = 1080 - 2 * m,
     g = o.gap ?? 16,
@@ -67,15 +73,25 @@ export function composeEdition(id, at, n, k, travel, p, o) {
     }));
   switch (id) {
     case 'cadence': {
-      if (n < 2 || k % 3 === 0) return [{ i: at(0), frame: page }];
-      if (k % 3 === 1)
-        return [
-          rect(at(0), m, m, (b - g) / 2, 1350 - 2 * m),
-          rect(at(1), 540 + g / 2, m + 194, (b - g) / 2, 1156 - 2 * m),
-        ];
-      return [center(at(0), 540, 675, b * 0.86, 1030)];
+      if (n < 2 || k % 4 === 0) return [{ i: at(0), frame: page }];
+      // One subject per cut. The print changes scale and registration
+      // with the rhythm, with a full-bleed hero every fourth beat.
+      const pose = k % 4;
+      if (pose === 1) return [center(at(0), 540, 675, b, 1350 - m * 2)];
+      const w = (b - g) * (pose === 2 ? 0.66 : 0.8);
+      return [
+        rect(
+          at(0),
+          pose === 2 ? 1080 - m - w : m,
+          (1350 - 1.14 * w) / 2,
+          w,
+          w * 1.14,
+        ),
+      ];
     }
     case 'folio':
+      if (canvas && canvas.width / canvas.height > 1.18)
+        return plate(390, m, 690 - m, 1350 - m * 2);
       return plate(m, 255, b, 945);
     case 'catalogue':
       return [
