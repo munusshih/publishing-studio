@@ -14,6 +14,8 @@ export async function exportImage(
 ) {
   if (mediaLayout(slide))
     return exportMaterial(content, slide, resolveAsset, type, time, progress);
+  const { checkFonts, embedFonts } = await import('./display-fonts.js');
+  await checkFonts(content, [slide]);
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;left:-20000px;top:0;pointer-events:none';
   document.body.append(host);
@@ -37,7 +39,7 @@ export async function exportImage(
       width: preview.root.offsetWidth,
       height: preview.root.offsetHeight,
       pixelRatio: 1,
-      skipFonts: true,
+      fontEmbedCSS: embedFonts(content, slide) || ' ',
       filter: (node) =>
         !node.dataset?.editor && node !== preview.backgroundCanvas,
       style: { transform: 'none' },

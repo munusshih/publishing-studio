@@ -35,6 +35,7 @@ try {
   const saved = () => saves.getByText(/^Autosaved( on Mac)?$/).waitFor();
   const state = () => JSON.parse(fs.readFileSync(join(dir, 'project.json')));
   assert.deepEqual(await (await fetch(url + 'ready')).json(), { ready: true });
+  assert.equal((await fetch(url + 'fonts', { method: 'POST' })).status, 403);
   assert.equal(
     (await fetch(url + 'reveal-project', { method: 'POST' })).status,
     403,
@@ -357,7 +358,20 @@ try {
     await layer.press('Enter');
   }
   assert.equal(await field('Typeface').count(), 0);
-  await field('Layer typeface').selectOption('serif');
+  const fontSearch = field('Search fonts');
+  const initialFont = await btn('Layer typeface').innerText();
+  await btn('Layer typeface').click();
+  await fontSearch.fill('Fraunces Italic');
+  await fontSearch.press('ArrowDown');
+  await btn('Favorite Fraunces Italic').click();
+  await fontSearch.press('Escape');
+  assert.equal(await btn('Layer typeface').innerText(), initialFont);
+  await btn('Layer typeface').click();
+  await field('Font collection').selectOption('Favorites');
+  assert.equal(await btn('Fraunces Italic').count(), 1);
+  await field('Font collection').selectOption('All fonts');
+  await fontSearch.fill('serif italic');
+  await fontSearch.press('Enter');
   await btn('Layer both').click();
   await field('Layer stroke color hex').fill('#1030FF');
   await field('Layer stroke color hex').press('Enter');

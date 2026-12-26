@@ -1,3 +1,4 @@
+import { installedFonts } from './fonts.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { choose, render, reveal, showInFinder } from './export.mjs';
@@ -315,6 +316,10 @@ const server = createServer(async (req, res) => {
       }
     }
     if (req.headers.origin !== 'http://' + host) return send(res, 403);
+    if (req.method === 'POST' && path === 'fonts') {
+      res.setHeader('Cache-Control', 'no-store');
+      return send(res, 200, await installedFonts());
+    }
     if (req.method === 'POST' && path === 'choose')
       return send(res, 200, await choose());
     if (req.method === 'POST' && path === 'reveal-project') {

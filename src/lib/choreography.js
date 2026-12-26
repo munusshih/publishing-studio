@@ -1,6 +1,7 @@
 import { fitLimit, letters, pen, drawLetters, tracking } from './lettering.js';
 import { labelMark, ruleMark, fontStyle, visibleMark } from './marks.js';
 export { typeColor } from './lettering.js';
+import { studyTitles } from './studies.js';
 import { editorial } from './editions.js';
 import { axes } from './size.js';
 import { stripTransition, optionsOf } from './layout-options.js';
@@ -322,6 +323,12 @@ export function arrange(id, at, n, p, o = {}) {
     }
   }
 }
+
+export const supportsCaption = (layout) =>
+  studyTitles.has(layout) ||
+  ['chapter', 'poster', 'folio', 'catalogue', 'proof', 'byline'].includes(
+    layout,
+  );
 
 export function hasTitle(s) {
   return !!(optionsOf(s).showTitle ?? withType(s.layout));

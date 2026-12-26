@@ -1,12 +1,7 @@
+import { fontFamily } from './fonts.js';
 import { axes } from './size.js';
 import { optionsOf } from './layout-options.js';
-import {
-  letters,
-  pen,
-  drawLetters,
-  displayFaces,
-  tracking,
-} from './lettering.js';
+import { letters, pen, drawLetters, tracking } from './lettering.js';
 
 // Automatically numbered labels remain live until their text is overridden.
 // The editor and renderer use the same rectangles and canvas coordinates.
@@ -56,8 +51,8 @@ export function labelStyle(slide, key, base) {
   return style;
 }
 export function fontStyle(face, size) {
-  if (Object.hasOwn(displayFaces, face))
-    return size + 'px "' + displayFaces[face] + '", sans-serif';
+  if (face && !['sans', 'serif', 'mono'].includes(face))
+    return size + 'px "' + fontFamily(face) + '", sans-serif';
   if (face === 'mono') return size + 'px monospace';
   return face === 'serif'
     ? 'italic ' + size + 'px Georgia,serif'

@@ -1,5 +1,5 @@
 <script>
-  import { fontReady } from '../../lib/display-fonts.js';
+  import { prepareFonts } from '../../lib/display-fonts.js';
   import { studyTitles } from '../../lib/studies.js';
   import { textOnly } from '../../lib/kinetic.js';
   import { sizeOf } from '../../lib/size.js';
@@ -144,6 +144,7 @@
   // Decode each distinct asset once, then share small stills across every layout.
   onMount(() => {
     let closed = false;
+    const fontReady = prepareFonts(publication, slide);
     if (lettering || !count || slide.layout === 'project' || !slide.layout) {
       fontReady.then(() => {
         if (!closed) {

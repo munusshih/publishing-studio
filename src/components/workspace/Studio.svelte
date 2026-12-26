@@ -698,9 +698,16 @@
             onAdd={addArtwork}
           />
         </svelte:fragment>
-        <svelte:fragment slot="text">
+        <svelte:fragment slot="text" let:fontTrial>
           <Carousel
-            {publication}
+            publication={fontTrial
+              ? {
+                  ...publication,
+                  slides: publication.slides.map((s, i) =>
+                    i === selected ? fontTrial : s,
+                  ),
+                }
+              : publication}
             {selected}
             {tick}
             {resolveAsset}
@@ -722,7 +729,7 @@
             onAssetDrop={addArtwork}
           />
         </svelte:fragment>
-        <svelte:fragment slot="styles">
+        <svelte:fragment slot="styles" let:fontPicker>
           {#if activeArtwork}
             <ArtworkInspector
               artwork={activeArtwork}
@@ -731,6 +738,7 @@
             />
           {:else}
             <SlideStyleInspector
+              {fontPicker}
               library={projectLibrary}
               {resolveAsset}
               {publication}
@@ -762,6 +770,7 @@
   />
   <ExportDialog
     {publication}
+    {slide}
     {error}
     format={slide ? outputType(publication, slide) : 'jpg'}
     {exportTime}

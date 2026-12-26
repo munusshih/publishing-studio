@@ -22,9 +22,7 @@ export function outputType(content, slide) {
 }
 
 export async function loadFrames(canvas, content, slide, resolveAsset) {
-  await (
-    await import('./display-fonts.js')
-  ).fontReady;
+  await (await import('./display-fonts.js')).prepareFonts(content, slide);
   const ctx = canvas.getContext('2d', { alpha: false });
   let background = resolveAppearance(content, slide).background;
   // Enrich the render copy without editing the saved source.

@@ -1,5 +1,7 @@
 <script>
-  import { typeColor, displayFaces } from '../../lib/lettering.js';
+  import FontPicker from './FontPicker.svelte';
+  export let target;
+  import { typeColor } from '../../lib/lettering.js';
   import Ink from './Ink.svelte';
   import ValueSlider from './ValueSlider.svelte';
   export let value, onPatch;
@@ -17,32 +19,13 @@
 </script>
 
 <div class="letters" role="group" aria-label={name + ' style'}>
-  <label class="face">
-    Font
-    <select
-      aria-label={name === 'Text' ? 'Typeface' : name + ' typeface'}
-      style:font-family={displayFaces[value.typeface] ||
-        (value.typeface === 'serif'
-          ? 'Georgia,serif'
-          : value.typeface === 'mono'
-            ? 'monospace'
-            : 'Arial,sans-serif')}
-      style:font-style={italic && value.typeface === 'serif'
-        ? 'italic'
-        : 'normal'}
-      value={value.typeface || 'sans'}
-      on:change={(e) => onPatch({ typeface: e.currentTarget.value })}
-    >
-      <option value="sans">Grotesk</option><option value="serif">
-        {italic ? 'Serif italic' : 'Serif'}
-      </option><option value="mono">Mono</option>
-      {#if italic}{#each Object.entries(displayFaces) as [id, label]}<option
-            value={id}
-          >
-            {label}
-          </option>{/each}{/if}
-    </select>
-  </label>
+  <FontPicker
+    name={name === 'Text' ? 'Typeface' : name + ' typeface'}
+    {target}
+    value={value.typeface || 'sans'}
+    template={!italic}
+    onPick={(typeface) => onPatch({ typeface })}
+  />
   <slot />
   <div class="stroke">
     Color
@@ -112,22 +95,17 @@
     container-type: inline-size;
     font: var(--control);
   }
-  .face,
   .stroke,
   .modes,
   button {
     display: flex;
     align-items: center;
   }
-  .face,
   .stroke {
     min-height: var(--control-height);
     justify-content: space-between;
   }
-  .face select {
-    width: var(--field-width);
-    min-width: 0;
-  }
+
   .modes {
     gap: 2px;
     margin: 5px 0 4px;

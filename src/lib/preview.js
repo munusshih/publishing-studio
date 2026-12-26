@@ -1,3 +1,4 @@
+import { fontFamily } from './fonts.js';
 import { pen } from './lettering.js';
 import { resolveAppearance } from './appearance.js';
 import { renderArtwork } from './artwork.js';
@@ -13,6 +14,9 @@ export async function mountPreview(
   { scaled = true } = {},
 ) {
   props = { ...props, settings: resolveAppearance(props.content, props.slide) };
+  await (
+    await import('./display-fonts.js')
+  ).prepareFonts(props.content, props.slide);
   const size = props.content.canvas || formats[props.format],
     root = element('div', 'composition');
   const colors = palettes[props.settings.palette] || palettes.paper;
@@ -21,6 +25,7 @@ export async function mountPreview(
     serif: 'Georgia, serif',
     mono: '"Courier New", monospace',
   };
+  const family = (key) => fonts[key] || '"' + fontFamily(key) + '"';
   root.style.width = `${size.width}px`;
   root.style.height = `${size.height}px`;
   root.style.setProperty(
@@ -32,7 +37,7 @@ export async function mountPreview(
   root.style.setProperty('--type-scale', props.settings.typeScale);
   root.style.setProperty('--font-weight', props.settings.fontWeight);
   root.style.setProperty('--text-align', props.settings.textAlign);
-  root.style.setProperty('--template-font', fonts[props.settings.font]);
+  root.style.setProperty('--template-font', family(props.settings.font));
   host.replaceChildren(root);
   let observer;
   if (scaled) {
@@ -57,7 +62,7 @@ export async function mountPreview(
       const style = props.slide.lettering?.[key];
       if (style) {
         const paint = pen({ ink: props.settings.textColor, ...style });
-        if (style.typeface) node.style.fontFamily = fonts[style.typeface];
+        if (style.typeface) node.style.fontFamily = family(style.typeface);
         node.style.color = paint.outline ? 'transparent' : paint.color;
         node.style.caretColor = paint.color;
         if (paint.weight) {

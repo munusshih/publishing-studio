@@ -5,7 +5,13 @@
   import { Folder, FolderOpen, Check, Download, X } from 'lucide-svelte';
   import { outputType } from 'studio/lib/frames.js';
   import { durationOf } from 'studio/lib/layouts.js';
+  import { unavailable } from 'studio/lib/display-fonts.js';
+  import { missingMessage } from 'studio/lib/font-use.js';
   export let publication, selected, time;
+  let missingFonts = [],
+    checking = false,
+    requestId = 0;
+  $: affected = missingFonts.filter((row) => slides.includes(row.slide));
   let dialog,
     scope = 'all',
     format = 'mp4',
@@ -25,7 +31,11 @@
   $: batch = scope === 'all';
   $: slides = batch ? publication.slides : [publication.slides[selected]];
   $: missing = slides.flatMap((s, i) =>
-    s.materials?.some(Boolean) || s.backdrop || s.motionText?.trim()
+    s.materials?.some(Boolean) ||
+    s.backdrop ||
+    s.motionText?.trim() ||
+    s.textCards?.length ||
+    s.textLayers?.some((layer) => layer.text?.trim())
       ? []
       : [two(batch ? i + 1 : selected + 1)],
   );
@@ -48,6 +58,15 @@
     error = '';
     cancelled = false;
     dialog.showModal();
+    const id = ++requestId;
+    checking = true;
+    missingFonts = [];
+    unavailable(publication, publication.slides).then((result) => {
+      if (id === requestId) {
+        missingFonts = result;
+        checking = false;
+      }
+    });
   }
   async function request(path, body = {}) {
     const r = await fetch('./' + path, {
@@ -220,6 +239,9 @@
         />About {estimate}
         {batch ? 'for videos combined' : 'for ' + seconds + ' seconds'}{/if}
     </p>
+    {#if affected.length}<p role="alert">
+        {missingMessage(publication, affected)}
+      </p>{/if}
     {#if missing.length}<p role="alert">
         Add material to {missing.length > 1 ? 'slides' : 'slide'}
         {missing.join(', ')} before exporting.
@@ -274,7 +296,10 @@
       <button class="quiet" disabled={picking} on:click={() => dialog.close()}>
         Cancel
       </button>
-      <button disabled={picking || !!missing.length} on:click={run}>
+      <button
+        disabled={picking || checking || !!missing.length || !!affected.length}
+        on:click={run}
+      >
         <Download size={15} />{batch
           ? 'Export all'
           : 'Export ' + format.toUpperCase()}

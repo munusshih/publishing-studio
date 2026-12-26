@@ -1,3 +1,4 @@
+import { validFace } from './fonts.js';
 import { findLibraryAsset, artworkDefaults } from './asset-library.js';
 import { textOnly, initialCards } from './kinetic.js';
 import { mediaLayout, validateLayout } from './layouts.js';
@@ -265,7 +266,7 @@ export function validate(p, maxSlides = 20) {
   if (
     !p.settings ||
     !['paper', 'ink'].includes(p.settings.palette) ||
-    !['sans', 'serif', 'mono'].includes(p.settings.font) ||
+    !validFace(p.settings.font) ||
     !['cover', 'contain'].includes(p.settings.fit)
   )
     throw new Error('Invalid settings.');
@@ -288,7 +289,7 @@ function validateAppearance(settings) {
       settings.typeScale > 1.2)
   )
     throw new Error('Invalid text size.');
-  if (settings.font && !['serif', 'sans', 'mono'].includes(settings.font))
+  if (settings.font && !validFace(settings.font))
     throw new Error('Invalid typeface.');
   if (
     settings.fontWeight !== undefined &&

@@ -135,7 +135,7 @@
                 Automatic
               </button>{/if}
           </div>
-          <Lettering value={style} {name} onPatch={patch}>
+          <Lettering target={key} value={style} {name} onPatch={patch}>
             <ValueSlider
               name={name + ' size'}
               spec={{ label: 'Size', min: 20, max: 220, unit: '%' }}

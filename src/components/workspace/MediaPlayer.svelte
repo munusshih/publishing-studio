@@ -479,11 +479,23 @@
     publication.settings,
   ]);
   $: if (ready && (signature || appearance)) refresh(signature, appearance);
+  import { slideFaces } from '../../lib/font-use.js';
+  import { prepareFonts } from '../../lib/display-fonts.js';
+  let loadedType = '';
   let loadedMoving = false,
     loadedSignature = '',
     thumbnailTimer;
   function refresh(next) {
     if (loadedSignature === next && frames && !thumbnail) {
+      // Undo and version restores can introduce a face the picker never loaded.
+      const type = JSON.stringify(slideFaces(publication, slide));
+      if (type !== loadedType) {
+        loadedType = type;
+        const current = frames;
+        prepareFonts(publication, slide).then(() => {
+          if (frames === current && loadedType === type) restyle(slide);
+        });
+      }
       // Keep the current beat and decoded sources when the canvas changes.
       // Setting width/height clears the bitmap, so redraw after the DOM update.
       if (
@@ -556,6 +568,7 @@
     time = initial;
     try {
       const item = structuredClone(slide);
+      loadedType = JSON.stringify(slideFaces(publication, item));
       const result = await loadFrames(canvas, publication, item, resolveAsset);
       if (v !== version) {
         result.destroy();

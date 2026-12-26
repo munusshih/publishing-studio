@@ -1,4 +1,8 @@
 <script>
+  import { setContext } from 'svelte';
+  import FontPicker from './FontPicker.svelte';
+  export let fontPicker;
+  setContext('fontPicker', fontPicker);
   import { AlignLeft, AlignCenter, AlignRight } from 'lucide-svelte';
   import { themes, resolveAppearance } from '../../lib/appearance.js';
   import Lettering from './Lettering.svelte';
@@ -91,21 +95,13 @@
         </option>{/each}
     </select>
   </label>
-  <label class="field">
-    Typeface<select
-      style:font-family={settings.font === 'serif'
-        ? 'Georgia'
-        : settings.font === 'sans'
-          ? 'Arial'
-          : 'Courier'}
-      value={settings.font}
-      on:change={(e) => apply({ font: e.currentTarget.value })}
-    >
-      <option value="serif">Georgia</option><option value="sans">
-        Arial
-      </option><option value="mono">Courier</option>
-    </select>
-  </label>
+  <FontPicker
+    target="font"
+    name="Typeface"
+    value={settings.font}
+    template
+    onPick={(font) => apply({ font })}
+  />
   <label class="field">
     Text size <span class="range-value">
       {Math.round(settings.typeScale * 100)}%
@@ -160,6 +156,7 @@
         </select>
       </label>
       <Lettering
+        target={field}
         name="Element"
         value={appearance}
         italic={false}

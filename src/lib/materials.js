@@ -91,6 +91,7 @@ export async function exportMaterial(
   const size = sizeOf(content);
   canvas.width = size.width;
   canvas.height = size.height;
+  await (await import('./display-fonts.js')).checkFonts(content, [slide]);
   const frames = await loadFrames(canvas, content, slide, resolveAsset);
   try {
     if (format === 'mp4') {

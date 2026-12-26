@@ -2,8 +2,13 @@
   import AlignVerticalJustifyStart from 'lucide-svelte/icons/align-vertical-justify-start';
   import AlignVerticalJustifyCenter from 'lucide-svelte/icons/align-vertical-justify-center';
   import AlignVerticalJustifyEnd from 'lucide-svelte/icons/align-vertical-justify-end';
-  import { studyTitles } from '../../lib/studies.js';
-  import { hasTitle, titleOf, withType } from '../../lib/choreography.js';
+
+  import {
+    hasTitle,
+    titleOf,
+    withType,
+    supportsCaption,
+  } from '../../lib/choreography.js';
   import {
     optionsOf,
     textControls,
@@ -43,12 +48,7 @@
       : hasTitle(slide)
         ? titleOf({ ...slide, projectTitle: publication.title })
         : '';
-  $: caption =
-    (studyTitles.has(slide.layout) ||
-      ['chapter', 'poster', 'folio', 'catalogue', 'proof', 'byline'].includes(
-        slide.layout,
-      )) &&
-    slide.materials[index];
+  $: caption = supportsCaption(slide.layout) && slide.materials[index];
 
   // One active target owns the style, size and position controls.
   $: mark = details[slide.layout]?.includes(selectedType);
@@ -213,6 +213,7 @@
       </label>
     {/if}
     <Lettering
+      target={active}
       name={free ? 'Layer' : 'Text'}
       value={style}
       mixed={kinetic && !free && alternating(slide.layout)}

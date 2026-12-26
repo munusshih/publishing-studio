@@ -1,6 +1,11 @@
 <script>
   import { sizeOf } from '../../lib/size.js';
-  export let publication;
+  import { unavailable } from '../../lib/display-fonts.js';
+  import { missingMessage } from '../../lib/font-use.js';
+  export let publication, slide;
+  let missingFonts = [],
+    checking = false,
+    request = 0;
   $: size = sizeOf(publication);
   import Dialog from './Dialog.svelte';
   import { Download, Check } from 'lucide-svelte';
@@ -20,6 +25,15 @@
   export function showModal() {
     selected = format;
     dialog.showModal();
+    const id = ++request;
+    missingFonts = [];
+    checking = true;
+    unavailable(publication, publication.slides).then((result) => {
+      if (request === id) {
+        missingFonts = result;
+        checking = false;
+      }
+    });
   }
   export function close() {
     dialog.close();
@@ -38,7 +52,9 @@
   <div class="export-choices">
     <button
       class="quiet export-choice"
-      disabled={busy}
+      disabled={busy ||
+        checking ||
+        missingFonts.some((row) => row.slide === slide)}
       on:click={() => onDownload(selected)}
     >
       <Download size={18} /><span>
@@ -48,7 +64,7 @@
       </span>
     </button><button
       class="quiet export-choice"
-      disabled={busy}
+      disabled={busy || checking || !!missingFonts.length}
       on:click={onExport}
     >
       <Download size={18} /><span>
@@ -56,6 +72,9 @@
       </span>
     </button>
   </div>
+  {#if missingFonts.length}<p role="alert">
+      {missingMessage(publication, missingFonts)}
+    </p>{/if}
   {#if error}<p role="alert">{error}</p>{:else if progress}<p
       class="subtle"
       role="status"

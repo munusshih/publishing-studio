@@ -72,6 +72,33 @@ try {
   const saves = page.locator('summary[aria-label="Save and history"]');
   await saves.getByText('Saved to Shared').waitFor();
   const originalRevision = revision;
+  const templateFont = page.getByRole('button', {
+    name: 'Typeface',
+    exact: true,
+  });
+  const queryFont = page.getByLabel('Search fonts', { exact: true });
+  const headlineFont = () =>
+    getComputedStyle(
+      document.querySelector('.preview-viewport [data-editable=headline]'),
+    ).fontFamily;
+  const originalFamily = await page.evaluate(headlineFont);
+  await templateFont.click();
+  await queryFont.fill('fraunces');
+  await queryFont.press('ArrowDown');
+  await page.waitForFunction(() =>
+    getComputedStyle(
+      document.querySelector('.preview-viewport [data-editable=headline]'),
+    ).fontFamily.includes('SocialFont-fraunces'),
+  );
+  await queryFont.press('Escape');
+  await page.waitForFunction(
+    (previous) =>
+      getComputedStyle(
+        document.querySelector('.preview-viewport [data-editable=headline]'),
+      ).fontFamily === previous,
+    originalFamily,
+  );
+  assert.equal(revision, originalRevision);
   const picker = page.getByRole('dialog', { name: 'Projects', exact: true });
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await picker.locator('[aria-current="page"]').waitFor();
@@ -572,7 +599,11 @@ async function reproduceWordRoll(page, slides, click) {
     if (!(await field('Layer X').isVisible())) await position.click();
     await set('Layer X', String(x));
     await set('Layer Y', String(y));
-    if (face) await field('Layer typeface').selectOption(face);
+    if (face) {
+      await click('Layer typeface');
+      await field('Search fonts').fill('serif italic');
+      await field('Search fonts').press('Enter');
+    }
   }
   await click('Layout');
   if (!(await field('Row height value').isVisible()))

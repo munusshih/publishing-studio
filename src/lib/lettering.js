@@ -1,10 +1,7 @@
 // Text styles are independent of the string. Old files use the original
 // outline rhythm until a member chooses another treatment.
-export const displayFaces = {
-  instrument: 'Instrument Serif',
-  barlow: 'Barlow Condensed',
-  space: 'Space Grotesk',
-};
+import { validFace } from './fonts.js';
+export { validFace };
 // Tight display faces need less negative tracking than the system fonts.
 // Keep the same spacing for measurement, drawing and on-canvas editing.
 export function tracking(face, fallback) {
@@ -16,11 +13,10 @@ export function tracking(face, fallback) {
     case 'space':
       return -0.046;
     default:
-      return fallback;
+      return ['sans', 'serif', 'mono'].includes(face) ? fallback : 0;
   }
 }
-export const validFace = (face) =>
-  ['sans', 'serif', 'mono'].includes(face) || Object.hasOwn(displayFaces, face);
+
 export const cardKey = (key) => /^card(?:[0-9]|1[0-9])$/.test(key);
 export const templateFields = {
   headline: 'Headline',

@@ -128,6 +128,25 @@
   let preview = null,
     player,
     all = false;
+  import { setContext } from 'svelte';
+  import { trialFont, slideFaces } from '../../lib/font-use.js';
+  let audition = null;
+  const fontPicker = {
+    get local() {
+      return library.local;
+    },
+    used: () => [
+      ...new Set(publication.slides.flatMap((s) => slideFaces(publication, s))),
+    ],
+    preview: (choice) => {
+      audition = choice ? { ...choice, id: slide.id } : null;
+    },
+  };
+  setContext('fontPicker', fontPicker);
+  $: fontTrial =
+    audition && audition.id === slide.id
+      ? trialFont(slide, audition.target, audition.key)
+      : null;
   $: local = library.local;
   $: slide = publication.slides[selected];
   $: if (connected && !opening && !panel)
@@ -727,7 +746,7 @@
           </div>
         </aside>
       {/if}
-      {#if !mediaLayout(slide)}<slot name="text" />{:else}
+      {#if !mediaLayout(slide)}<slot name="text" {fontTrial} />{:else}
         <section
           class="stage"
           aria-label="Preview"
@@ -748,7 +767,7 @@
                     }
                   : publication}
                 onBackground={preview || all ? null : selectBackground}
-                slide={preview || slide}
+                slide={fontTrial || preview || slide}
                 {resolveAsset}
                 onEdit={preview || all ? null : adjust}
                 onSelect={selectOnCanvas}
@@ -812,7 +831,7 @@
                 : null}
               {onFiles}
             />{/if}
-          {#if !mediaLayout(slide)}<slot name="styles" />{/if}
+          {#if !mediaLayout(slide)}<slot name="styles" {fontPicker} />{/if}
         {/key}
       </aside>
     </main>{/if}
