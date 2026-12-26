@@ -61,7 +61,15 @@ try {
     await saves.click();
     await btn('Show in Finder').click();
     await btn('Show in Finder').waitFor({ state: 'hidden' });
-    assert.deepEqual(reveals.at(-1), ['POST', new URL(page.url()).search]);
+    assert.deepEqual(reveals.at(-1), [
+      'POST',
+      await page.evaluate(() =>
+        document.querySelector('meta[name=social-project]')?.content
+          ? '?project=' +
+            document.querySelector('meta[name=social-project]').content
+          : '',
+      ),
+    ]);
   };
   await reveal();
   await page.locator('.controls input[type=file]').setInputFiles(files);
@@ -72,7 +80,7 @@ try {
   await btn('Layout').click();
   const selectLayout = (name, value) =>
     page.getByLabel(name, { exact: true }).selectOption(value);
-  assert.equal(await page.locator('.card').count(), 6);
+  assert.equal(await page.locator('.card').count(), 9);
   for (const selector of [
     '.card canvas',
     '.tile .thumbnail',
@@ -90,6 +98,7 @@ try {
   await btn('Carousel').click();
   await saves.getByText('Preview only').waitFor();
   assert.equal(await page.getByLabel('Direction', { exact: true }).count(), 0);
+  if (!(await btn('Motion').isVisible())) await btn('Layout').click();
   await btn('Motion').click();
   await selectLayout('Direction', '3');
   assert.equal(
@@ -100,13 +109,15 @@ try {
   await selectLayout('Layout style', 'strip');
   await btn('Cancel').click();
   await btn('All layouts').click();
-  assert.equal(await page.locator('.card').count(), 24);
+  assert.equal(await page.locator('.card').count(), 47);
   await btn('3D gallery').click();
+  if (!(await btn('Motion').isVisible())) await btn('Layout').click();
   await btn('Motion').click();
   await selectLayout('Direction', '2');
   await btn('Layout').click();
   await selectLayout('Layout style', 'reel');
   await selectLayout('Layout style', 'gallery');
+  if (!(await btn('Motion').isVisible())) await btn('Layout').click();
   await btn('Motion').click();
   assert.equal(
     await page.getByLabel('Direction', { exact: true }).inputValue(),
@@ -115,8 +126,11 @@ try {
   await btn('Layout').click();
   for (const name of Object.values(motionNames)) {
     if (name === 'Split shift') {
-      await btn('Shutters').click();
+      await btn('Panels').click();
       await selectLayout('Layout style', 'slices');
+    } else if (name === 'Iris') {
+      await btn('Reveal').click();
+      await selectLayout('Layout style', 'iris');
     } else await btn(name).click();
     await btn('Apply layout').waitFor();
   }
@@ -138,6 +152,7 @@ try {
   await setValue('Background margin', 64);
   await btn('Layout').click();
   await setValue('Angle', 43);
+  if (!(await btn('Motion').isVisible())) await btn('Layout').click();
   await btn('Motion').click();
   await field('Slide duration').selectOption('6');
   await page.getByText('Shot timing', { exact: false }).first().click();
@@ -147,6 +162,7 @@ try {
   assert.deepEqual(state(), before);
   await btn('Orbit 3D').click();
   await setValue('Angle', 57);
+  if (!(await btn('Motion').isVisible())) await btn('Layout').click();
   await btn('Motion').click();
   await field('Rotation').selectOption('1');
   await btn('Layout').click();
@@ -169,6 +185,7 @@ try {
   await btn('Title at bottom').click();
   await saved();
   assert.equal(state().publication.slides[0].layoutOptions.orbit.titleY, 460);
+  if (!(await btn('Motion').isVisible())) await btn('Layout').click();
   await btn('Motion').click();
   assert.equal(await field('Rotation').inputValue(), '1');
   await btn('Reset movement').click();
@@ -231,6 +248,66 @@ try {
   await btn('Orbit 3D').click();
   assert.equal(await field('Angle value').inputValue(), '57');
   await btn('Cancel').click();
+  // Try the lettering without overwriting the previous title, photos or crop.
+  await btn('Media').click();
+  await field('Crop position').selectOption('Top right');
+  await saved();
+  const cropped = state().publication.slides[0].materials;
+  assert.equal(cropped[0].x, 1);
+  assert.equal(cropped[0].y, 0);
+  await btn('Layout').click();
+  for (const name of ['Word roll', 'Split type', 'Type loop']) {
+    await btn(name).click();
+    await btn('Apply layout').click();
+    await btn('Edit card 1').click();
+    const card = field('Text card on canvas');
+    await card.fill('一起');
+    await card.press('Enter');
+    await btn('Layout').click();
+  }
+  await btn('Text').click();
+  await btn('Add card').click();
+  await field('Text card on canvas').fill('Studio');
+  await field('Text card on canvas').press('Enter');
+  await btn('Move card 1 down').click();
+  await btn('Remove card 1').click();
+  const layer = field('Text layer on canvas');
+  for (const label of ['Open studio', '18:30']) {
+    await btn('Add text').click();
+    await layer.fill(label);
+    await layer.press('Enter');
+  }
+  await field('Layer typeface').selectOption('serif');
+  await saved();
+  const typed = state().publication.slides[0];
+  assert.deepEqual(typed.materials, cropped);
+  assert.equal(typed.textCards[0], '一起');
+  assert.equal(typed.textCards.at(-1), 'Studio');
+  assert.deepEqual(
+    typed.textLayers.map((l) => l.text),
+    ['Open studio', '18:30'],
+  );
+  assert.equal(typed.textLayers[1].typeface, 'serif');
+  await page.reload();
+  await saved();
+  await btn('Text').click();
+  await btn('Edit text layer 1').click();
+  assert.equal(await layer.inputValue(), 'Open studio');
+  await layer.press('Enter');
+  const startY = 0.5 + typed.textLayers[0].y / 1350;
+  await point(0.5, startY);
+  await page.mouse.down();
+  await point(0.6, startY + 0.1);
+  await page.mouse.up();
+  await saved();
+  assert.ok(state().publication.slides[0].textLayers[0].x > 60);
+  await btn('Layout').click();
+  if (!(await btn('Poster').isVisible())) await btn('All layouts').click();
+  await btn('Poster').click();
+  await btn('Apply layout').click();
+  await saved();
+  assert.deepEqual(state().publication.slides[0].materials, cropped);
+  assert.equal(state().publication.slides[0].motionText, 'A day in the studio');
   // Opening a picker is reversible, even with a stalled storage provider.
   const picker = page.getByRole('dialog', { name: 'Projects', exact: true });
   const projects = btn('Projects');
@@ -350,7 +427,8 @@ try {
   await btn('New project').click();
   await page.getByLabel('Project name').fill('Second project');
   await btn('Create').click();
-  await page.waitForURL(/project=/);
+  await page.waitForURL(/\/desk\/[a-f0-9]{8}#/);
+  await page.reload();
   await saved();
   await reveal();
   await btn('Reuse a material').click();
@@ -359,7 +437,13 @@ try {
   await page.locator('.material img').first().waitFor();
   await saved();
   const next = await page.evaluate(
-    async () => await (await fetch('./draft' + location.search)).json(),
+    async () =>
+      await (
+        await fetch(
+          './draft?project=' +
+            document.querySelector('meta[name=social-project]').content,
+        )
+      ).json(),
   );
   assert.equal(next.publication.assets.length, 1);
   assert.equal(fs.readdirSync(join(dir, 'assets')).length, 2);
@@ -394,8 +478,14 @@ try {
     (
       await page.evaluate(
         async () =>
-          (await (await fetch('./draft' + location.search)).json()).publication
-            .slides[0],
+          (
+            await (
+              await fetch(
+                './draft?project=' +
+                  document.querySelector('meta[name=social-project]').content,
+              )
+            ).json()
+          ).publication.slides[0],
       )
     ).backdrop;
   assert.equal((await readPaper()).cycles, 2);
@@ -442,7 +532,7 @@ try {
   await saved();
   await projects.click();
   await picker.getByText(originalTitle, { exact: true }).click();
-  await page.waitForURL((url) => !url.searchParams.has('project'));
+  await page.waitForURL((url) => url.pathname === '/desk/home');
   await saved();
   assert.deepEqual(state(), savedDraft);
   const sizeMenu = page.locator('summary[aria-label="Canvas size"]');
@@ -606,10 +696,50 @@ try {
   assert.equal(await warned(), true);
   await page.unroute(endpoint);
   await btn('Save as separate project').click();
-  await page.waitForURL((url) => url.searchParams.has('project'));
+  await page.waitForURL((url) => /^\/desk\/[a-f0-9]{8}$/.test(url.pathname));
   await saved();
   assert.equal(state().revision, latest);
   assert.equal(await warned(), false);
+  // Clean routes point back to the same private project and never authorize a fresh client.
+  const clean = page.url();
+  assert.equal((await fetch(clean)).status, 404);
+  await page.reload();
+  await saved();
+  await btn('Layout').click();
+  await btn('All layouts').click();
+  await field('Layout category').selectOption({ label: 'Posters' });
+  assert.equal(await page.locator('.card').count(), 3);
+  await field('Layout category').selectOption({ label: 'Compose' });
+  await btn('Layers').click();
+  await btn('Apply layout').click();
+  await btn('Media').click();
+  await setValue('Corners', 17);
+  await setValue('Border', 12);
+  await btn('Apply edges to all photos').click();
+  await setValue('Rotation', -12);
+  await btn('Add layer').click();
+  await page.locator('.controls input[type=file]').setInputFiles(files[0]);
+  await page.locator('.material img').nth(2).waitFor();
+  await saved();
+  await page.reload();
+  await saved();
+  const layered = await page.evaluate(
+    async () =>
+      (
+        await (
+          await fetch(
+            './draft?project=' +
+              document.querySelector('meta[name=social-project]').content,
+          )
+        ).json()
+      ).publication.slides[0],
+  );
+  assert.equal(layered.layout, 'layers');
+  assert.equal(layered.materials[0].rotation, -12);
+  assert.equal(layered.materials[1].border, 12);
+  assert.equal(layered.materials[1].radius, 17);
+  assert.equal(layered.materials.length, 3);
+  assert.equal(page.url(), clean);
   assert.deepEqual(errors, []);
   console.log(
     'Verified isolated desk, real material gallery, preview cancellation, typing, canvas controls, reload, cross-project reuse, slow picker dismissal, offline retry, search, favorites, rename, duplication and return.',

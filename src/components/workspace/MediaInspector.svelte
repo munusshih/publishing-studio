@@ -3,11 +3,12 @@
     cycleStart,
     framesOf,
     mediaLayout,
-    fitOf,
+    layerSize,
     setLayout,
     putMaterial,
     moveMaterial,
   } from '../../lib/layouts.js';
+  import { textOnly } from '../../lib/kinetic.js';
   import MotionControls from './MotionControls.svelte';
   import { setOptions } from '../../lib/layout-options.js';
   import BackgroundControls from './BackgroundControls.svelte';
@@ -18,6 +19,14 @@
   import Motion from 'lucide-svelte/icons/clapperboard';
   import Palette from 'lucide-svelte/icons/palette';
   import { familyOf, layoutHint } from '../../lib/layout-menu.js';
+  import LayoutGlyph from './LayoutGlyph.svelte';
+  import PositionPicker from './PositionPicker.svelte';
+  import Maximize from 'lucide-svelte/icons/maximize';
+  import Crop from 'lucide-svelte/icons/crop';
+  import Scan from 'lucide-svelte/icons/scan';
+  import RefreshCw from 'lucide-svelte/icons/refresh-cw';
+  import AppWindow from 'lucide-svelte/icons/app-window';
+  import ChevronDown from 'lucide-svelte/icons/chevron-down';
   import LayoutGallery from './LayoutGallery.svelte';
   import MediaLibrary from './MediaLibrary.svelte';
   export let library;
@@ -81,9 +90,9 @@
   let browsingAt = 0;
   async function startPreview(candidate) {
     const pane = root?.closest('.controls');
+    panel = 'Layout';
     if (candidate && pane && !preview) browsingAt = pane.scrollTop;
     const returning = preview && !candidate;
-    if (!candidate) panel = 'Layout';
     adjusting = !!candidate;
     preview = candidate;
     await tick();
@@ -126,10 +135,15 @@
   const tabs = [
     ['Materials', 'Media', Images, 'Add, reorder and crop'],
     ['Layout', 'Layout', LayoutGrid, 'Choose and adjust a layout'],
-    ['Type', 'Text', Type, 'Titles and captions'],
-    ['Motion', 'Motion', Motion, 'Movement and timing'],
+    ['Type', 'Text', Type, 'Text layers and captions'],
+
     ['Backdrop', 'Backdrop', Palette, 'Background color, image or video'],
   ];
+  let selectedType = '';
+  export function focusType(key) {
+    selectedType = key;
+  }
+  $: inLayout = panel === 'Layout' || panel === 'Motion';
   function adjustLayout() {
     adjusting = true;
     top();
@@ -221,6 +235,7 @@
     : slide.backdrop?.assetId;
   $: chosen = items[index];
   $: current = publication.assets.find((a) => a.id === chosen?.assetId);
+  $: site = current?.website || chosen?.website;
   $: filled = items.slice(0, count).filter(Boolean).length;
   function update() {
     onChange();
@@ -246,7 +261,11 @@
       if (trialAsset && !publication.assets.some((a) => a.id === trialAsset.id))
         publication.assets.push(structuredClone(trialAsset));
       Object.assign(slide, choice);
-    } else setLayout(slide, id);
+    } else setLayout(slide, id, publication.title);
+    if (textOnly(slide)) {
+      panel = 'Type';
+      selectedType = 'card0';
+    }
     index = 0;
     adjusting = true;
     top();
@@ -261,7 +280,11 @@
     update();
   }
   function choose(asset) {
-    if (!asset && cycleStart(slide) >= 0 && index >= cycleStart(slide)) {
+    if (
+      !asset &&
+      (slide.layout === 'layers' ||
+        (cycleStart(slide) >= 0 && index >= cycleStart(slide)))
+    ) {
       slide.materials.splice(index, 1);
       index = Math.max(0, Math.min(index, slide.materials.length - 1));
     } else putMaterial(slide, index, asset);
@@ -271,6 +294,10 @@
   function sourceDetails(material, asset, layout, i, count) {
     if (i >= count && asset) return 'Hidden in this layout';
     const parts = [];
+    if (layout === 'layers')
+      parts.push(
+        i === 0 ? 'Front' : i === count - 1 ? 'Back' : 'Layer ' + (i + 1),
+      );
     if (layout === 'overlay') parts.push(i === 0 ? 'Foreground' : 'Background');
     if (!asset) return parts.join(' / ');
     if (material.hero) parts.push('Hero');
@@ -295,10 +322,12 @@
       {#each tabs as [tab, label, icon, hint]}
         {@const locked = !!preview && (tab === 'Materials' || tab === 'Type')}
         <button
-          aria-pressed={panel === tab}
+          aria-label={label}
+          class:secondary={tab === 'Type' || tab === 'Backdrop'}
+          aria-pressed={panel === tab || (tab === 'Layout' && inLayout)}
           title={locked
             ? 'Apply or cancel the preview to edit ' + label.toLowerCase()
-            : hint}
+            : label + ' / ' + hint}
           disabled={locked}
           on:click={() => showTab(tab)}
         >
@@ -307,7 +336,7 @@
             size={18}
             strokeWidth={panel === tab ? 2 : 1.6}
           />
-          {label}
+          {#if tab === 'Materials' || tab === 'Layout'}{label}{/if}
         </button>
       {/each}
     </div>
@@ -329,22 +358,46 @@
         </p>{/if}
     {/if}
   {/if}
-  <div class="section" hidden={mediaLayout(slide) && panel !== 'Layout'}>
-    {#if mediaLayout(slide) && panel === 'Layout'}
+  <div class="section" hidden={mediaLayout(slide) && !inLayout}>
+    {#if mediaLayout(slide) && inLayout}
       <div class="current-layout">
         <h3 title={layoutHint(design)}>
-          {familyOf(design.layout).name}
-          <button
-            class="adjust"
-            aria-expanded={adjusting}
-            aria-label="Adjust layout"
-            on:click={() => (adjusting = !adjusting)}
-          >
-            <SlidersHorizontal size={15} />
-            {adjusting ? 'Hide settings' : 'Adjust'}
-          </button>
+          <span class="family">
+            <LayoutGlyph
+              family={familyOf(design.layout).root}
+              size={18}
+            />{familyOf(design.layout).name}
+          </span>
+          <span class="layout-actions">
+            <button
+              class="adjust"
+              aria-expanded={adjusting && panel === 'Layout'}
+              aria-label="Adjust layout"
+              on:click={() => {
+                adjusting = panel === 'Motion' || !adjusting;
+                panel = 'Layout';
+                top();
+              }}
+            >
+              <SlidersHorizontal size={15} />
+              Adjust
+            </button>
+            <button
+              class="adjust"
+              aria-expanded={panel === 'Motion'}
+              on:click={() => showTab(panel === 'Motion' ? 'Layout' : 'Motion')}
+            >
+              <Motion size={15} />Motion
+            </button>
+          </span>
         </h3>
-        {#if adjusting}
+        {#if textOnly(design) && !preview}<button
+            class="words"
+            on:click={() => showTab('Type')}
+          >
+            <Type size={15} />Edit text cards
+          </button>{/if}
+        {#if adjusting && panel === 'Layout'}
           <LayoutControls
             slide={design}
             onVariant={tryVariant}
@@ -353,7 +406,7 @@
         {/if}
       </div>
     {/if}
-    {#if allowProject}
+    {#if allowProject && (!mediaLayout(slide) || panel !== 'Motion')}
       <h3>
         Slide format<button
           class="text-layout"
@@ -412,268 +465,423 @@
         {publication}
         bind:index
         {onType}
+        bind:selectedType
         onChange={update}
       />
-    {/if}
-    <div class="section material-section" hidden={panel !== 'Materials'}>
-      <h3>
-        <span>Media</span>
-        <small>
-          {filled} / {count}
-        </small>
-        {#if cycleStart(slide) >= 0 && items.length < 20 && index < items.length}
-          <button
-            class="append"
-            aria-label="Add material"
-            on:click={() => select(items.length)}
-          >
-            <Plus size={14} /> Add
-          </button>
-        {/if}
-      </h3>
-      <div
-        class="materials"
-        bind:this={list}
-        role="list"
-        aria-label="Ordered materials"
-      >
-        {#each Array(Math.max(count, items.length, index + 1)) as _, i}
-          {@const asset = publication.assets.find(
-            (a) => a.id === items[i]?.assetId,
-          )}
-          {@const detail = sourceDetails(
-            items[i],
-            asset,
-            slide.layout,
-            i,
-            count,
-          )}
-          {#if i < count || asset || i === index}
-            <div
-              class="material"
-              data-row={i}
-              role="listitem"
-              draggable={!!asset}
-              class:dragging={dragged === i}
-              class:before={dropAt === i && (dragged > i || dragged === -1)}
-              class:after={dropAt === i && dragged >= 0 && dragged < i}
-              on:dragstart={(e) => startDrag(e, i)}
-              on:dragend={endDrag}
-              on:dragover={(e) => hover(e, i)}
-              on:dragleave={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget)) dropAt = -1;
-              }}
-              on:drop|preventDefault={(e) => drop(e, i)}
-              class:active={i === index}
-              class:unused={i >= count && !!asset}
-            >
-              <button
-                class="handle"
-                disabled={!asset}
-                aria-label={'Reorder material ' + (i + 1)}
-                title="Drag to move or use the up and down keys"
-                on:keydown={(e) => keyMove(e, i)}
-                on:pointerdown={(e) => touchStart(e, i)}
-                on:pointermove={touchMove}
-                on:pointercancel={(e) => {
-                  if (touchId === e.pointerId) endDrag();
-                }}
-                on:pointerup={(e) => {
-                  if (e.pointerId === touchId) move(dragged, dropAt);
-                }}
-              >
-                <GripVertical size={15} />
-              </button>
-              <button
-                class="source"
-                aria-label={'Select material ' + (i + 1)}
-                aria-pressed={i === index}
-                on:click={() => select(i)}
-              >
-                {#if asset}
-                  {#if asset.type === 'video/mp4'}<video
-                      muted
-                      playsinline
-                      preload="metadata"
-                      src={resolveAsset(asset)}
-                    ></video>
-                  {:else}<img
-                      src={resolveAsset(asset)}
-                      alt=""
-                      draggable="false"
-                    />{/if}
-                {:else}<span class="placeholder"><Plus size={14} /></span>{/if}
-                <span class="source-name">
-                  <strong>
-                    {asset?.website
-                      ? asset.originalName?.replace(/\.mp4$/i, '') ||
-                        new URL(asset.website.url).hostname
-                      : asset?.originalName || asset?.name || 'Add material'}
-                  </strong>
-                  {#if detail}<small>{detail}</small>{/if}
-                </span>
-              </button>
-              {#if i !== index && (asset || chosen)}
-                <button
-                  title={'Swap with material ' + (index + 1)}
-                  aria-label={'Swap materials ' +
-                    (index + 1) +
-                    ' and ' +
-                    (i + 1)}
-                  class="icon-button swap"
-                  on:click={() => swap(i)}
-                >
-                  <ArrowUpDown size={15} />
-                </button>
-              {:else if asset}
-                <button
-                  class="icon-button"
-                  aria-label="Remove material"
-                  title="Remove material"
-                  on:click={() => choose(null)}
-                >
-                  <X size={14} />
-                </button>
-              {/if}
-            </div>
-          {/if}
-        {/each}
-      </div>
-      <span class="sr-only" aria-live="polite">{announcement}</span>
-
-      <h3 class="material-title">
-        {current ? 'Replace selected' : 'Add media'}
-      </h3>
-      <div class="actions">
-        <button class="quiet" on:click={() => picker.click()}>
-          <Upload size={14} />Upload
-        </button>
-        {#if onWebsite}
-          <button
-            class="quiet"
-            on:click={() =>
-              onWebsite(index, current?.website || chosen?.website)}
-          >
-            <Globe size={14} />Website
-          </button>{/if}
-        <button
-          class="quiet"
-          title="Reuse a material"
-          aria-label="Reuse a material"
-          on:click={() => libraryDialog.open()}
-        >
-          <Images size={15} />Reuse
-        </button>
-      </div>
-      <input
-        bind:this={picker}
-        type="file"
-        multiple
-        hidden
-        accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
-        on:change={(e) => {
-          onFiles([...e.currentTarget.files], index);
-          e.currentTarget.value = '';
-        }}
-      />
-      {#if current && index < count}
-        {#if current.website || chosen.website}
-          <label class="option">
-            Browser frame<input
-              type="checkbox"
-              checked={!!chosen.browserFrame}
-              on:change={(e) => edit({ browserFrame: e.currentTarget.checked })}
-            />
-          </label>
-        {/if}
-      {/if}
-      {#if chosen?.website && !current?.website}<p class="hint">
-          {new URL(chosen.website.url).hostname} requires sign-in. Showing the saved
-          image.
-        </p>{/if}
-      {#if panel === 'Materials'}
-        <MediaLibrary
-          bind:this={libraryDialog}
-          {library}
+      {#if !textOnly(slide)}
+        <LayoutGallery
+          lettering
+          {slide}
           {publication}
           {resolveAsset}
-          onPick={choose}
+          {preview}
+          onPick={pickLayout}
+          onPreview={startPreview}
         />
       {/if}
-      {#if !current}
-        <small>
-          Choose an image, GIF or video{onWebsite
-            ? ' or capture a website'
-            : ''}.
-        </small>
-      {/if}
-      {#if current && index < count}
-        {#if slide.layout === 'overlay' && index > 0}
-          <label class="option">
-            Show this shot alone
-            <input
-              type="checkbox"
-              checked={!!chosen.solo}
-              on:change={(e) => edit({ solo: e.currentTarget.checked })}
-            />
-          </label>
-          {#if !chosen.solo && !slide.fullHeight}<label>
-              Move foreground to bottom <input
-                type="checkbox"
-                checked={!!chosen.dockBottom}
-                on:change={(e) => edit({ dockBottom: e.currentTarget.checked })}
-              />
-            </label>{/if}
-        {/if}
-        <h3 class="material-title">
-          Crop {#if (chosen.x ?? 0.5) !== 0.5 || (chosen.y ?? 0.5) !== 0.5 || (chosen.zoom ?? 1) !== 1}
+    {/if}
+    {#if textOnly(slide) && panel === 'Materials'}
+      <h3>Text only</h3>
+      <button class="words" on:click={() => showTab('Type')}>
+        <Type size={16} />Edit text cards
+      </button>
+      <p class="hint">
+        Choose a photo layout to show media. Your existing media stays on this
+        slide.
+      </p>
+      <button class="quiet words" on:click={() => showTab('Layout')}>
+        <LayoutGrid size={16} />Change layout
+      </button>
+    {:else}
+      <div class="section material-section" hidden={panel !== 'Materials'}>
+        <h3>
+          <span>Media</span>
+          <small>
+            {filled} / {count}
+          </small>
+          {#if (slide.layout === 'layers' || cycleStart(slide) >= 0) && items.length < 20 && index < items.length}
             <button
               class="append"
-              on:click={() => edit({ x: 0.5, y: 0.5, zoom: 1 })}
+              aria-label={slide.layout === 'layers'
+                ? 'Add layer'
+                : 'Add material'}
+              on:click={() => select(items.length)}
             >
-              Reset crop
+              <Plus size={14} />
+              {slide.layout === 'layers' ? 'Add layer' : 'Add'}
             </button>
           {/if}
         </h3>
-        <div class="fit segments">
-          {#each [['contain', 'Fit'], ['cover', 'Fill']] as [fit, label]}
-            <button
-              aria-pressed={fitOf(slide, index) === fit}
-              on:click={() => edit({ fit })}
-            >
-              {label}
-            </button>
+        {#if slide.layout === 'layers'}<p class="hint">
+            Drag a layer on the canvas. The first row is on top.
+          </p>{/if}
+        <div
+          class="materials"
+          bind:this={list}
+          role="list"
+          aria-label="Ordered materials"
+        >
+          {#each Array(Math.max(count, items.length, index + 1)) as _, i}
+            {@const asset = publication.assets.find(
+              (a) => a.id === items[i]?.assetId,
+            )}
+            {@const detail = sourceDetails(
+              items[i],
+              asset,
+              slide.layout,
+              i,
+              count,
+            )}
+            {#if i < count || asset || i === index}
+              <div
+                class="material"
+                data-row={i}
+                role="listitem"
+                draggable={!!asset}
+                class:dragging={dragged === i}
+                class:before={dropAt === i && (dragged > i || dragged === -1)}
+                class:after={dropAt === i && dragged >= 0 && dragged < i}
+                on:dragstart={(e) => startDrag(e, i)}
+                on:dragend={endDrag}
+                on:dragover={(e) => hover(e, i)}
+                on:dragleave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget)) dropAt = -1;
+                }}
+                on:drop|preventDefault={(e) => drop(e, i)}
+                class:active={i === index}
+                class:unused={i >= count && !!asset}
+              >
+                <button
+                  class="handle"
+                  disabled={!asset}
+                  aria-label={'Reorder material ' + (i + 1)}
+                  title="Drag to move or use the up and down keys"
+                  on:keydown={(e) => keyMove(e, i)}
+                  on:pointerdown={(e) => touchStart(e, i)}
+                  on:pointermove={touchMove}
+                  on:pointercancel={(e) => {
+                    if (touchId === e.pointerId) endDrag();
+                  }}
+                  on:pointerup={(e) => {
+                    if (e.pointerId === touchId) move(dragged, dropAt);
+                  }}
+                >
+                  <GripVertical size={15} />
+                </button>
+                <button
+                  class="source"
+                  aria-label={'Select material ' + (i + 1)}
+                  aria-pressed={i === index}
+                  on:click={() => select(i)}
+                >
+                  {#if asset}
+                    {#if asset.type === 'video/mp4'}<video
+                        muted
+                        playsinline
+                        preload="metadata"
+                        src={resolveAsset(asset)}
+                      ></video>
+                    {:else}<img
+                        src={resolveAsset(asset)}
+                        alt=""
+                        draggable="false"
+                      />{/if}
+                  {:else}<span class="placeholder">
+                      <Plus size={14} />
+                    </span>{/if}
+                  <span class="source-name">
+                    <strong>
+                      {asset?.website
+                        ? asset.originalName?.replace(/\.mp4$/i, '') ||
+                          new URL(asset.website.url).hostname
+                        : asset?.originalName || asset?.name || 'Add material'}
+                    </strong>
+                    {#if detail}<small>{detail}</small>{/if}
+                  </span>
+                </button>
+                {#if i !== index && (asset || chosen)}
+                  <button
+                    title={'Swap with material ' + (index + 1)}
+                    aria-label={'Swap materials ' +
+                      (index + 1) +
+                      ' and ' +
+                      (i + 1)}
+                    class="icon-button swap"
+                    on:click={() => swap(i)}
+                  >
+                    <ArrowUpDown size={15} />
+                  </button>
+                {:else if asset}
+                  <button
+                    class="icon-button"
+                    aria-label="Remove material"
+                    title="Remove material"
+                    on:click={() => choose(null)}
+                  >
+                    <X size={14} />
+                  </button>
+                {/if}
+              </div>
+            {/if}
           {/each}
         </div>
+        <span class="sr-only" aria-live="polite">{announcement}</span>
 
-        <div class="position">
-          {#if fitOf(slide, index) === 'contain'}<label>
-              Extend edges<input
-                type="checkbox"
-                checked={chosen.extend || false}
-                on:change={(e) => edit({ extend: e.currentTarget.checked })}
-              />
-            </label>{/if}
-          <ValueSlider
-            spec={{ label: 'Zoom', min: 100, max: 200, unit: '%' }}
-            value={Math.round((chosen.zoom ?? 1) * 100)}
-            onValue={(v) => edit({ zoom: v / 100 })}
-          />
-          {#each ['x', 'y'] as key}
-            <ValueSlider
-              spec={{
-                label: key === 'x' ? 'Horizontal' : 'Vertical',
-                min: 0,
-                max: 100,
-                unit: '%',
-              }}
-              value={Math.round((chosen[key] ?? 0.5) * 100)}
-              onValue={(v) => edit({ [key]: v / 100 })}
-            />
-          {/each}
+        <h3 class="material-title">
+          {site
+            ? 'Website recording'
+            : current
+              ? 'Replace selected'
+              : 'Add media'}
+        </h3>
+        {#if site}
+          <div class="site-source">
+            <Globe size={15} />
+            <span title={site.url}>{new URL(site.url).hostname}</span>
+            {#if onWebsite}
+              <button
+                class="record"
+                aria-label="Re-record website"
+                on:click={() => onWebsite(index, site)}
+              >
+                <RefreshCw size={14} /> Re-record
+              </button>
+            {/if}
+          </div>
+        {/if}
+        <div class="actions">
+          <button class="quiet" on:click={() => picker.click()}>
+            <Upload size={14} />Upload
+          </button>
+          {#if onWebsite && !site}
+            <button
+              class="quiet"
+              title="Record a website"
+              on:click={() => onWebsite(index)}
+            >
+              <Globe size={14} />Website
+            </button>
+          {/if}
+          <button
+            class="quiet"
+            title="Reuse a material"
+            aria-label="Reuse a material"
+            on:click={() => libraryDialog.open()}
+          >
+            <Images size={15} />Reuse
+          </button>
         </div>
-      {/if}
-    </div>
+        <input
+          bind:this={picker}
+          type="file"
+          multiple
+          hidden
+          accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+          on:change={(e) => {
+            onFiles([...e.currentTarget.files], index);
+            e.currentTarget.value = '';
+          }}
+        />
+        {#if current && index < count}
+          {#if current.website || chosen.website}
+            <label class="option">
+              <span class="family">
+                <AppWindow size={15} />Browser frame
+              </span><input
+                type="checkbox"
+                checked={!!chosen.browserFrame}
+                on:change={(e) =>
+                  edit({ browserFrame: e.currentTarget.checked })}
+              />
+            </label>
+          {/if}
+        {/if}
+        {#if chosen?.website && !current?.website}<p class="hint">
+            Saved screenshot. Re-record the page to replace it with video.
+          </p>{/if}
+        {#if panel === 'Materials'}
+          <MediaLibrary
+            bind:this={libraryDialog}
+            {library}
+            {publication}
+            {resolveAsset}
+            onPick={choose}
+          />
+        {/if}
+
+        {#if current && index < count}
+          {#if slide.layout === 'overlay' && index > 0}
+            <label class="option">
+              Show this shot alone
+              <input
+                type="checkbox"
+                checked={!!chosen.solo}
+                on:change={(e) => edit({ solo: e.currentTarget.checked })}
+              />
+            </label>
+            {#if !chosen.solo && !slide.fullHeight}<label>
+                Move foreground to bottom <input
+                  type="checkbox"
+                  checked={!!chosen.dockBottom}
+                  on:change={(e) =>
+                    edit({ dockBottom: e.currentTarget.checked })}
+                />
+              </label>{/if}
+          {/if}
+          {#if slide.layout === 'layers'}
+            <h3 class="material-title">
+              Layer {index + 1}<button
+                class="append"
+                on:click={() => edit({ layerX: 0, layerY: 0 })}
+              >
+                Center
+              </button>
+            </h3>
+            <div class="position">
+              <ValueSlider
+                spec={{ label: 'Layer size', min: 5, max: 160, unit: '%' }}
+                value={chosen.layerSize ?? layerSize(index, items.length)}
+                onValue={(layerSize) => edit({ layerSize })}
+              />
+              <ValueSlider
+                spec={{ label: 'Rotation', min: -180, max: 180, unit: '°' }}
+                value={chosen.rotation ?? 0}
+                onValue={(rotation) => edit({ rotation })}
+              />
+              <details class="fine">
+                <summary>Layer position</summary>
+                {#each ['layerX', 'layerY'] as key}
+                  <ValueSlider
+                    spec={{
+                      label: key === 'layerX' ? 'Horizontal' : 'Vertical',
+                      min: -100,
+                      max: 100,
+                      unit: '%',
+                    }}
+                    value={chosen[key] ?? 0}
+                    onValue={(v) => edit({ [key]: v })}
+                  />
+                {/each}
+              </details>
+            </div>
+          {/if}
+          <h3 class="material-title">
+            <span class="family"><Crop size={15} />Crop</span>
+            {#if (chosen.x ?? 0.5) !== 0.5 || (chosen.y ?? 0.5) !== 0.5 || (chosen.zoom ?? 1) !== 1}
+              <button
+                class="append"
+                on:click={() => edit({ x: 0.5, y: 0.5, zoom: 1 })}
+              >
+                Reset crop
+              </button>
+            {/if}
+          </h3>
+          <div class="fit segments">
+            {#each [[undefined, 'Auto'], ['contain', 'Fit'], ['cover', 'Fill']] as [fit, label]}
+              <button
+                aria-pressed={chosen.fit === fit}
+                on:click={() => edit({ fit })}
+              >
+                {#if !fit}<Crop size={15} />{:else if fit === 'contain'}<Scan
+                    size={15}
+                  />{:else}<Maximize size={15} />{/if}
+                {label}
+              </button>
+            {/each}
+          </div>
+
+          <div class="position">
+            {#if chosen.fit === 'contain'}<label>
+                Extend edges<input
+                  type="checkbox"
+                  checked={chosen.extend || false}
+                  on:change={(e) => edit({ extend: e.currentTarget.checked })}
+                />
+              </label>{/if}
+            <PositionPicker
+              x={(chosen.x ?? 0.5) * 100}
+              y={(chosen.y ?? 0.5) * 100}
+              onChange={(x, y) => edit({ x: x / 100, y: y / 100 })}
+            />
+            <ValueSlider
+              spec={{ label: 'Zoom', min: 100, max: 200, unit: '%' }}
+              value={Math.round((chosen.zoom ?? 1) * 100)}
+              onValue={(v) => edit({ zoom: v / 100 })}
+            />
+            <details class="fine">
+              <summary>Fine-tune position<ChevronDown size={15} /></summary>
+              {#each ['x', 'y'] as key}
+                <ValueSlider
+                  spec={{
+                    label: key === 'x' ? 'Horizontal' : 'Vertical',
+                    min: 0,
+                    max: 100,
+                    unit: '%',
+                  }}
+                  value={Math.round((chosen[key] ?? 0.5) * 100)}
+                  onValue={(v) => edit({ [key]: v / 100 })}
+                />
+              {/each}
+            </details>
+          </div>
+          <h3 class="material-title">
+            <span class="family">
+              <span
+                class="edge-sample"
+                style:border-radius={Math.min(chosen.radius || 0, 50) + '%'}
+                style:border-color={chosen.stroke || '#222'}
+              ></span>Edges
+            </span>
+            {#if chosen.radius || chosen.border}
+              <button
+                class="append"
+                on:click={() =>
+                  edit({ radius: 0, border: 0, stroke: undefined })}
+              >
+                Reset edges
+              </button>
+            {/if}
+          </h3>
+          <div class="position">
+            <ValueSlider
+              spec={{ label: 'Corners', min: 0, max: 50, unit: '%' }}
+              value={chosen.radius || 0}
+              onValue={(radius) => edit({ radius })}
+            />
+            <ValueSlider
+              spec={{ label: 'Border', min: 0, max: 50, unit: 'px' }}
+              value={chosen.border || 0}
+              onValue={(border) => edit({ border })}
+            />
+            {#if chosen.border}
+              <label>
+                Border color<input
+                  type="color"
+                  aria-label="Border color"
+                  value={chosen.stroke || '#ffffff'}
+                  on:input={(e) => edit({ stroke: e.currentTarget.value })}
+                />
+              </label>
+            {/if}
+            {#if filled > 1}<button
+                class="quiet"
+                on:click={() => {
+                  for (const m of items)
+                    if (m)
+                      Object.assign(m, {
+                        radius: chosen.radius || 0,
+                        border: chosen.border || 0,
+                        stroke: chosen.stroke || '#ffffff',
+                      });
+                  update();
+                }}
+              >
+                Apply edges to all photos
+              </button>{/if}
+          </div>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </section>
 
@@ -687,7 +895,30 @@
     margin: 0;
     min-height: 32px;
   }
+  .layout-actions {
+    display: flex;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+  .family {
+    min-width: 0;
+  }
+  .words {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    height: 34px;
+    margin-top: 10px;
+    font: var(--control);
+  }
+  .adjust[aria-expanded='true'] {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
   .adjust {
+    border-radius: 4px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -865,6 +1096,43 @@
     place-items: center;
     flex-shrink: 0;
   }
+  .family,
+  .site-source,
+  .record,
+  .fit button,
+  .fine summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+  .site-source {
+    margin-bottom: 10px;
+  }
+  .record {
+    font: var(--control);
+    padding: 7px 10px;
+    flex: none;
+  }
+  .site-source span {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fine summary {
+    font: var(--control);
+    color: var(--muted);
+    min-height: 38px;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+  .fine summary::before {
+    display: none;
+  }
+  .fine[open] summary :global(svg) {
+    transform: rotate(180deg);
+  }
   .actions {
     display: flex;
     gap: 6px;
@@ -911,7 +1179,7 @@
     top: 0;
     z-index: 4;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(60px, 1.25fr);
+    grid-template-columns: 1fr 1fr 40px 40px;
     gap: 2px;
     margin-bottom: 16px;
     border-bottom: 1px solid var(--line);
@@ -919,7 +1187,7 @@
   }
   .switcher button {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
     gap: 4px;
@@ -931,6 +1199,22 @@
     border-bottom: 2px solid transparent;
     color: #5a5e56;
     font: var(--caption);
+  }
+  .switcher button:not(.secondary) {
+    font: var(--heading);
+    gap: 6px;
+  }
+  .switcher .secondary {
+    color: var(--ink);
+    height: 36px;
+    align-self: center;
+    border-radius: 4px;
+    border: 1px solid transparent;
+  }
+  .switcher .secondary[aria-pressed='true'],
+  .switcher .secondary:enabled:hover {
+    background: var(--surface);
+    border-color: var(--line);
   }
   .switcher button:disabled {
     opacity: 1;
@@ -1055,7 +1339,14 @@
   .append:hover {
     text-decoration: underline;
   }
+  .edge-sample {
+    width: 17px;
+    height: 15px;
+    border: 2px solid;
+    outline: 1px solid var(--line);
+  }
   .fit {
+    grid-template-columns: repeat(3, 1fr);
     margin: 0 0 10px;
   }
 

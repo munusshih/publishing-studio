@@ -1,5 +1,10 @@
 <script>
-  import { hasTitle, typeColor, titleOf } from '../../lib/choreography.js';
+  import {
+    hasTitle,
+    typeColor,
+    titleOf,
+    withType,
+  } from '../../lib/choreography.js';
   import {
     controlsFor,
     optionsOf,
@@ -7,11 +12,17 @@
     setOptions,
   } from '../../lib/layout-options.js';
   import { resolveAppearance } from '../../lib/appearance.js';
+  import TextList from './TextList.svelte';
+  import { textOnly } from '../../lib/kinetic.js';
+  export let selectedType = '';
+  $: kinetic = textOnly(slide);
+  $: ink =
+    slide.ink || typeColor(resolveAppearance(publication, slide).background);
   import ValueSlider from './ValueSlider.svelte';
   export let slide, publication, index, onChange, onType;
   $: o = optionsOf(slide);
   $: specs = controlsFor[slide.layout];
-  $: standard = !['chapter', 'poster', 'ticker'].includes(slide.layout);
+  $: standard = !withType(slide.layout);
   const placements = [
     ['Top', -460],
     ['Center', 0],
@@ -23,7 +34,9 @@
     if (adding) onType('title', index);
   }
   $: caption =
-    ['chapter', 'poster'].includes(slide.layout) && slide.materials[index];
+    ['chapter', 'poster', 'folio', 'catalogue', 'proof', 'byline'].includes(
+      slide.layout,
+    ) && slide.materials[index];
   function set(patch) {
     setOptions(slide, patch);
     onChange();
@@ -35,138 +48,166 @@
 </script>
 
 <div class="type-controls">
-  <h3>Title</h3>
-  <div class="edit">
-    <button
-      class="quiet"
-      aria-label={hasTitle(slide) ? 'Edit title' : 'Add title'}
-      on:click={() => begin('title')}
-    >
-      {hasTitle(slide)
-        ? titleOf({ ...slide, projectTitle: publication.title })
-        : '+ Add title'}
-    </button>
-    {#if hasTitle(slide)}<button
-        class="plain"
-        on:click={() => set({ showTitle: 0 })}
-      >
-        Hide
-      </button>{/if}
-  </div>
-  {#if standard}
-    <div class="placements" role="group" aria-label="Title placement">
-      {#each placements as [label, y]}
-        <button
-          aria-pressed={hasTitle(slide) && (o.titleY || 0) === y && !o.titleX}
-          on:click={() => place(y)}
-          aria-label={'Title at ' + label.toLowerCase()}
-        >
-          <span
-            aria-hidden="true"
-            style:align-items={y < 0 ? 'start' : y > 0 ? 'end' : 'center'}
-          >
-            Aa
-          </span>{label}
-        </button>
-      {/each}
-    </div>
-    {#if !hasTitle(slide)}<p>
-        Choose a position to start typing on the canvas.
-      </p>{/if}
-  {/if}
-  {#if hasTitle(slide)}
+  {#if kinetic}
+    <TextList cards {slide} bind:selectedType {onChange} {onType} {ink} />
     <ValueSlider
       spec={textControls.titleSize}
       value={o.titleSize ?? 100}
       onValue={(v) => set({ titleSize: v })}
     />
-    {#if specs.band}
-      <ValueSlider
-        spec={specs.band}
-        value={o.band ?? specs.band.value}
-        onValue={(v) => set({ band: v })}
-      />
-    {/if}
-    {#if !standard && (o.titleX || o.titleY)}
-      <button
+    {#if o.titleX || o.titleY}<button
         class="plain"
         on:click={() => set({ titleX: undefined, titleY: undefined })}
       >
         Reset position
       </button>{/if}
-  {/if}
-  {#if caption}
-    <h3>Photo text</h3>
-    <label>
-      Media<select
-        value={index}
-        on:change={(e) => {
-          index = +e.currentTarget.value;
-          begin('caption');
-        }}
-      >
-        {#each slide.materials as mat, i}
-          {#if mat}<option value={i}>
-              {i + 1} / {publication.assets.find((a) => a.id === mat.assetId)
-                ?.originalName || 'Photo'}
-            </option>{/if}
+  {:else}
+    <TextList {slide} bind:selectedType {onChange} {onType} {ink} />
+    <h3>{!hasTitle(slide) && standard ? 'Title placement' : 'Title'}</h3>
+    {#if hasTitle(slide) || !standard}
+      <div class="edit">
+        <button
+          class="quiet"
+          aria-label={hasTitle(slide) ? 'Edit title' : 'Add title'}
+          on:click={() => begin('title')}
+        >
+          {hasTitle(slide)
+            ? titleOf({ ...slide, projectTitle: publication.title })
+            : '+ Add title'}
+        </button>
+        {#if hasTitle(slide)}<button
+            class="plain"
+            on:click={() => set({ showTitle: 0 })}
+          >
+            Hide
+          </button>{/if}
+      </div>
+    {/if}
+    {#if standard}
+      <div class="placements" role="group" aria-label="Title placement">
+        {#each placements as [label, y]}
+          <button
+            aria-pressed={hasTitle(slide) && (o.titleY || 0) === y && !o.titleX}
+            on:click={() => place(y)}
+            aria-label={'Title at ' + label.toLowerCase()}
+          >
+            <span
+              aria-hidden="true"
+              style:align-items={y < 0 ? 'start' : y > 0 ? 'end' : 'center'}
+            >
+              Aa
+            </span>{label}
+          </button>
         {/each}
-      </select>
-    </label>
-    <div class="edit">
-      <button
-        class="quiet"
-        aria-label="Edit photo text"
-        on:click={() => begin('caption')}
-      >
-        {caption.label || '+ Add photo text'}
-      </button>
-      {#if caption.label}<button
+      </div>
+      {#if !hasTitle(slide)}<p>
+          Choose a position to start typing on the canvas.
+        </p>{/if}
+    {/if}
+    {#if hasTitle(slide)}
+      <ValueSlider
+        spec={textControls.titleSize}
+        value={o.titleSize ?? 100}
+        onValue={(v) => set({ titleSize: v })}
+      />
+      {#if specs.band}
+        <ValueSlider
+          spec={specs.band}
+          value={o.band ?? specs.band.value}
+          onValue={(v) => set({ band: v })}
+        />
+      {/if}
+      {#if !standard && (o.titleX || o.titleY)}
+        <button
           class="plain"
-          on:click={() => {
-            delete slide.materials[index].label;
-            onChange();
+          on:click={() => set({ titleX: undefined, titleY: undefined })}
+        >
+          Reset position
+        </button>{/if}
+    {/if}
+    {#if caption}
+      <h3>Photo text</h3>
+      <label>
+        Media<select
+          value={index}
+          on:change={(e) => {
+            index = +e.currentTarget.value;
+            begin('caption');
           }}
         >
-          Clear
-        </button>{/if}
-    </div>
-    {#if caption.label}
-      <ValueSlider
-        spec={textControls.captionSize}
-        value={o.captionSize ?? 100}
-        onValue={(v) => set({ captionSize: v })}
-      />
-      <button
-        class="plain"
-        disabled={!o.captionX && !o.captionY}
-        on:click={() => set({ captionX: undefined, captionY: undefined })}
-      >
-        Reset caption position
-      </button>
+          {#each slide.materials as mat, i}
+            {#if mat}<option value={i}>
+                {i + 1} / {publication.assets.find((a) => a.id === mat.assetId)
+                  ?.originalName || 'Photo'}
+              </option>{/if}
+          {/each}
+        </select>
+      </label>
+      <div class="edit">
+        <button
+          class="quiet"
+          aria-label="Edit photo text"
+          on:click={() => begin('caption')}
+        >
+          {caption.label || '+ Add photo text'}
+        </button>
+        {#if caption.label}<button
+            class="plain"
+            on:click={() => {
+              delete slide.materials[index].label;
+              onChange();
+            }}
+          >
+            Clear
+          </button>{/if}
+      </div>
+      {#if caption.label}
+        <ValueSlider
+          spec={textControls.captionSize}
+          value={o.captionSize ?? 100}
+          onValue={(v) => set({ captionSize: v })}
+        />
+        <button
+          class="plain"
+          disabled={!o.captionX && !o.captionY}
+          on:click={() => set({ captionX: undefined, captionY: undefined })}
+        >
+          Reset caption position
+        </button>
+      {/if}
+    {/if}
+    {#if specs.count}
+      <h3>Labels</h3>
+      {#each ['count', 'arrow'] as key}
+        {#if specs[key]}
+          <label>
+            {specs[key].label}
+            <input
+              type="checkbox"
+              checked={!o[key]}
+              on:change={(e) =>
+                set({ [key]: e.currentTarget.checked ? undefined : 1 })}
+            />
+          </label>
+        {/if}
+      {/each}
     {/if}
   {/if}
-  {#if specs.count}
-    <h3>Labels</h3>
-    {#each ['count', 'arrow'] as key}
-      {#if specs[key]}
-        <label>
-          {specs[key].label}
-          <input
-            type="checkbox"
-            checked={!o[key]}
-            on:change={(e) =>
-              set({ [key]: e.currentTarget.checked ? undefined : 1 })}
-          />
-        </label>
-      {/if}
-    {/each}
-  {/if}
-  {#if hasTitle(slide) || caption}
-    <h3>Style</h3>
+  {#if kinetic || hasTitle(slide) || caption}
+    <h3>
+      {kinetic
+        ? 'Card style'
+        : caption
+          ? 'Title and photo style'
+          : 'Title style'}
+    </h3>
     <label>
       Typeface
       <select
+        style:font-family={slide.typeface === 'serif'
+          ? 'Georgia,serif'
+          : 'Arial,sans-serif'}
+        style:font-style={slide.typeface === 'serif' ? 'italic' : 'normal'}
         value={slide.typeface || 'sans'}
         on:change={(e) => {
           slide.typeface = e.currentTarget.value;
@@ -194,8 +235,17 @@
         />
       </span>
     </label>
-    <p>Click text to edit, drag to move. Shift + Enter adds a line.</p>
+    {#if !kinetic}<p>
+        Click text to edit, drag to move. Shift + Enter adds a line.
+      </p>{/if}
   {/if}
+  {#if kinetic}<TextList
+      {slide}
+      bind:selectedType
+      {onChange}
+      {onType}
+      {ink}
+    />{/if}
 </div>
 
 <style>

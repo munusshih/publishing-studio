@@ -1,4 +1,10 @@
 <script>
+  import ArrowLeft from 'lucide-svelte/icons/arrow-left';
+  import ArrowRight from 'lucide-svelte/icons/arrow-right';
+  import ArrowUp from 'lucide-svelte/icons/arrow-up';
+  import ArrowDown from 'lucide-svelte/icons/arrow-down';
+  import RotateCw from 'lucide-svelte/icons/rotate-cw';
+  import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
   import { familyOf } from '../../lib/layout-menu.js';
   import {
     controlsFor,
@@ -8,6 +14,17 @@
   import ValueSlider from './ValueSlider.svelte';
   export let slide, onChange, onVariant;
   export let movement = false;
+  const directions = {
+    Left: ArrowLeft,
+    Right: ArrowRight,
+    Up: ArrowUp,
+    Down: ArrowDown,
+    Clockwise: RotateCw,
+    Counterclockwise: RotateCcw,
+    Forward: ArrowRight,
+    Reverse: ArrowLeft,
+  };
+  const axes = ['Left', 'Right', 'Up', 'Down'];
   const moving = new Set([
     'direction',
     'order',
@@ -122,7 +139,7 @@
       <ValueSlider
         spec={{ label: 'Vertical position', min: 0, max: 100, unit: '%' }}
         name="Foreground position"
-        value={Math.round((slide.overlayY ?? 0.07) * 100)}
+        value={Math.round((slide.overlayY ?? 0.5) * 100)}
         onValue={(v) => change('overlayY', v / 100)}
       />
     {/if}
@@ -130,20 +147,33 @@
       {@const spec = specs[key]}
       {#if key === 'direction' && crossAxis}
         <label>
-          Direction
+          <span>
+            <svelte:component
+              this={directions[
+                axes[(vertical ? 2 : 0) + (values.direction ?? 0)]
+              ]}
+              size={16}
+            />Direction
+          </span>
           <select
             aria-label="Direction"
             value={(vertical ? 2 : 0) + (values.direction ?? 0)}
             on:change={(e) => direction(+e.currentTarget.value)}
           >
-            {#each ['Left', 'Right', 'Up', 'Down'] as text, j}
+            {#each axes as text, j}
               <option value={j}>{text}</option>
             {/each}
           </select>
         </label>
       {:else if spec.choices}
+        {@const icon = directions[spec.choices[values[key] ?? spec.value]]}
         <label>
-          {spec.label}<select
+          <span>
+            {#if icon}<svelte:component
+                this={icon}
+                size={16}
+              />{/if}{spec.label}
+          </span><select
             aria-label={spec.label}
             value={values[key] ?? spec.value}
             on:change={(e) => update(key, +e.currentTarget.value)}
@@ -192,6 +222,11 @@
 {/if}
 
 <style>
+  label span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
   section {
     padding: 0 0 2px;
   }

@@ -13,6 +13,7 @@ import {
   setOptions,
 } from '../src/lib/layout-options.js';
 import { photoPlane } from '../src/lib/gallery.js';
+import { textOnly } from '../src/lib/kinetic.js';
 import { materialAt } from '../src/lib/canvas-edit.js';
 
 const assets = Array.from({ length: 6 }, (_, i) => ({ id: 'photo' + i }));
@@ -34,7 +35,8 @@ test('All media layouts have bounded controls, even at both ends of the range', 
       validateLayout(slide, assets);
       for (let j = 0; j <= 50; j++) {
         const shots = placements(slide, j / 50);
-        assert.ok(shots.length, layout);
+        if (textOnly(slide)) assert.deepEqual(shots, []);
+        else assert.ok(shots.length, layout);
         for (const shot of shots) {
           assert.ok(materials[shot.i], layout);
           assert.ok(shot.frame.every(Number.isFinite), layout);

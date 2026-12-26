@@ -1,4 +1,5 @@
 import { findLibraryAsset, artworkDefaults } from './asset-library.js';
+import { textOnly, initialCards } from './kinetic.js';
 import { mediaLayout, validateLayout } from './layouts.js';
 import { sizeError } from './size.js';
 export { formats } from './size.js';
@@ -34,6 +35,25 @@ export function newPublication() {
     templateSettings: {},
   };
 }
+// Both entry points start with the same editable sequence and timing.
+export function socialProject(title = 'Untitled', count = 1) {
+  const p = newPublication();
+  p.title = title;
+  p.templateId = 'media';
+  const original = p.slides[0];
+  p.slides = Array.from({ length: count }, () => ({
+    ...original,
+    id: crypto.randomUUID(),
+    focal: { ...original.focal },
+    settings: { background: '#fbfbf8' },
+    artwork: [],
+    layout: 'cadence',
+    motion: 'smooth',
+    duration: 10,
+    materials: [],
+  }));
+  return p;
+}
 export function slideText(content, slide) {
   return {
     headline:
@@ -59,6 +79,10 @@ export function addSlide(p, index) {
     templateSettings: {},
     artwork: [],
   };
+  if (textOnly(slide)) {
+    slide.textCards = initialCards(slide, p.title);
+    slide.motion = 'smooth';
+  }
   p.slides.splice(index + 1, 0, slide);
   return index + 1;
 }
@@ -89,6 +113,7 @@ export function normalizePublication(input) {
     p.settings.font = 'serif';
   p.settings.theme ||= 'coassembly';
   for (const slide of p.slides) {
+    if (textOnly(slide)) slide.textCards ??= initialCards(slide, p.title);
     if (slide.layout === 'cube') slide.layout = 'gallery';
     if (previous < 3) {
       slide.headline ||= p.headline || '';

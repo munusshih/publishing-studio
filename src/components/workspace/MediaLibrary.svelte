@@ -57,7 +57,11 @@
     for (const p of items) {
       if (project && p.id !== project) continue;
       for (const a of p.assets) {
-        if (a.type === 'image/svg+xml' || (type && kind(a) !== type)) continue;
+        if (
+          (a.type === 'image/svg+xml' && a.source !== 'library') ||
+          (type && kind(a) !== type)
+        )
+          continue;
         if (
           ![p.title, a.originalName, a.name, a.website?.url, kind(a)]
             .join(' ')

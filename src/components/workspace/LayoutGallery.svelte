@@ -1,62 +1,15 @@
 <script>
+  import { textOnly } from '../../lib/kinetic.js';
   import { sizeOf } from '../../lib/size.js';
   import {
     familyOf,
+    typeSection,
     menuSections,
     samplePosition,
     descriptions,
   } from '../../lib/layout-menu.js';
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
-  import Square from 'lucide-svelte/icons/square';
-  import Layers from 'lucide-svelte/icons/layers';
-  import Grid2x2 from 'lucide-svelte/icons/grid-2x2';
-  import Images from 'lucide-svelte/icons/images';
-  import Aperture from 'lucide-svelte/icons/aperture';
-  import Blinds from 'lucide-svelte/icons/blinds';
-  import GalleryHorizontal from 'lucide-svelte/icons/gallery-horizontal';
-  import GalleryHorizontalEnd from 'lucide-svelte/icons/gallery-horizontal-end';
-  import Fan from 'lucide-svelte/icons/fan';
-  import Orbit from 'lucide-svelte/icons/orbit';
-  import Cylinder from 'lucide-svelte/icons/cylinder';
-  import Dna from 'lucide-svelte/icons/dna';
-  import Copy from 'lucide-svelte/icons/copy';
-  import SquareStack from 'lucide-svelte/icons/square-stack';
-  import RotateCw from 'lucide-svelte/icons/rotate-cw';
-  import Flower from 'lucide-svelte/icons/flower';
-  import PanelsTopLeft from 'lucide-svelte/icons/panels-top-left';
-  import Clapperboard from 'lucide-svelte/icons/clapperboard';
-  import Columns3 from 'lucide-svelte/icons/columns-3';
-  import Album from 'lucide-svelte/icons/album';
-  import Captions from 'lucide-svelte/icons/captions';
-  import TypeOutline from 'lucide-svelte/icons/type-outline';
-  import GalleryThumbnails from 'lucide-svelte/icons/gallery-thumbnails';
-  import Grid3x3 from 'lucide-svelte/icons/grid-3x3';
-  const icons = {
-    full: Square,
-    overlay: Layers,
-    columns: Grid2x2,
-    sequence: Images,
-    iris: Aperture,
-    shutters: Blinds,
-    carousel: GalleryHorizontal,
-    gallery: GalleryHorizontalEnd,
-    arc: GalleryThumbnails,
-    fan: Fan,
-    orbit: Orbit,
-    drum: Cylinder,
-    helix: Dna,
-    deck: SquareStack,
-    echo: Copy,
-    spiral: RotateCw,
-    bloom: Flower,
-    pivot: PanelsTopLeft,
-    shuffle: Clapperboard,
-    domino: Grid3x3,
-    weave: Columns3,
-    poster: Album,
-    ticker: Captions,
-    chapter: TypeOutline,
-  };
+  import LayoutGlyph from './LayoutGlyph.svelte';
   import { onMount, onDestroy } from 'svelte';
   import {
     layouts,
@@ -71,13 +24,27 @@
   export let stills = null;
   const tiles = new Map();
   export let show = true;
+  export let lettering = false;
   export let all = false;
+  let category = '';
   export let onAdjust = () => {};
   $: count = (slide.materials || []).filter(Boolean).length;
-  $: groups = menuSections(preview || slide, publication.assets, all);
+  $: suggestions = menuSections(preview || slide, publication.assets, all);
+  $: groups = lettering
+    ? [typeSection]
+    : all
+      ? suggestions
+      : !count || textOnly(slide)
+        ? [typeSection, ['With media', suggestions[0][1]]]
+        : [...suggestions, typeSection];
   $: selected = familyOf(preview?.layout || slide.layout).root;
   function pick(id) {
-    if (!count || slide.layout === 'project' || !slide.layout) onPick(id);
+    if (
+      (!count && !textOnly({ layout: id })) ||
+      slide.layout === 'project' ||
+      !slide.layout
+    )
+      onPick(id);
     else if ((preview || slide).layout === id) onAdjust();
     else onPreview(id === slide.layout ? null : candidate(id));
   }
@@ -91,7 +58,7 @@
   $: background = resolveAppearance(publication, slide).background;
   function candidate(id) {
     const copy = structuredClone(slide);
-    setLayout(copy, id);
+    setLayout(copy, id, publication.title);
     return copy;
   }
   // Only construct variants that have a visible tile. Reuse them during hover.
@@ -155,7 +122,7 @@
     stop();
     if (
       !ready ||
-      !layouts[id].cycle ||
+      (!layouts[id].cycle && !textOnly({ layout: id })) ||
       matchMedia('(prefers-reduced-motion: reduce)').matches
     )
       return;
@@ -171,7 +138,11 @@
   // Decode each distinct asset once, then share small stills across every layout.
   onMount(() => {
     let closed = false;
-    if (!count || slide.layout === 'project' || !slide.layout) return;
+    if (lettering || !count || slide.layout === 'project' || !slide.layout) {
+      ready = true;
+      for (const id of tiles.keys()) render(id);
+      return;
+    }
     const items = [...(slide.materials || []), slide.backdrop],
       jobs = new Map();
     const videos = new Set();
@@ -248,33 +219,61 @@
       for (const id of tiles.keys()) render(id);
     }, 140);
   }
-  onDestroy(() => clearTimeout(repaint));
+  onDestroy(() => {
+    clearTimeout(repaint);
+    cancelAnimationFrame(frame);
+  });
 </script>
 
 {#if show}
-  <div class="bar">
-    <strong>
-      {all ? 'Layouts' : count ? 'Suggested layouts' : 'Choose a layout'}
-    </strong>
-    <button aria-expanded={all} on:click={() => (all = !all)}>
-      {all ? 'Show fewer' : 'All layouts'}
-      <ChevronDown size={15} />
-    </button>
-  </div>
+  {#if !lettering}<div class="bar">
+      <strong>
+        {all ? 'Layouts' : count ? 'Suggested layouts' : 'Choose a layout'}
+      </strong>
+      <button aria-expanded={all} on:click={() => (all = !all)}>
+        {all ? 'Show fewer' : 'All layouts'}
+        <ChevronDown size={15} />
+      </button>
+    </div>
+  {/if}
+  {#if all && !lettering}
+    <select class="category" aria-label="Layout category" bind:value={category}>
+      <option value="">All categories</option>
+      {#each groups as [name]}<option value={name}>{name}</option>{/each}
+    </select>
+  {/if}
   {#if failed}<small role="alert">Some materials could not load.</small>{/if}
-  {#each groups as [name, ids] (name)}
-    {#if name}<h4>{name}</h4>{/if}
-    <div class="grid" class:single={count === 1}>
+  {#each groups.filter(([name]) => lettering || !all || !category || category === name) as [name, ids] (name)}
+    {#if name && (!all || !category || lettering)}<h4 class:lettering>
+        {lettering ? 'Text-only layouts' : name}
+      </h4>{/if}
+    <div
+      class="grid"
+      class:single={count === 1}
+      class:words={name === typeSection[0]}
+    >
       {#each ids as id (id)}
         {@const family = familyOf(id)}
         {@const thumbnail =
-          slide.layout &&
-          slide.layout !== 'project' &&
-          (count > 1 ||
-            (count &&
-              ['full', 'sequence', 'poster', 'chapter', 'ticker'].includes(
-                family.root,
-              )))}
+          textOnly({ layout: id }) ||
+          (slide.layout &&
+            slide.layout !== 'project' &&
+            (count > 1 ||
+              (count &&
+                [
+                  'full',
+                  'sequence',
+                  'poster',
+                  'chapter',
+                  'ticker',
+                  'layers',
+                  'folio',
+                  'catalogue',
+                  'proof',
+                  'specimen',
+                  'broadside',
+                  'byline',
+                ].includes(family.root))))}
         <button
           class="card"
           title={descriptions[id]}
@@ -295,14 +294,15 @@
             ></canvas>
           {:else}
             <span class="icon">
-              <svelte:component
-                this={icons[family.root]}
-                size={20}
-                strokeWidth={1.6}
-              />
+              <LayoutGlyph family={family.root} size={22} />
             </span>
           {/if}
-          <span>{family.name}</span>
+          <span class="label">
+            {#if thumbnail}<LayoutGlyph
+                family={family.root}
+                size={14}
+              />{/if}{family.name}
+          </span>
         </button>
       {/each}
     </div>
@@ -310,6 +310,14 @@
 {/if}
 
 <style>
+  select.category {
+    --field-width: 100%;
+    width: 100%;
+    max-width: none;
+    min-height: 34px;
+    font: var(--control);
+    margin: 0 0 16px;
+  }
   .bar {
     display: flex;
     justify-content: space-between;
@@ -361,10 +369,25 @@
     font-weight: 500;
     color: #61645d;
   }
+  h4.lettering {
+    font: var(--heading);
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+    color: var(--ink);
+  }
   .grid {
     display: grid;
     grid-template-columns: repeat(var(--layout-columns, 3), minmax(0, 1fr));
     gap: 16px 12px;
+  }
+  .grid.words {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .words .label {
+    font-size: 12px;
+    gap: 4px;
+    white-space: nowrap;
   }
   .card {
     border: none;
@@ -375,6 +398,17 @@
     color: var(--ink);
     border-radius: 0;
     min-width: 0;
+  }
+  .label {
+    display: flex;
+    justify-content: center;
+    gap: 5px;
+    align-items: center;
+    line-height: 16px;
+    text-wrap: balance;
+  }
+  .label :global(svg) {
+    flex: none;
   }
   .card:hover :is(canvas, .icon) {
     outline: 1px solid #555;

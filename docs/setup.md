@@ -12,11 +12,13 @@ Sessions are studio-specific signed, HTTP-only, SameSite cookies with a one-hour
 
 For local development only, `LOCAL_GITHUB_CLI=true` lets the server use the developer's existing `gh` login. The credential stays server-side and is not written to the client or copied into the repo. This mode is disabled in production. It is a development bridge, not a scoped production credential.
 
-## Local website recording
+## Website recording
 
 Install Google Chrome and FFmpeg with the libx264 encoder on the machine running `npm run dev`. Use the configured localhost origin. Playwright launches a disposable headless Chrome session. The recorder requests public HTTPS pages, restricts requests to GET, and rejects private IPv4 destinations. It does not import browser sessions. A site may depend on sign-in, blocked resources or interactions that this recorder cannot replay. Review each result before saving.
 
-Select the target material, choose Website, enter a public URL, pick a viewport and scroll depth, and optionally enter the exact text of a visible same-site link. Preview website captures a silent clip and replaces the selected slot on success. Both the address and clip are stored in the project. Avoid links containing private tokens. Existing recordings play without FFmpeg. Website capture is disabled in production builds.
+Choose Media → Website, or Re-record on a website clip. In Automatic, load the page, optionally choose a highlighted link or use the link menu, and select how far to scroll. The take follows that link once and then scrolls. Review it before choosing Use recording or Replace clip. Cancel leaves the original untouched.
+
+Automatic capture runs on the Mac and the local development server. In production, use desktop Chrome to open the URL in another tab and choose Share tab. Perform the clicks and scrolling yourself. Social accepts only tab video and excludes audio. You can also upload a clip. Enter a URL free of private tokens. The saved project includes the address and the accepted recording. Playback needs no local encoder.
 
 ## Deployed instance
 

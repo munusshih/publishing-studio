@@ -36,7 +36,53 @@ const delay = range('Stagger', 32, 0, 80);
 const axis = choice('Axis', ['Horizontal', 'Vertical']);
 const gap = range('Gutter', 0, 0, 140, 'px');
 const count = choice('Counter', ['Show', 'Hide']);
+const margin = range('Margin', 44, 0, 134, 'px');
+const gutter = range('Gutter', 16, 0, 60, 'px');
 export const controlsFor = {
+  cadence: { margin, gap: gutter, order },
+  layers: { size: range('Group scale', 100, 40, 130), offsetX, offsetY },
+  folio: { margin, order },
+  catalogue: { margin, order },
+  specimen: { margin, order },
+  byline: { margin, gap: gutter, order },
+  proof: { margin, gap: gutter, order },
+  broadside: { gap: gutter, order },
+  gate: { split, order },
+  passage: { direction: horizontal },
+  mount: { angle: angle(16, 44), order },
+  offset: { angle: angle(16, 40), size, direction: horizontal },
+  accordion: {
+    split: range('Main width', 60, 42, 78),
+    gap: gutter,
+    direction: horizontal,
+  },
+  counter: { gap: gutter, direction: vertical },
+  splice: { gap: gutter, direction: horizontal },
+  stepshelf: { size, gap: gutter, direction: horizontal },
+  scrolls: { gap: gutter, direction: vertical },
+  ribbon: {
+    angle: range('Incline', 16, -55, 55, '°'),
+    size,
+    gap: gutter,
+    direction: horizontal,
+  },
+  mobile: { size, radius: range('Radius', 100, 42, 155), direction: turn },
+  tunnel: { size, angle: angle(16, 76), order },
+  dossier: { size, angle: angle(16, 49), direction: horizontal },
+  scatter: { size, angle: angle(16, 58), order },
+  lightbox: { gap: gutter, order },
+
+  wordRoll: {
+    visible: choice('Visible rows', ['Full canvas', 'One', 'Three']),
+    spacing: range('Row height', 28, 14, 52),
+    direction: vertical,
+  },
+  splitType: {
+    slices: range('Slices', 5, 2, 12, ''),
+    direction: horizontal,
+    delay,
+  },
+  typeLoop: { rows: range('Rows', 5, 1, 10, ''), direction: horizontal },
   full: frame,
   center: { ...frame, size },
   inset: {
@@ -86,7 +132,12 @@ export const controlsFor = {
     delay: { ...delay, value: 23 },
     size,
   },
-  shutters: { direction: vertical, slices, delay, axis },
+  shutters: {
+    direction: vertical,
+    slices: { ...slices, value: 3 },
+    delay: { ...delay, value: 18 },
+    axis,
+  },
   shuffle: { split, row, order },
   orbit: {
     direction: turn,
@@ -96,7 +147,7 @@ export const controlsFor = {
     tilt: range('Tilt', -12, -40, 40, '°'),
     depth: range('Depth', 100, 25, 145),
   },
-  drum: { direction: vertical, angle: angle(53, 68), spread, size },
+  drum: { direction: vertical, angle: angle(49, 68), spread, size },
   domino: {
     direction: horizontal,
     axis,
@@ -139,7 +190,7 @@ export const controlsFor = {
     direction: vertical,
     pause: range('Text hold', 24, 5, 76),
     count,
-    arrow: choice('Arrow', ['Show', 'Hide']),
+    arrow: choice('Arrow', ['Show', 'Hide'], 1),
   },
   poster: {
     direction: horizontal,
@@ -214,8 +265,8 @@ export function reversePath(shots, vertical = false) {
 }
 export function stripTransition(at, p, o, shutter) {
   const out = [],
-    n = o.slices ?? (shutter ? 8 : 5);
-  const lag = o.delay == null ? (shutter ? 0.322 : 0.288) : o.delay / 100;
+    n = o.slices ?? (shutter ? 3 : 5);
+  const lag = o.delay == null ? (shutter ? 0.18 : 0.288) : o.delay / 100;
   const vertical = !o.axis;
   const length = vertical ? 1350 : 1080,
     width = vertical ? 1080 : 1350;
@@ -225,7 +276,7 @@ export function stripTransition(at, p, o, shutter) {
     const start = Math.round((j * width) / n),
       step = Math.round(((j + 1) * width) / n) - start;
     const mask = vertical ? [start, 0, step, 1350] : [0, start, 1080, step];
-    const sign = (j % 2 ? -1 : 1) * (o.direction ? -1 : 1);
+    const sign = (!shutter && j % 2 ? -1 : 1) * (o.direction ? -1 : 1);
     for (const d of [0, 1]) {
       if ((d && !t) || (!d && t === 1)) continue;
       const delta = Math.round((d - progress) * length * sign);

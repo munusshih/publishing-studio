@@ -25,14 +25,18 @@
     findLibraryAsset,
     artworkDefaults,
   } from '../../lib/asset-library.js';
-  import { example } from '../../lib/example.js';
+  import { example, composeIntroduction } from '../../lib/example.js';
   import {
     normalizePublication,
-    newPublication,
-    addSlide,
+    socialProject,
     validate,
   } from '../../lib/publication.js';
-  import { read, write, memberDrafts } from '../../lib/drafts.js';
+  import {
+    read,
+    write,
+    memberDrafts,
+    recoverLegacyDraft,
+  } from '../../lib/drafts.js';
   import { api, login, uploadBatch, fileUrl } from '../../lib/shared.js';
   import { optimizeImage, importSvg } from '../../lib/media.js';
   import { saveDestination } from '../../lib/dom.js';
@@ -137,21 +141,38 @@
       urls.clear();
     });
   }
+  async function openDraft(saved, signal) {
+    const shared = library.find((p) => p.id === saved.publication.id);
+    // On a storage error the original unsynced draft still takes priority.
+    if (
+      shared?.templateId === 'media' &&
+      saved.publication.templateId === 'together'
+    ) {
+      const { revision: rev, ...content } = shared;
+      validate(normalizePublication(content));
+      if (await recoverLegacyDraft(user.id, saved, shared).catch(() => false)) {
+        await open(content, rev, false, signal);
+        notice = 'Previous edits are in Projects as a recovered draft.';
+        return;
+      }
+    }
+    await open(saved.publication, saved.revision, true, signal);
+    draftAt = saved.at;
+  }
   async function openWorkspace() {
     const saved = await read('drafts', draftKey());
     library = (await api('list')).sort((a, b) =>
       a.title.localeCompare(b.title),
     );
     if (saved?.dirty) {
-      await open(saved.publication, saved.revision, saved.dirty);
-      draftAt = saved.at;
+      await openDraft(saved);
     } else if (library.length) {
       const target =
         library.find((p) => p.id === saved?.publication.id) || library[0];
       const data = await api(`load&id=${target.id}`);
       await open(data.value, data.revision);
     } else {
-      await open(example(), null, true);
+      await open(composeIntroduction(example()), null, true);
       persist();
     }
   }
@@ -488,11 +509,7 @@
   }
   async function createDraft({ title, copy, count }) {
     if (copy) return duplicateDraft(title);
-    const content = newPublication();
-    content.title = title;
-    content.slides[0].artwork = [];
-    while (content.slides.length < count)
-      addSlide(content, content.slides.length - 1);
+    const content = socialProject(title, count);
     await open(content, null, true);
     await flush();
   }
@@ -512,8 +529,7 @@
   async function loadShared(p, signal) {
     const cached = await read('drafts', user.id + ':publication:' + p.id);
     signal?.throwIfAborted();
-    if (cached?.dirty)
-      await open(cached.publication, cached.revision, true, signal);
+    if (cached?.dirty) await openDraft(cached, signal);
     else {
       const data = await api('load&id=' + p.id, undefined, signal);
       await open(data.value, data.revision, false, signal);
@@ -628,7 +644,7 @@
           exportDialog.showModal();
         }}
         onFiles={uploadMaterials}
-        onWebsite={import.meta.env.DEV ? showWebsite : null}
+        onWebsite={showWebsite}
         showArtwork={leftTab === 'assets' && !mediaLayout(slide)}
         artworkSelected={!!activeArtwork && !mediaLayout(slide)}
       >
@@ -691,7 +707,7 @@
             {resolveAsset}
             {palettes}
             onUpload={upload}
-            onWebsite={import.meta.env.DEV ? () => showWebsite(0) : null}
+            onWebsite={() => showWebsite(0)}
             onLibrary={() => (leftTab = 'assets')}
             onError={(e) => (error = e.message)}
             onDirect={directText}
@@ -740,10 +756,11 @@
         Retry
       </button>{#if deskUrl}<a href={deskUrl}>This Mac</a>{/if}
     </main>{/if}
-  {#if import.meta.env.DEV}<WebsiteDialog
-      bind:this={websiteDialog}
-      onCapture={recordWebsite}
-    />{/if}
+  <WebsiteDialog
+    automatic={import.meta.env.DEV}
+    bind:this={websiteDialog}
+    onCapture={recordWebsite}
+  />
   <ExportDialog
     {publication}
     {error}

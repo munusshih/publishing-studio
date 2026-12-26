@@ -7,6 +7,11 @@
     isMoving,
     motions,
   } from '../../lib/layouts.js';
+  import { textOnly } from '../../lib/kinetic.js';
+  import Curve from './Curve.svelte';
+  import Timer from 'lucide-svelte/icons/timer';
+  import Gauge from 'lucide-svelte/icons/gauge';
+  import Star from 'lucide-svelte/icons/star';
   import LayoutControls from './LayoutControls.svelte';
   import { outputType } from '../../lib/frames.js';
   import { ChevronDown } from 'lucide-svelte';
@@ -40,8 +45,9 @@
     slide.motion === 'freeze' ||
     isMoving(publication, { ...slide, motion: 'smooth' });
   $: looping =
-    cycleStart(slide) >= 0 &&
-    items.slice(cycleStart(slide)).filter(Boolean).length > 1;
+    textOnly(slide) ||
+    (cycleStart(slide) >= 0 &&
+      items.slice(cycleStart(slide)).filter(Boolean).length > 1);
   $: shots = items
     .map((material, i) => ({ material, i }))
     .filter(
@@ -53,6 +59,7 @@
     onChange();
   }
   $: hasCurve =
+    textOnly(slide) ||
     slide.layout === 'pan' ||
     (isCarousel(slide) &&
       slide.layout !== 'shuffle' &&
@@ -85,7 +92,15 @@
   <h3>Playback</h3>
   {#if motionReady}
     <label>
-      Animation
+      <span class="axis">
+        <Curve
+          shape={!hasCurve &&
+          looping &&
+          ['smooth', 'linear'].includes(animation)
+            ? 'cuts'
+            : animation}
+        />Animation
+      </span>
       <select
         aria-label="Animation"
         value={animation}
@@ -109,7 +124,7 @@
     </p>
   {/if}
   <label>
-    Duration<select
+    <span class="axis"><Timer size={16} />Duration</span><select
       aria-label="Slide duration"
       value={durationOf(slide)}
       on:change={(e) => {
@@ -125,7 +140,7 @@
   {#if motionReady}
     {#if slide.motion !== 'freeze'}
       <label>
-        Speed
+        <span class="axis"><Gauge size={16} />Speed</span>
         <select
           aria-label="Animation speed"
           value={slide.speed ?? 1}
@@ -210,7 +225,9 @@
       <div class="presets">
         {#each presets.filter((p) => hasCurve || !['linear', 'glide'].includes(p.motion)) as p}
           <button class="quiet" on:click={() => usePreset(p)}>
-            {p.name}<small>{motionChoices[p.motion]} / {p.duration}s</small>
+            <Curve shape={p.motion} />{p.name}<small>
+              {motionChoices[p.motion]} / {p.duration}s
+            </small>
           </button>
         {/each}
       </div>
@@ -260,7 +277,7 @@
       </select>
     </label>
     <label>
-      Hero shot<input
+      <span class="axis"><Star size={15} />Hero shot</span><input
         type="checkbox"
         checked={!!chosen.hero}
         on:change={(e) => setShot({ hero: e.currentTarget.checked })}
@@ -323,6 +340,14 @@
     align-items: center;
     justify-content: space-between;
     min-height: var(--control-height);
+  }
+  .axis {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .presets button :global(svg) {
+    float: right;
   }
   .output {
     margin-top: 14px;

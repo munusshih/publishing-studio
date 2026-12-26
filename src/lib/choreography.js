@@ -1,3 +1,4 @@
+import { editorial } from './editions.js';
 import { axes } from './size.js';
 import { stripTransition, optionsOf } from './layout-options.js';
 // All positions are evaluated in feed pixels. A beat always ends at the next
@@ -12,7 +13,8 @@ export const motionNames = Object.assign(
   {},
   ...motionFamilies.map(([, group]) => group),
 );
-export const withType = (id) => Object.hasOwn(motionFamilies[3][1], id);
+export const withType = (id) =>
+  editorial.has(id) || Object.hasOwn(motionFamilies[3][1], id);
 const tau = 2 * Math.PI;
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
@@ -49,7 +51,7 @@ export function arrange(id, at, n, p, o = {}) {
   switch (id) {
     case 'orbit': {
       // Neighbours travel behind the front print, turning to face the viewer.
-      const count = n < 4 ? 6 : Math.min(n, 10);
+      const count = n < 4 ? n * Math.ceil(5 / n) : Math.min(n, 10);
       return range(count, (j) => {
         const d = j - Math.floor((count - 1) / 2),
           a = ((d - p) * tau) / count;
@@ -76,23 +78,24 @@ export function arrange(id, at, n, p, o = {}) {
         .filter((s) => s.quad[2][0] - s.quad[0][0] > 1)
         .sort((a, b) => a.z - b.z);
     }
-    case 'drum':
-      return range(5, (j) => {
+    case 'drum': {
+      // The neighbors turn away at the tangent. Keep the entering and
+      // leaving edges outside the aperture throughout the handoff.
+      const step = angle(0.86);
+      return range(6, (j) => {
         const d = j - 2,
-          a = (d - p) * 0.93,
-          depth = Math.cos(a);
-        return plane(
-          at(d),
-          540,
-          675 + 827 * spread * Math.sin(a),
-          (612 + 114 * depth) * size,
-          0,
-          -Math.min(1.54, Math.max(-1.54, (d - p) * angle(0.93))),
-          depth,
-        );
+          t = d - p;
+        const a = t * 0.82;
+        const depth = Math.cos(a);
+        const turn = Math.max(-1.52, Math.min(1.52, t * step));
+        const w =
+          (595 + 74 * depth) * size * (1 - ease((Math.abs(t) - 1.52) / 0.74));
+        const y = 675 + spread * (751 * Math.sin(a) + 218 * t);
+        return plane(at(d), 540, y, w, 0, -turn, depth);
       })
-        .filter((s) => s.z > 0)
+        .filter((s) => Math.abs(s.quad[1][1] - s.quad[0][1]) > 0.1)
         .sort((a, b) => a.z - b.z);
+    }
     case 'domino':
       return range(6, (j) => {
         const col = j % 3,
@@ -107,7 +110,8 @@ export function arrange(id, at, n, p, o = {}) {
           330 * size,
           o.axis ? 0 : turn * Math.PI,
           o.axis ? -turn * Math.PI : 0,
-          0,
+          // Keep neighboring prints on distinct planes at the start of a turn.
+          j * 0.004,
         );
       });
     case 'spiral': {
@@ -236,7 +240,7 @@ export function arrange(id, at, n, p, o = {}) {
     case 'ticker': {
       const gap = o.gap ?? 18,
         h = 536 - ((o.band ?? 250) - 250) / 2;
-      return [-1, 0, 1, 2].flatMap((d) => [
+      return [-2, -1, 0, 1, 2, 3].flatMap((d) => [
         card(at(d), 540 + (d - p) * (776 + gap), 13 + h / 2, 776, h),
         card(at(d + 1), 540 - (d - p) * (617 + gap), 1337 - h / 2, 617, h),
       ]);
@@ -390,7 +394,102 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
       ),
     );
   }
-  if (slide.layout === 'ticker' && hasTitle(slide)) {
+  if (editorial.has(slide.layout)) {
+    const m = o.margin ?? 44,
+      b = 1080 - m * 2;
+    const titleLine = title.replaceAll('\n', ' ').trim();
+    const number = (x, y, size, align = 'left') => {
+      ctx.font = font(size);
+      ctx.textAlign = align;
+      ctx.letterSpacing = -size * 0.045 + 'px';
+      printText(pad(((k + (p >= 0.5 ? 1 : 0)) % n) + 1), x, y);
+    };
+    const header = (x, y, w, max, center = false) => {
+      if (hasTitle(slide))
+        line('title', titleLine, x, y, w, max, -max * 0.045, center);
+    };
+    const label = (x, y, w) => {
+      if (caption) line('caption', caption, x, y, w, 43, -1.2);
+    };
+    switch (slide.layout) {
+      case 'folio':
+        header(m, 128, b, 181);
+        ctx.fillRect(m, 1237, b, 2);
+        label(m, 1290, b - 130);
+        number(1080 - m, 1289, 52, 'right');
+        break;
+      case 'catalogue': {
+        const words = titleLine.split(' ');
+        number(36, 188, 278);
+        ctx.fillRect(44, 349, 305, 3);
+        if (hasTitle(slide))
+          block(
+            'title',
+            words.length > 5
+              ? [
+                  words.slice(0, 2).join(' '),
+                  words.slice(2, 4).join(' '),
+                  words.slice(4).join(' '),
+                ].join('\n')
+              : words.join('\n'),
+            39,
+            403 + Math.min(words.length, 4) * 41,
+            312,
+            78,
+            -3.4,
+          );
+        label(44, 1263, 298);
+        break;
+      }
+      case 'specimen': {
+        const parts = titleLine.split(' '),
+          cut = Math.ceil(parts.length / 2);
+        const first = parts.slice(0, cut).join(' '),
+          last = parts.slice(cut).join(' ');
+        const y = 161 + 110 * Math.sin(p * Math.PI);
+        if (hasTitle(slide)) {
+          line('title', first, 540, y, b, 264, -12, true);
+          if (last) line('title', last, 540, 1350 - y, b, 264, -12, true);
+          else number(540, 1350 - y, 240, 'center');
+        }
+        break;
+      }
+      case 'byline':
+        number(1080 - m, 164, 238, 'right');
+        header(m, 1104, b, 225);
+        label(m, 1270, b);
+        break;
+      case 'proof':
+        header(m, 95, b - 157, 118);
+        number(1080 - m, 95, 79, 'right');
+        label(m, 1300, b);
+        ctx.fillRect(
+          m + (2 * (b + (o.gap ?? 16))) / 5,
+          1271,
+          (b - 4 * (o.gap ?? 16)) / 5,
+          5,
+        );
+        break;
+      case 'broadside': {
+        const words = titleLine.split(' '),
+          mid = Math.ceil(words.length / 2);
+        if (hasTitle(slide))
+          block(
+            'title',
+            [words.slice(0, mid).join(' '), words.slice(mid).join(' ')]
+              .filter(Boolean)
+              .join('\n'),
+            540,
+            675,
+            988,
+            248,
+            -10,
+            true,
+          );
+        break;
+      }
+    }
+  } else if (slide.layout === 'ticker' && hasTitle(slide)) {
     const band = o.band ?? 250,
       y = 675 + shift('title', 'Y');
     ctx.fillStyle = background;
@@ -399,7 +498,7 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
     const size = (183 * (o.titleSize ?? 100)) / 100;
     ctx.font = font(size);
     ctx.letterSpacing = (-7 * size) / 183 + 'px';
-    const text = title.replaceAll('\n', ' ') + '   ✳   ',
+    const text = title.replaceAll('\n', ' ') + '      ',
       w = Math.max(1, ctx.measureText(text).width * kx);
     const origin =
       shift('title', 'X') + w * p * (o.speed ?? 1) * (o.direction ? 1 : -1);
@@ -419,11 +518,20 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
       color,
     });
   } else if (slide.layout === 'poster') {
-    if (hasTitle(slide)) block('title', title, 40, 169, 985, 251, -6);
+    if (hasTitle(slide))
+      block(
+        'title',
+        title,
+        o.margin ?? 44,
+        169,
+        1080 - 2 * (o.margin ?? 44),
+        title.includes('\n') && o.titleSize == null ? 126 : 251,
+        -6,
+      );
     if (caption) block('caption', caption, 44, 1274, 780, 52, 0);
     else if (!o.count) {
-      ctx.fillRect(44, 1273, 776, 3);
-      ctx.fillRect(44 + (776 * k) / n, 1266, 776 / n, 16);
+      ctx.fillRect(o.margin ?? 44, 1273, 714, 2);
+      ctx.fillRect((o.margin ?? 44) + (714 * k) / n, 1268, 714 / n, 11);
     }
     if (!o.count) {
       ctx.textAlign = 'right';
@@ -455,12 +563,21 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
         true,
       );
     }
-    if (!o.arrow) {
+    if (o.arrow === 0) {
       ctx.font = font(105);
       printText(o.direction ? '↑' : '↓', 540, 1175);
     }
   } else if (hasTitle(slide))
-    block('title', title, 540, 675, 988, 148, -4, true);
+    block(
+      'title',
+      title,
+      540,
+      675,
+      slide.isLayer ? (988 * 100) / (o.titleSize ?? 100) : 988,
+      148,
+      -4,
+      true,
+    );
   ctx.restore();
   return boxes;
 }

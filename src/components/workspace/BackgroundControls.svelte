@@ -23,6 +23,7 @@
   import { resolveAppearance } from '../../lib/appearance.js';
   import { mediaLayout } from '../../lib/layouts.js';
   import MediaLibrary from './MediaLibrary.svelte';
+  import PositionPicker from './PositionPicker.svelte';
   import ValueSlider from './ValueSlider.svelte';
   import BackgroundTile from './BackgroundTile.svelte';
   export let publication, slide, resolveAsset, library, base, onApply;
@@ -510,6 +511,12 @@
             </div>
           {/if}
           {#if media}
+            <PositionPicker
+              name="Background position"
+              x={paper.x ?? 50}
+              y={paper.y ?? 50}
+              onChange={(x, y) => edit({ x, y })}
+            />
             {#each [['zoom', 'Zoom', 100, 200, 100], ['x', 'Horizontal', 0, 100, 50], ['y', 'Vertical', 0, 100, 50]] as [key, label, min, max, defaultValue]}
               <ValueSlider
                 name={'Background ' + label.toLowerCase()}

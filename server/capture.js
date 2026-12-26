@@ -76,7 +76,59 @@ async function publicRequest(route, signal) {
   }
 }
 
+// Keep the preview and the take on the same set of real links. Coordinates
+// are only for drawing the picker. Resolve the label again on the fresh page.
+async function pageLinks(page) {
+  return page.locator('a[href]').evaluateAll((anchors) => {
+    const found = new Map();
+    for (const [index, a] of anchors.entries()) {
+      const rect = a.getBoundingClientRect();
+      if (
+        !rect.width ||
+        !rect.height ||
+        getComputedStyle(a).visibility !== 'visible' ||
+        a.target === '_blank' ||
+        a.hasAttribute('download') ||
+        a.origin !== location.origin
+      )
+        continue;
+      const label = (
+        a.getAttribute('aria-label') ||
+        a.innerText ||
+        a.querySelector('img')?.alt ||
+        ''
+      )
+        .trim()
+        .replace(/\s+/g, ' ');
+      if (!label || label.length > 120) continue;
+      const x = (rect.left + rect.width / 2) / innerWidth;
+      const y = (rect.top + rect.height / 2) / innerHeight;
+      const visible =
+        x >= 0 &&
+        x <= 1 &&
+        y >= 0 &&
+        y <= 1 &&
+        a.contains(document.elementFromPoint(x * innerWidth, y * innerHeight));
+      if (!found.has(label) || (!found.get(label).visible && visible)) {
+        found.set(label, {
+          index,
+          label,
+          x,
+          y,
+          w: rect.width / innerWidth,
+          h: rect.height / innerHeight,
+          visible,
+        });
+      }
+    }
+    return [...found.values()]
+      .sort((a, b) => Number(b.visible) - Number(a.visible))
+      .slice(0, 80);
+  });
+}
 async function findLink(page, label) {
+  const match = (await pageLinks(page)).find((item) => item.label === label);
+  if (match) return page.locator('a[href]').nth(match.index);
   for (const link of await page
     .getByRole('link', { name: label, exact: true })
     .all()) {
@@ -101,7 +153,14 @@ async function findLink(page, label) {
 
 let active = false;
 export async function capture(
-  { url, click = '', viewport = 'portrait', duration = 6, depth = 100 },
+  {
+    url,
+    click = '',
+    viewport = 'portrait',
+    duration = 6,
+    depth = 100,
+    inspect = false,
+  },
   signal,
 ) {
   const start = websiteUrl(url);
@@ -177,8 +236,22 @@ export async function capture(
       throw new Error(
         'This page requires sign-in. Choose a public page or upload an approved clip.',
       );
+    if (inspect === true) {
+      const links = await pageLinks(page);
+      const image = await page.screenshot({
+        type: 'jpeg',
+        quality: 80,
+        scale: 'css',
+        timeout: 6000,
+      });
+      return {
+        image: 'data:image/jpeg;base64,' + image.toString('base64'),
+        links,
+      };
+    }
     const link = click.trim() ? await findLink(page, click.trim()) : null;
     const clickAt = Math.floor(frames * 0.22);
+    if (link) await link.scrollIntoViewIfNeeded();
     const box = link ? await link.boundingBox() : null;
     if (box)
       await page.evaluate(() => {
@@ -230,7 +303,7 @@ export async function capture(
     let log = '';
     encoder.stderr.on('data', (data) => (log += data));
     const cdp = await context.newCDPSession(page);
-    let scroller;
+    let scroller, startY;
     for (let i = 0; i < frames; i++) {
       const timestamp = Date.now();
       if (encoder.exitCode !== null || encoder.stdin.destroyed)
@@ -262,7 +335,7 @@ export async function capture(
       const begin = link ? 0.34 : 0.12;
       const t = Math.max(0, Math.min(1, (i / frames - begin) / (0.89 - begin)));
       const fraction = ((depth / 100) * (1 - Math.cos(t * Math.PI))) / 2;
-      if (t > 0) {
+      if (t > 0 && depth > 0) {
         scroller ||= await page.evaluateHandle(() => {
           const root = document.scrollingElement;
           if (root.scrollHeight > innerHeight + 32) return root;
@@ -283,13 +356,16 @@ export async function capture(
               )[0] || root
           );
         });
+        startY ??= await scroller.evaluate((el) => el.scrollTop);
         await scroller.evaluate(
-          (el, f) =>
+          (el, [f, from]) =>
             el.scrollTo({
-              top: Math.round((el.scrollHeight - el.clientHeight) * f),
+              top: Math.round(
+                from + (el.scrollHeight - el.clientHeight - from) * f,
+              ),
               behavior: 'instant',
             }),
-          fraction,
+          [fraction, startY],
         );
       }
       const { data } = await cdp.send('Page.captureScreenshot', {

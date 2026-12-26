@@ -39,15 +39,14 @@
   function typeAt(x, y) {
     const boxes = frames?.textBoxes();
     if (!boxes?.length) return null;
-    if (
+    const covered =
       slide.layout === 'chapter' &&
-      materialAt(slide, time, x, y, undefined, dimensions)
-    )
-      return null;
+      materialAt(slide, time, x, y, undefined, dimensions);
     return [...boxes]
       .reverse()
       .find(
         (b) =>
+          (!covered || b.key.startsWith('layer')) &&
           x >= b.x - 6 &&
           x <= b.x + b.w + 6 &&
           y >= b.y - 8 &&
@@ -63,21 +62,44 @@
     stop();
     await tick();
     if (!frames) return;
-    if (reveal && (slide.layout === 'chapter' || key === 'caption')) {
+    if (
+      reveal &&
+      !key.startsWith('layer') &&
+      (['chapter', 'broadside'].includes(slide.layout) || key === 'caption')
+    ) {
       const beat = beatsOf(slide).find((b) => b.i === index);
       if (beat && slide.motion !== 'freeze')
         await seek(
           (duration *
             (beat.start +
               (beat.end - beat.start) *
-                (slide.layout === 'chapter' ? 0.5 : 0.04))) /
+                (['chapter', 'broadside'].includes(slide.layout)
+                  ? 0.5
+                  : 0.04))) /
             (slide.speed || 1),
         );
     }
+    if (
+      reveal &&
+      key.startsWith('card') &&
+      slide.motion !== 'freeze' &&
+      slide.layout !== 'typeLoop'
+    ) {
+      const target =
+        (duration * index) /
+        (slide.textCards.length * (slide.speed || 1) * (slide.passes || 1));
+      if (target < duration) await seek(target);
+    }
+    if (!frames) return;
     frames.editType(key, time);
     const box = boxFor(key);
-    const orig =
-      key === 'caption' ? slide.materials[index]?.label : slide.motionText;
+    const orig = key.startsWith('layer')
+      ? slide.textLayers[index].text
+      : key.startsWith('card')
+        ? slide.textCards[index]
+        : key === 'caption'
+          ? slide.materials[index]?.label
+          : slide.motionText;
     const value =
       orig ??
       (key === 'title'
@@ -147,9 +169,11 @@
   }
   function dragType(dx, dy) {
     const { box } = gesture;
-    const o = optionsOf(slide),
-      x = box.key + 'X',
-      y = box.key + 'Y';
+    const layer = box.key.startsWith('layer');
+    const prefix = box.key.startsWith('card') ? 'title' : box.key;
+    const o = layer ? slide.textLayers[box.i] : optionsOf(slide),
+      x = layer ? 'x' : prefix + 'X',
+      y = layer ? 'y' : prefix + 'Y';
     function move(delta, start, width, extent, old = 0) {
       const limit = extent;
       const shift = Math.max(
@@ -163,7 +187,11 @@
       [y]: move(dy, box.y, box.h, 1350, o[y]),
     };
     const copy = { ...slide };
-    setOptions(copy, gesture.patch);
+    if (layer)
+      copy.textLayers = slide.textLayers.map((item, i) =>
+        box.i === i ? { ...item, ...gesture.patch } : item,
+      );
+    else setOptions(copy, gesture.patch);
     restyle(copy);
   }
   export let onBackground = null;
@@ -265,7 +293,12 @@
         hot = null;
         return;
       }
-      if (patch) onType('move', box.i, patch);
+      if (patch)
+        onType(
+          box.key.startsWith('layer') ? 'moveLayer' : 'move',
+          box.i,
+          patch,
+        );
       onTypeSelect?.(box.key, box.i);
       if (!patch) editType(box.key, box.i, false);
       return;
@@ -330,6 +363,8 @@
   $: appearance = JSON.stringify([
     publication.canvas,
     slide.motionText,
+    slide.textLayers,
+    slide.textCards,
     slide.layoutOptions,
     slide.typeface,
     slide.ink,
@@ -503,7 +538,9 @@
     class:textHover={!!hot}
     class:dragging={!!gesture}
     title={onEdit
-      ? 'Select a photo, drag to reframe or Shift-drag vertically to zoom'
+      ? slide.layout === 'layers'
+        ? 'Drag to move a layer, Shift-drag vertically to zoom'
+        : 'Select a photo, drag to reframe or Shift-drag vertically to zoom'
       : undefined}
     on:pointerdown={startEdit}
     on:pointermove={(e) => {
@@ -530,11 +567,17 @@
     {@const box = editBounds(hot, editor.value, dimensions)}
     <textarea
       class="type-editor"
-      class:serif={slide.typeface === 'serif'}
+      class:serif={(editor.key.startsWith('layer')
+        ? slide.textLayers?.[editor.index]?.typeface
+        : slide.typeface) === 'serif'}
       bind:this={input}
-      aria-label={editor.key === 'caption'
-        ? 'Photo text on canvas'
-        : 'Motion title'}
+      aria-label={editor.key.startsWith('layer')
+        ? 'Text layer on canvas'
+        : editor.key.startsWith('card')
+          ? 'Text card on canvas'
+          : editor.key === 'caption'
+            ? 'Photo text on canvas'
+            : 'Motion title'}
       maxlength="120"
       wrap="off"
       rows="1"
@@ -565,7 +608,7 @@
         dimensions,
       ).frame}
       {@const { sx, sy } = axes(dimensions)}
-      {#if (placed || (!slide.backdrop && !hasTitle(slide))) && !slide.materials?.[i] && !(cycleStart(slide) === 1 && i > 0 && slide.materials
+      {#if (placed || (!slide.backdrop && !hasTitle(slide) && !slide.textLayers?.length)) && !slide.materials?.[i] && !(cycleStart(slide) === 1 && i > 0 && slide.materials
             ?.slice(1)
             .some(Boolean)) && (cycleStart(slide) !== 0 || (!slide.materials?.some(Boolean) && i === 0))}
         <button

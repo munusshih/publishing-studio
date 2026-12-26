@@ -49,7 +49,14 @@
     </button>
   </div>
   <label class="field">
-    Theme<select
+    <span class="sample">
+      Theme <span aria-hidden="true">
+        {#each themes[settings.theme].backgrounds as color}<i
+            style:background={color}
+          ></i>{/each}<i style:background={themes[settings.theme].textColor}
+        ></i>
+      </span>
+    </span><select
       aria-label="Theme"
       value={settings.theme}
       on:change={(e) => onTheme(scope, e.currentTarget.value)}
@@ -61,6 +68,11 @@
   </label>
   <label class="field">
     Typeface<select
+      style:font-family={settings.font === 'serif'
+        ? 'Georgia'
+        : settings.font === 'sans'
+          ? 'Arial'
+          : 'Courier'}
       value={settings.font}
       on:change={(e) => apply({ font: e.currentTarget.value })}
     >
@@ -83,6 +95,7 @@
   </label>
   <label class="field">
     Weight<select
+      style:font-weight={settings.fontWeight}
       value={settings.fontWeight}
       on:change={(e) => apply({ fontWeight: Number(e.currentTarget.value) })}
     >
@@ -118,3 +131,20 @@
     />
   {/key}
 </section>
+
+<style>
+  .sample,
+  .sample span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+  }
+  i {
+    display: block;
+    width: 17px;
+    height: 14px;
+    border: 1px solid #dedfdb;
+    border-radius: 2px;
+  }
+</style>

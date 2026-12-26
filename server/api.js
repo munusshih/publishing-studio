@@ -72,6 +72,7 @@ export async function handle(request) {
       try {
         const { capture } = await import('./capture.js');
         const bytes = await capture(options, request.signal);
+        if (options.inspect === true) return json(bytes);
         return new Response(bytes, {
           headers: { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' },
         });

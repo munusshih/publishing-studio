@@ -8,7 +8,7 @@ The Mac folder binds to loopback. Its random address, disk content, recovery fil
 
 ## Build and open
 
-Install the repository dependencies, Chrome and Node 24 on macOS. FFmpeg with libx264 is needed for website capture. Choose an empty private folder or a previously initialized desk. Quit the previous server before rebuilding its folder.
+Install the repository dependencies, Chrome and Node 24 on macOS. Automatic website recording requires FFmpeg with libx264. Choose an empty private folder or a previously initialized desk. Quit the previous server before rebuilding its folder.
 
 ```sh
 npm ci
@@ -20,6 +20,8 @@ The optional installer adds `~/Applications/Social.app` with a reference to this
 
 The save menu’s **Show in Finder** selects the current project file. The first project uses `project.json`, additional projects use `projects/<id>/project.json`, and they share `assets/`. Keep these files together. If the folder is stored in iCloud Drive, use **Keep Downloaded** for offline access.
 
+While the Mac server is running, a tab that opened Social can reload its short address, such as `/desk/home#07`. Other projects show the first eight characters of their ID. Open Social from Applications after a restart or when the browser session ends. The launcher restores local access and older bookmarks still work.
+
 ## Canvas size
 
 Click the ratio in the top bar to resize every slide. The four main presets are Post (4:5), Story (9:16), Square (1:1) and Widescreen (16:9). The menu also has 3:4, 4:3, 2:3, 3:2 and custom pixel dimensions. For custom sizes use even numbers from 320 to 2160, with the longer side at most 2.5 times the shorter side.
@@ -30,12 +32,17 @@ Pause on a frame and switch sizes to compare it. Photos set to cover may show a 
 
 - Click the project name to search, star or switch projects. To return to the same slide and preview, press Escape, click the backdrop or choose the current project. The list can be closed while it loads. Playback resumes if it was running when you opened the list.
 - On desktop, the panel handles stay at the edges. Click the same handle to collapse or reopen a panel. On small screens both handles stay below the project name.
-- **Media** contains source files, reorder handles, replacement and crop. Click a photo on the canvas to select it.
+- **Media** contains source files, reorder handles, replacement and crop. Click a photo on the canvas to select it. Use **Position** for the center, any edge or any corner, or drag to crop freely.
+- **Website** opens the recording dialog. Select a website clip and choose **Re-record** for another take. Choose **Load page**, pick an optional link, then select a scroll distance. **Record a tab** lets you perform interactions yourself. Review before replacing the clip. See [website recording](setup.md#website-recording).
 - **Layout** shows three suggestions for one photo or six for a group. **All layouts** shows every family. Use **Adjust** for style, dimensions and spacing. Drag a slider or enter a number. Changes to the current layout save automatically. Choose another layout to preview it with your media. You can also change Motion and Backdrop during the trial. Choose **Apply layout** to keep the changes, or **Cancel** to go back. Each layout remembers its own adjustments.
 - Open **Backdrop** or click an exposed background on the canvas. Compare **Solid**, **Gradient** and **Print** using the current layout. **Outer margin** reveals the background on full-bleed photos. Set it to zero to remove the frame. **Padding** under **Adjust** separates individual photos.
 - **Print** turns a still photo into a two-ink halftone. It starts with a photo already on the slide. Use **Change print photo** to choose another, or **Adjust inks and crop** to edit the two colors. Drag the exposed background to reposition it and Shift-drag vertically to zoom. If the slide only has videos, pick a still using **Photo or video** first. Ordinary photos, videos and file drops are still supported.
 - **Gradient** uses the slide color and fine grain. Turn on **Animate background** for a slow loop. Open **Adjust colors and angle** or **Adjust colors and motion** to change the colors or select an older style such as Halo or Rings. Older Drift backgrounds appear as animated Halo.
-- **Motion** controls direction, rotation, duration, speed and playback. For example, set a carousel’s direction to left, right, up or down. Easing appears when the layout moves between photos. **More timing options** includes presets and repeats. Repeats fit the sequence into the duration, while speed changes playback of the whole slide. Open **Motion → Shot timing** to adjust a photo’s hold time or make it a hero shot.
+- **Layout → Motion** controls direction, rotation, duration, speed and playback. For example, set a carousel’s direction to left, right, up or down. Easing appears when the layout moves between photos. **More timing options** includes presets and repeats. Repeats fit the sequence into the duration, while speed changes playback of the whole slide. Open **Motion → Shot timing** to adjust a photo’s hold time or make it a hero shot.
+- **Layout → All layouts** has a category filter. Try **Posters** for titles, **Image and type** for captioned sequences, or **Tracks** for continuous movement. **Slideshow → Photo edit** alternates solo and paired photos. **Cuts** is still available under Style.
+- **Layout → Layers** centers multiple photos. Use **Media → Add layer**, drag each image on the canvas and reorder the rows to place the front image first. Select a row to rotate or resize it.
+- **Media → Edges** adjusts corners and borders per photo or for all photos on the slide. **Auto** protects narrow crops. Use **Fill** to crop all the way to the edges or **Fit** to see the whole source.
+- **Layout → Text only** offers Word roll, Split type and Type loop. Apply a design to edit and reorder its cards. Photos stay attached to the slide. The **T** icon also offers **Add text** for independent layers. Choose a layer to change its size, typeface or color and drag it on the canvas. Arrow buttons change the stacking order.
 - Use **Text** or press **T** for a title on any media layout. Choose Top, Center or Bottom on layouts with a standard title. Poster and Intertitle have their own caption and label options. Click the text on the canvas to edit, drag to move it, press Enter to finish or Shift + Enter for a line break. Escape cancels the current typing edit. The title defaults to the slide headline or project name. Intertitle and Poster also accept separate text per photo, with one caption position and size per layout.
 - The media browser searches uploads across the current location. A hash identifies one payload in the Mac folder. Shared reuse verifies content and stages the selected file in the destination publication. Favorites are device preferences scoped to the desk or signed-in member.
 - **Saving…** appears while changes are pending. **Autosaved on Mac** means the local service has confirmed the write. Open the status beside Export to check the time or choose **Save version**, **Recent edits** or **Backups**. ⌘S also saves a version. A layout marked **Preview only** needs **Apply** to become part of the project.

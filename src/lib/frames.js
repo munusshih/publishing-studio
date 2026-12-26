@@ -2,6 +2,7 @@ import { backdropAsset } from './backdrop.js';
 import { waitForEvent } from './dom.js';
 import {
   drawLayout,
+  mediaLayout,
   isMoving,
   framesOf,
   frameAt,
@@ -15,7 +16,7 @@ import { resolveAppearance } from './appearance.js';
 export function outputType(content, slide) {
   return (
     slide.output ||
-    (isMoving(content, slide) ? 'mp4' : framesOf(slide).length ? 'png' : 'jpg')
+    (isMoving(content, slide) ? 'mp4' : mediaLayout(slide) ? 'png' : 'jpg')
   );
 }
 

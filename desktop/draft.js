@@ -1,13 +1,28 @@
 // Metadata is tiny. Write it synchronously before navigating, after any new blobs commit.
 import seed from 'desk-seed';
 export const projectId =
-  new URLSearchParams(location.search).get('project') || '';
+  document.querySelector('meta[name=social-project]')?.content ??
+  (new URLSearchParams(location.search).get('project') || '');
+export const deskBase = new URL('.', document.baseURI).pathname;
+export function displayProject() {
+  if (location.protocol === 'file:') return;
+  if (!document.querySelector('base')) {
+    const base = document.createElement('base');
+    base.href = deskBase;
+    document.head.prepend(base);
+  }
+  history.replaceState(
+    null,
+    '',
+    '/desk/' + (projectId.slice(0, 8) || 'home') + location.hash,
+  );
+}
 export const suffix = projectId
   ? '?project=' + encodeURIComponent(projectId)
   : '';
 const legacy =
   (seed.storagePrefix || 'social:edits:') +
-  location.pathname.split('/').filter(Boolean).pop() +
+  deskBase.split('/').filter(Boolean).pop() +
   suffix;
 let cached;
 export function createProject(input) {
@@ -236,6 +251,8 @@ function label(a, b) {
   if (a.layout !== b.layout) return 'Layout';
   if (
     a.motionText !== b.motionText ||
+    !equal(a.textLayers, b.textLayers) ||
+    !equal(a.textCards, b.textCards) ||
     a.typeface !== b.typeface ||
     a.ink !== b.ink
   )
@@ -271,6 +288,14 @@ function label(a, b) {
     const from = a.materials[i],
       to = b.materials[i];
     if (to?.label !== from?.label) return 'Image caption';
+    if (['border', 'radius', 'stroke'].some((k) => to?.[k] !== from?.[k]))
+      return 'Edges ' + (i + 1);
+    if (
+      ['layerSize', 'layerX', 'layerY', 'rotation'].some(
+        (k) => to?.[k] !== from?.[k],
+      )
+    )
+      return 'Layer ' + (i + 1);
     if (to?.hero !== from?.hero) return 'Hero shot';
     if (to?.browserFrame !== from?.browserFrame) return 'Browser frame';
     if (to?.hold !== from?.hold) return 'Hold time';

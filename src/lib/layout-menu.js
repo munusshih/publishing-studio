@@ -1,28 +1,49 @@
 import { layouts, beatsOf, durationOf } from './layouts.js';
 
+import { editions } from './editions.js';
 // Each renderer keeps its own ID and settings. Only the picker groups them.
 const families = [
   ['Frame', { full: 'Full', center: 'Center' }],
-  ['Layers', { overlay: 'First on top', inset: 'Second on top' }],
+  [
+    'Layers',
+    { layers: 'Free layers', overlay: 'First on top', inset: 'Second on top' },
+  ],
   ['Grid', { columns: 'Split', rows: 'Stack', trio: 'Trio', grid: 'Four' }],
-  ['Slideshow', { sequence: 'Cuts', reverse: 'Ping-pong', pan: 'Pan' }],
+  [
+    'Slideshow',
+    {
+      sequence: 'Cuts',
+      cadence: 'Photo edit',
+      reverse: 'Ping-pong',
+      pan: 'Pan',
+    },
+  ],
   [
     'Carousel',
     { carousel: 'Horizontal', vertical: 'Vertical', strip: 'Filmstrip' },
   ],
   ['3D gallery', { gallery: 'Portraits', reel: 'Wide reel' }],
-  ['Shutters', { shutters: 'Straight', slices: 'Split shift' }],
+  ['Panels', { shutters: 'Slide', slices: 'Split shift' }],
+  ['Reveal', { gate: 'Gatefold', iris: 'Circle' }],
 ];
 
+export const typeSection = ['Text only', ['wordRoll', 'splitType', 'typeLoop']];
 export const layoutSections = [
-  ['Arrange', ['full', 'overlay', 'columns']],
-  ['One at a time', ['sequence', 'iris', 'shutters']],
+  typeSection,
+  ['Compose', ['full', 'layers', 'sequence']],
+  ['Posters', ['folio', 'specimen', 'catalogue']],
+  ['Image and type', ['byline', 'proof', 'broadside']],
+  ['Transitions', ['gate', 'passage', 'mount', 'shutters']],
+  ['Paired images', ['accordion', 'counter', 'splice']],
+  ['Prints', ['scatter', 'dossier', 'offset']],
+  ['Tracks', ['ribbon', 'stepshelf', 'scrolls']],
+  ['Collections', ['lightbox', 'tunnel', 'mobile']],
   ['Carousels', ['carousel', 'gallery', 'arc']],
   ['In depth', ['orbit', 'drum', 'helix']],
   ['Cards', ['fan', 'deck', 'echo']],
   ['Rotation', ['spiral', 'bloom', 'pivot']],
-  ['Moving grids', ['shuffle', 'domino', 'weave']],
-  ['With text', ['poster', 'chapter', 'ticker']],
+  ['Grids', ['columns', 'shuffle', 'domino', 'weave']],
+  ['Titles', ['poster', 'chapter', 'ticker']],
 ];
 
 const index = new Map();
@@ -45,20 +66,21 @@ export function menuSections(slide, assets, all) {
   // Favor layouts that use the whole selection without empty slots.
   const suggested =
     n === 1
-      ? ['full', 'sequence', 'poster']
+      ? ['full', 'layers', 'folio', 'sequence', 'poster', 'specimen']
       : [
-          'sequence',
+          'passage',
           'carousel',
-          isWeb ? 'overlay' : n > 4 ? 'shuffle' : 'columns',
+          n > 4 ? 'shuffle' : 'columns',
           'orbit',
-          'helix',
-          'poster',
+          'folio',
+          'layers',
         ];
   const groups = all ? layoutSections : [['', suggested]];
   const variant = (root) => {
     if (current === root) return slide.layout;
+    if (root === 'layers' && isWeb) return 'overlay';
     if (root === 'columns') return grid;
-    if (root === 'sequence' && n === 1) return 'pan';
+    if (root === 'sequence') return n === 1 ? 'pan' : 'cadence';
     return root;
   };
   return groups.map(([name, ids]) => [name, ids.map(variant)]);
@@ -82,6 +104,13 @@ export function layoutHint(slide) {
 }
 
 export const descriptions = {
+  ...Object.fromEntries(
+    Object.entries(editions).map(([id, [, description]]) => [id, description]),
+  ),
+  layers: 'Drag each centered layer to move it. The first item is on top.',
+  wordRoll: 'Roll a column of words through the center.',
+  splitType: 'Replace a phrase in staggered horizontal slices.',
+  typeLoop: 'Loop text in alternating directions.',
   full: 'One image fills the slide.',
   center: 'One image fits inside a border.',
   overlay: 'The first item stays on top as the rest change behind it.',
@@ -112,7 +141,7 @@ export const descriptions = {
   domino: 'Six tiles turn over in a wave.',
   weave: 'Three columns move in opposite directions.',
   iris: 'A circle opens or closes to change the image.',
-  shutters: 'Alternating strips slide in opposite directions.',
+  shutters: 'Panels move together with a slight delay.',
   slices: 'Wider strips ease into place at different times.',
   poster: 'Frame each photo with a title and caption.',
   chapter: 'Alternate photos with full-screen text.',
@@ -122,9 +151,14 @@ export const descriptions = {
 // Show the action, not the identical first frame of every transition.
 export function samplePosition(item) {
   const end = beatsOf(item)[0]?.end || 1;
-  if (item.layout === 'chapter') return 0.5 * end;
+  if (['chapter', 'broadside'].includes(item.layout)) return 0.5 * end;
   if (
     ![
+      'gate',
+      'mount',
+      'passage',
+      'offset',
+      'lightbox',
       'iris',
       'echo',
       'shutters',

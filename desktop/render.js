@@ -1,12 +1,14 @@
+import { framesOf } from 'studio/lib/layouts.js';
 import { exportMaterial } from 'studio/lib/materials.js';
 // Download only the requested slide's media before starting video decoders.
 globalThis.renderSlide = async ({ doc, i, format, time, bitrate }) => {
   const slide = doc.slides[i],
     urls = new Map();
+  const count = framesOf(slide).length;
   const assets = doc.assets.filter(
     (a) =>
       a.id === slide.backdrop?.assetId ||
-      slide.materials.some((m) => m?.assetId === a.id),
+      slide.materials?.some((m, j) => j < count && m?.assetId === a.id),
   );
   try {
     await Promise.all(

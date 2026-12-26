@@ -3,7 +3,7 @@ import { compile } from 'svelte/compiler';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { newPublication, validate } from '../src/lib/publication.js';
+import { socialProject, validate } from '../src/lib/publication.js';
 const here = import.meta.dirname;
 const dir = path.dirname(here);
 const dest = path.resolve(process.argv[2] || '.');
@@ -19,15 +19,7 @@ if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true, mode: 0o700 });
 if (fs.realpathSync(dest).startsWith(dir))
   throw Error('Do not build a private project inside the repository.');
 if (!fs.readdirSync(dest).length) {
-  const doc = newPublication();
-  Object.assign(doc.slides[0], {
-    settings: { background: '#fbfbf8' },
-    artwork: [],
-    layout: 'sequence',
-    motion: 'smooth',
-    duration: 10,
-    materials: [],
-  });
+  const doc = socialProject();
   fs.mkdirSync(path.join(dest, 'assets'));
   write(
     'project.json',

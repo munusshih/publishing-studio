@@ -8,13 +8,35 @@ import {
   withType,
   hasTitle,
 } from './choreography.js';
+import { editions, composeEdition } from './editions.js';
 import { printMotion } from './print-motion.js';
 import { drawGallery } from './gallery.js';
 
+import {
+  kineticNames,
+  initialCards,
+  textOnly,
+  validateText,
+  drawKinetic,
+  drawLayers,
+} from './kinetic.js';
 // Layouts are variations within the publication, in 1080 × 1350 feed pixels.
 // Switching the visible frames never changes the underlying material list.
 const page = [0, 0, 1080, 1350];
 export const layouts = {
+  layers: { name: 'Layers', frames: [page] },
+  ...Object.fromEntries(
+    Object.entries(editions).map(([id, [name]]) => [
+      id,
+      { name, cycle: true, frames: [page] },
+    ]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(kineticNames).map(([id, name]) => [
+      id,
+      { name, frames: [] },
+    ]),
+  ),
   project: { name: 'Text', frames: [] },
   center: { name: 'Center', frames: [[60, 75, 960, 1200]] },
   full: { name: 'Full', frames: [page] },
@@ -102,6 +124,7 @@ export const mediaLayout = (slide) =>
   Boolean(slide.layout && slide.layout !== 'project');
 export const durationOf = (slide) => slide.duration ?? 6;
 const movingRow = [
+  ...Object.keys(editions).filter((id) => !['scatter', 'cadence'].includes(id)),
   ...Object.keys(motionNames),
   'carousel',
   'vertical',
@@ -156,16 +179,34 @@ function gridFrames(layout, o) {
   if (layout === 'trio') return [[0, 0, 1080, y], ...bottom];
   return [[0, 0, x, y], [x, 0, 1080 - x, y], ...bottom];
 }
+export function layerSize(i, total) {
+  return total <= 1 ? 76 : Math.round(38 + (i / (total - 1)) * 62);
+}
 export function framesOf(slide) {
   const o = optionsOf(slide);
   const count = slide.materials?.length || 0;
+  if (slide.layout === 'layers') {
+    return Array.from({ length: Math.max(1, count) }, (_, i) => {
+      const m = slide.materials?.[i];
+      const factor =
+        ((m?.layerSize ?? layerSize(i, count)) * (o.size ?? 100)) / 10000;
+      const w = 1080 * factor,
+        h = 1350 * factor;
+      return [
+        (1080 - w) * 0.5 + 10.8 * ((o.offsetX || 0) + (m?.layerX || 0)),
+        (1350 - h) * 0.5 + 13.5 * ((o.offsetY || 0) + (m?.layerY || 0)),
+        w,
+        h,
+      ];
+    });
+  }
   if (slide.layout === 'overlay') {
     const w = slide.overlayWidth ?? 800,
       h = w * (slide.fullHeight ? 1.25 : 0.625);
     return [
       [
         (1080 - w) / 2 + 10.8 * (o.offsetX || 0),
-        (1350 - h) * (slide.overlayY ?? 0.07),
+        (1350 - h) * (slide.overlayY ?? 0.5),
         w,
         h,
       ],
@@ -195,16 +236,28 @@ export function fitOf(slide, index) {
   return (
     slide.materials?.[index]?.fit ||
     (slide.layout === 'center' ||
+    (slide.layout === 'layers' &&
+      (index < slide.materials.length - 1 || slide.materials.length === 1)) ||
     (slide.layout === 'overlay' && index === 0) ||
     (slide.layout === 'inset' && index === 1)
       ? 'contain'
       : 'cover')
   );
 }
+// Default to keeping the subject in view on mismatched formats. Explicit
+// Fill is always honored. Use the same decision for rendering and gestures.
+export function renderFit(slide, index, w, h, sw, sh) {
+  const slot = slide.materials?.[index];
+  const mode = fitOf(slide, index);
+  if (slot?.fit || slot?.browserFrame || mode === 'contain') return mode;
+  const mismatch = (w * sh) / (h * sw);
+  return mismatch > 2.12 || mismatch < 0.42 ? 'contain' : mode;
+}
 export function isMoving(content, slide) {
   return (
     slide.motion !== 'freeze' &&
-    (movingPaper(content, slide.backdrop) ||
+    (textOnly(slide) ||
+      movingPaper(content, slide.backdrop) ||
       (mediaLayout(slide) &&
         (beatsOf(slide).length > 1 ||
           (slide.layout === 'chapter' && slide.materials?.some(Boolean)) ||
@@ -219,8 +272,9 @@ export function isMoving(content, slide) {
           ))))
   );
 }
-export function setLayout(slide, layout) {
+export function setLayout(slide, layout, title) {
   slide.layout = layout;
+  if (textOnly(slide)) slide.textCards ??= initialCards(slide, title);
   if (layout !== 'project') slide.motion ??= 'smooth';
   slide.materials ||= slide.assetId
     ? [{ assetId: slide.assetId, ...slide.focal }]
@@ -253,6 +307,7 @@ export function putMaterial(slide, index, asset) {
     slide.duration = Math.min(12, Math.max(3, Math.ceil(asset.duration)));
 }
 export function validateLayout(slide, assets) {
+  validateText(slide);
   validateOptions(slide.layoutOptions);
   validatePaper(slide.backdrop, assets);
   const positions = slide.textPositions;
@@ -330,6 +385,19 @@ export function validateLayout(slide, assets) {
         (!Number.isInteger(item.hold) || item.hold < 1 || item.hold > 8)) ||
       (item.trim !== undefined &&
         (!Number.isFinite(item.trim) || item.trim < 0 || item.trim > 0.5)) ||
+      (item.stroke !== undefined && !/^#[0-9a-f]{6}$/i.test(item.stroke)) ||
+      [
+        ['radius', 0, 50],
+        ['border', 0, 50],
+        ['layerX', -100, 100],
+        ['layerY', -100, 100],
+        ['layerSize', 5, 160],
+        ['rotation', -180, 180],
+      ].some(
+        ([key, min, max]) =>
+          item[key] !== undefined &&
+          (!Number.isInteger(item[key]) || item[key] < min || item[key] > max),
+      ) ||
       (item.matte !== undefined && !/^#[a-f0-9]{6}$/i.test(item.matte)) ||
       !Number.isFinite(item.zoom ?? 1) ||
       (item.zoom ?? 1) < 1 ||
@@ -451,13 +519,29 @@ export function placements(slide, t) {
   )
     return shots;
   const flipY =
-    ['vertical', 'drum', 'helix', 'chapter', 'weave'].includes(slide.layout) ||
+    [
+      'vertical',
+      'drum',
+      'helix',
+      'chapter',
+      'weave',
+      'counter',
+      'scrolls',
+    ].includes(slide.layout) ||
     (slide.layout === 'domino' && o.axis);
   return reversePath(shots, flipY);
 }
 function compose(slide, t, o) {
   const size = (o.size ?? 100) / 100,
     spread = (o.spread ?? 100) / 100;
+  if (slide.layout === 'layers')
+    return framesOf(slide)
+      .map((frame, i) => ({
+        i,
+        frame,
+        angle: ((slide.materials?.[i]?.rotation || 0) * Math.PI) / 180,
+      }))
+      .reverse();
   const beats = beatsOf(slide);
   if (!beats.length) return framesOf(slide).map((frame, i) => ({ i, frame }));
   const n = beats.length;
@@ -479,7 +563,8 @@ function compose(slide, t, o) {
   if (slide.layout === 'overlay') {
     if (slide.materials[i].solo) return [{ i, frame: page }];
     const front = framesOf(slide)[0];
-    if (slide.materials[i].dockBottom) front[1] = 1350 - front[1] - front[3];
+    if (slide.materials[i].dockBottom)
+      front[1] = (1350 - front[3]) * (1 - (slide.overlayY ?? 0.07));
     return [
       { i, frame: page },
       { i: 0, frame: front },
@@ -513,6 +598,18 @@ function compose(slide, t, o) {
       return { i: at(offset), frame };
     });
   }
+  if (Object.hasOwn(editions, slide.layout)) {
+    const part = Math.min(0.78, (slide.transition ?? 1.16) / beatSeconds);
+    const push = linear || glide ? travel : ease(1 - (1 - phase) / part);
+    const list = composeEdition(slide.layout, at, n, current, travel, push, o);
+    list[0].typeBeat = {
+      i,
+      p: slide.layout === 'broadside' ? travel : push,
+      k: current,
+      n,
+    };
+    return list;
+  }
   if (n === 1 && withType(slide.layout)) {
     const list = arrange(slide.layout, at, n, travel, o);
     list[0].typeBeat = { i, p: travel, k: 0, n };
@@ -527,7 +624,7 @@ function compose(slide, t, o) {
     return [{ i, frame: page }];
   if (slide.layout === 'strip') {
     const step = 840 * size + (o.gap || 0);
-    return [-1, 0, 1, 2].map((d) => ({
+    return [-3, -2, -1, 0, 1, 2, 3, 4].map((d) => ({
       i: at(d),
       frame: [
         540 + (d - travel) * step - 420 * size,
@@ -605,9 +702,7 @@ function compose(slide, t, o) {
         scale: 1 + (slide.layout === 'reel' ? 0.12 : 0.55) * lift,
       }),
     );
-    return o.spread < 100 || o.size > 100 || o.angle != null || o.depth != null
-      ? shots.sort((a, b) => Math.abs(b.offset) - Math.abs(a.offset))
-      : shots;
+    return shots.sort((a, b) => Math.abs(b.offset) - Math.abs(a.offset));
   }
   if (size !== 1 || o.gap || o.offsetX || o.offsetY) {
     const step = (vertical ? 1350 : 1080) * size + (o.gap || 0);
@@ -641,6 +736,11 @@ export function drawLayout(
   const t = Math.min(1, Math.max(0, seconds / durationOf(slide)));
   drawPaper(ctx, slide.backdrop, background, t, paperSource, size);
   if (!mediaLayout(slide)) return [];
+  if (textOnly(slide))
+    return [
+      ...drawKinetic(ctx, slide, background, t, size),
+      ...drawLayers(ctx, slide, background, size),
+    ];
   const shots = placements(slide, t);
   const gallery = shots[0]?.offset !== undefined || shots[0]?.quad;
   const typeBeat = shots[0]?.typeBeat || {
@@ -649,7 +749,7 @@ export function drawLayout(
     k: 0,
     n: 1,
   };
-  const chapter = slide.layout === 'chapter';
+  const chapter = slide.layout === 'chapter' || slide.layout === 'broadside';
   const boxes = chapter ? drawType(ctx, slide, background, typeBeat, size) : [];
   const inset = marginOf(slide);
   if (inset) {
@@ -682,19 +782,23 @@ export function drawLayout(
       drawMaterial(ctx, slide, sources, fitShot(p, slide.layout, size));
   if (inset) ctx.restore();
   if (!chapter && (withType(slide.layout) || hasTitle(slide)))
-    return drawType(ctx, slide, background, typeBeat, size);
-  return boxes;
+    boxes.push(...drawType(ctx, slide, background, typeBeat, size));
+  return boxes.concat(drawLayers(ctx, slide, background, size));
 }
 
 // Draw a compact, opaque browser toolbar around the original capture.
 // Fit the entire viewport in its frame, including when the site is portrait.
-function browserWindow(ctx, frame, ratio, hostname) {
+export function browserBounds(frame, ratio) {
   const [x, y, w, h] = frame;
   const bar = Math.min(55, w * 0.065, h * 0.14);
   const width = Math.min(w, (h - bar) * ratio),
     height = width / ratio;
   const left = x + (w - width) / 2,
     top = y + (h - height - bar) / 2;
+  return { left, top, width, height, bar };
+}
+function browserWindow(ctx, frame, ratio, hostname) {
+  const { left, top, width, height, bar } = browserBounds(frame, ratio);
   ctx.fillStyle = '#e9e9e8';
   ctx.beginPath();
   ctx.roundRect(left, top, width, bar + height, bar * 0.24);
@@ -731,6 +835,16 @@ function browserWindow(ctx, frame, ratio, hostname) {
   return [left, top + bar, width, height];
 }
 
+// Keep the actual print outline shared with pointer selection.
+export function printBounds(item, fit, x, y, w, h, dx, dy, dw, dh) {
+  const tight = fit === 'contain' && !item.matte && !item.extend;
+  const l = tight ? Math.max(x, dx) : x,
+    t = tight ? Math.max(y, dy) : y;
+  const rw = tight ? Math.min(x + w, dx + dw) - l : w,
+    rh = tight ? Math.min(y + h, dy + dh) - t : h;
+  const radius = (Math.min(rw, rh) * (item.radius || 0)) / 100;
+  return [l, t, rw, rh, radius];
+}
 function drawMaterial(
   ctx,
   slide,
@@ -780,7 +894,7 @@ function drawMaterial(
       new URL(item.website.url).hostname,
     );
   }
-  const fit = fitOf(slide, i);
+  const fit = renderFit(slide, i, w, h, sw, sh);
   let scale = (fit === 'contain' ? Math.min : Math.max)(w / sw, h / sh);
   let fx = item.x ?? 0.5,
     fy = item.y ?? 0.5;
@@ -801,15 +915,33 @@ function drawMaterial(
     else fy = move(fy);
   }
 
+  const dx = x + (w - dw) * fx,
+    dy = y + (h - dh) * fy;
+  const [l, t, rw, rh, radius] = printBounds(
+    item,
+    fit,
+    x,
+    y,
+    w,
+    h,
+    dx,
+    dy,
+    dw,
+    dh,
+  );
+  const border = Math.min(
+    (item.border || 0) * Math.min(w / 1080, h / 1350),
+    rw * 0.25,
+    rh * 0.25,
+  );
   ctx.beginPath();
-  ctx.rect(x, y, w, h);
+  if (radius) ctx.roundRect(l, t, rw, rh, radius);
+  else ctx.rect(l, t, rw, rh);
   ctx.clip();
   if (item.matte) {
     ctx.fillStyle = item.matte;
     ctx.fillRect(x, y, w, h);
   }
-  const dx = x + (w - dw) * fx,
-    dy = y + (h - dh) * fy;
   if (item.extend && fit === 'contain') {
     // Continue the edges of a plain studio backdrop past a landscape crop.
     if (dh < h) {
@@ -842,5 +974,10 @@ function drawMaterial(
     }
   }
   ctx.drawImage(source, 0, 0, sw, sh, dx, dy, dw, dh);
+  if (border) {
+    ctx.strokeStyle = item.stroke || '#ffffff';
+    ctx.lineWidth = border * 2;
+    ctx.stroke();
+  }
   ctx.restore();
 }

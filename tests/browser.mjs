@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { unzipSync } from 'fflate';
-import { example } from '../src/lib/example.js';
+import { example, composeIntroduction } from '../src/lib/example.js';
 const browser = await chromium.launch({ channel: 'chrome', headless: true }),
   page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 // Exercise the download fallback on browsers without a native picker.
@@ -210,11 +210,17 @@ try {
   // Swap between project and media layouts in the same draft.
   await page.getByRole('button', { name: 'Slides', exact: true }).click();
   await page.getByRole('button', { name: 'Carousel', exact: true }).click();
-  const panel = (name) =>
-    page
-      .locator('.right-panel .switcher')
+  const panel = async (name) => {
+    if (name === 'Motion') await panel('Layout');
+    await page
+      .locator(
+        name === 'Motion'
+          ? '.right-panel .current-layout'
+          : '.right-panel .switcher',
+      )
       .getByRole('button', { name, exact: true })
       .click();
+  };
   await panel('Media');
   const mediaFiles = page.locator('.right-panel input[type=file]');
   await mediaFiles.setInputFiles([
@@ -231,6 +237,9 @@ try {
   await page.getByText('Hidden in this layout').waitFor();
   await panel('Layout');
   await page.getByRole('button', { name: 'Slideshow', exact: true }).click();
+  await page
+    .getByLabel('Layout style', { exact: true })
+    .selectOption('sequence');
   await page.getByRole('button', { name: 'Apply layout' }).click();
   await panel('Motion');
   const animation = page.getByLabel('Animation', { exact: true });
@@ -331,6 +340,51 @@ try {
   const rows = page.locator('.material');
   await rows.first().locator('.handle').dragTo(rows.nth(1), { steps: 12 });
   assert.equal(await rows.first().locator('strong').innerText(), 'mor.png');
+  // Kinetic layouts have no image frames. Export the actual moving text.
+  await panel('Layout');
+  await clickButton('Split type');
+  await clickButton('Apply layout');
+  await clickButton('Edit card 1');
+  const card = page.getByLabel('Text card on canvas');
+  await card.fill('一起');
+  await card.press('Enter');
+  await panel('Motion');
+  await animation.selectOption('linear');
+  await page.getByLabel('Slide duration').selectOption('3');
+  await clickButton('Export');
+  const kinetic = await downloadSlide('mp4');
+  assert.deepEqual(await videoSize(kinetic), [1080, 1920]);
+  await page.evaluate(async (src) => {
+    const video = document.createElement('video');
+    video.src = 'data:video/mp4;base64,' + src;
+    await new Promise((ok, fail) => {
+      video.onloadeddata = ok;
+      video.onerror = fail;
+    });
+    if (Math.abs(video.duration - 3) > 0.1) throw Error('Wrong type duration');
+    const c = document.createElement('canvas');
+    c.width = 120;
+    c.height = 208;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    const sample = () => {
+      ctx.drawImage(video, 0, 0, 120, 208);
+      return ctx.getImageData(0, 32, 120, 144).data;
+    };
+    const first = sample();
+    video.currentTime = 0.68;
+    await new Promise((ok) => {
+      video.onseeked = ok;
+    });
+    const second = sample();
+    if (!first.some((v, i) => Math.abs(v - second[i]) > 80))
+      throw Error('Type did not move');
+  }, kinetic.toString('base64'));
+  await clickButton('Close dialog');
+  await panel('Layout');
+  await clickButton('Carousel');
+  await clickButton('Apply layout');
+  await panel('Media');
+  assert.equal(await rows.first().locator('strong').innerText(), 'mor.png');
   const slides = page.locator('.tile');
   await slides.nth(1).dragTo(slides.nth(3), { steps: 15 });
   assert.equal(await slides.nth(3).getAttribute('aria-pressed'), 'true');
@@ -338,6 +392,52 @@ try {
     await slides.nth(3).getAttribute('aria-label'),
     'Slide 4: Made together.',
   );
+  // Replacing the old example should preserve its unsynced browser draft.
+  const beforeRecovery = source.id;
+  source = composeIntroduction(example());
+  assert.equal(source.id, beforeRecovery);
+  revision = 'f'.repeat(40);
+  await saves.getByText('Draft in browser').waitFor();
+  await page.reload();
+  await page.locator('.central canvas').first().waitFor();
+  await saves.getByText('Saved to Shared').waitFor();
+  await clickButton('Projects');
+  await picker
+    .getByText(/\(recovered\)/)
+    .first()
+    .waitFor();
+  await page.keyboard.press('Escape');
+  await slides.nth(1).click();
+  await panel('Layout');
+  await clickButton('Edit text cards');
+  await clickButton('Edit card 1');
+  assert.equal(await card.inputValue(), 'Brand\nidentity');
+  await card.fill('Fresh type');
+  await card.press('Enter');
+  await saves.getByText('Draft in browser').waitFor();
+  await saves.click();
+  await clickButton('Save to Shared');
+  await saves.getByText('Saved to Shared').waitFor();
+  assert.equal(source.slides[1].textCards[0], 'Fresh type');
+  await page.reload();
+  await page.locator('.central canvas').first().waitFor();
+  assert.equal(await page.locator('.template-together').count(), 0);
+  await clickButton('Projects');
+  await picker
+    .getByText(/\(recovered\)/)
+    .first()
+    .waitFor();
+  assert.equal(await picker.getByText(/\(recovered\)/).count(), 1);
+  await picker
+    .getByText(/\(recovered\)/)
+    .first()
+    .click();
+  await picker.waitFor({ state: 'hidden' });
+  assert.equal(
+    await slides.nth(3).getAttribute('aria-label'),
+    'Slide 4: Made together.',
+  );
+  await saves.getByText('Draft in browser').waitFor();
   assert.deepEqual(errors, []);
   console.log(
     'Mocked UI regression: auth gate, actual thumbnails, direct text, scoped appearance, carousel operations, artwork insertion/removal, five-slide export, material swaps, stepped MP4 and PNG.',

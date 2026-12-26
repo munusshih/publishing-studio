@@ -19,7 +19,14 @@
     historyList,
     rewind,
   } from './draft.js';
-  import { connect, stage, push, fileUrl } from './draft.js';
+  import {
+    connect,
+    stage,
+    push,
+    fileUrl,
+    deskBase,
+    displayProject,
+  } from './draft.js';
 
   let exporter,
     conflict = false,
@@ -165,6 +172,7 @@
       if (initial) {
         const server = await connect(data, urls, () => sequence === revision);
         if (!server) return;
+        displayProject();
         snapshots = server.versions;
         savedAt = server.savedAt;
         changed = server.changed;
@@ -234,7 +242,7 @@
         ...slide,
         materials: [],
         backdrop: undefined,
-        layout: 'sequence',
+        layout: 'cadence',
         motion: 'smooth',
         duration: 10,
         settings: { background: '#fbfbf8' },
@@ -276,7 +284,7 @@
   }
 
   const goProject = (id) => {
-    const next = new URL(location.href);
+    const next = new URL(deskBase, location.origin);
     next.searchParams.delete('layout');
     if (id) next.searchParams.set('project', id);
     else next.searchParams.delete('project');
@@ -298,7 +306,7 @@
       });
       if (!response.ok) throw Error('Couldn’t show this project in Finder.');
     },
-    favorites: 'studio:stars:' + location.pathname,
+    favorites: 'studio:stars:' + deskBase,
     list: (signal) => listing('catalog', signal),
     backups: () => listing('backups' + suffix),
     openBackup: async (key) => {

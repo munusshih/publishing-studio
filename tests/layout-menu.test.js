@@ -27,14 +27,21 @@ test('every saved layout opens in exactly one family with the original variant s
     assert.ok(ids(slide, true).includes(layout));
     assert.equal(
       new Set(ids(slide, true).map((id) => familyOf(id).name)).size,
-      24,
+      47,
     );
     assert.ok(descriptions[layout]);
     assert.deepEqual(slide, copy);
   }
 });
 test('shortlist respects the number of photos and foreground websites', () => {
-  assert.deepEqual(ids(photos(1)), ['full', 'pan', 'poster']);
+  assert.deepEqual(ids(photos(1)), [
+    'full',
+    'layers',
+    'folio',
+    'pan',
+    'poster',
+    'specimen',
+  ]);
   for (const [n, grid] of [
     [2, 'columns'],
     [3, 'trio'],

@@ -3,22 +3,58 @@ import {
   placements,
   durationOf,
   frameAt,
-  fitOf,
+  renderFit,
+  printBounds,
+  browserBounds,
   playbackTime,
 } from './layouts.js';
 import { paperCrop, marginOf } from './backdrop.js';
-import { photoPlane } from './gallery.js';
+import { projectedPhoto, samplePhoto } from './gallery.js';
 const clamp = (x) => Math.max(0, Math.min(1, x));
 function inside([l, t, w, h], x, y) {
   return x >= l && x <= l + w && y >= t && y <= t + h;
 }
-function onQuad(q, x, y) {
-  const points = [q[0], q[1], q[3], q[2]];
-  const signs = points.map(([a, b], i) => {
-    const [c, d] = points[(i + 1) % 4];
-    return (x - a) * (d - b) - (y - b) * (c - a);
-  });
-  return signs.every((v) => v >= 0) || signs.every((v) => v <= 0);
+function roundedHit([l, t, w, h, r], x, y) {
+  if (!inside([l, t, w, h], x, y)) return false;
+  if (!r) return true;
+  const dx = Math.max(l + r - x, 0, x - l - w + r);
+  const dy = Math.max(t + r - y, 0, y - t - h + r);
+  return dx * dx + dy * dy <= r * r;
+}
+
+// Test the printed part of a slot. Fitted margins, gaps and cut corners
+// expose the next card even when the projected rectangles overlap.
+function visibleAt(slide, i, sourceAt, w, h, x, y) {
+  const item = slide.materials[i],
+    source = sourceAt?.(i);
+  if (!item || w <= 0 || h <= 0 || !inside([0, 0, w, h], x, y)) return false;
+  const sw = source?.videoWidth || source?.naturalWidth || source?.width;
+  const sh =
+    (source?.videoHeight || source?.naturalHeight || source?.height) *
+    (1 - (item.trim || 0));
+  if (!sw || !sh)
+    return roundedHit(
+      [0, 0, w, h, (Math.min(w, h) * (item.radius || 0)) / 100],
+      x,
+      y,
+    );
+  if (item.browserFrame && item.website?.url) {
+    const b = browserBounds([0, 0, w, h], sw / sh);
+    return roundedHit(
+      [b.left, b.top, b.width, b.height + b.bar, b.bar * 0.24],
+      x,
+      y,
+    );
+  }
+  const fit = renderFit(slide, i, w, h, sw, sh);
+  const scale =
+    (fit === 'contain' ? Math.min : Math.max)(w / sw, h / sh) *
+    (item.zoom || 1);
+  const dw = sw * scale,
+    dh = sh * scale;
+  const dx = (w - dw) * (item.x ?? 0.5),
+    dy = (h - dh) * (item.y ?? 0.5);
+  return roundedHit(printBounds(item, fit, 0, 0, w, h, dx, dy, dw, dh), x, y);
 }
 // Pick in reverse paint order, accounting for the animated crop and rotation.
 export function materialAt(slide, time, x, y, sourceAt, size = formats.feed) {
@@ -31,7 +67,39 @@ export function materialAt(slide, time, x, y, sourceAt, size = formats.feed) {
   const { sx, sy } = axes(size),
     px = x * sx,
     py = y * sy;
-  for (const original of placements(slide, t).reverse()) {
+  const candidates = placements(slide, t).reverse();
+  if (candidates[0]?.quad || candidates[0]?.offset !== undefined) {
+    let depth = -Infinity,
+      front;
+    const gap = slide.gap || 0;
+    for (const s of candidates) {
+      const sample = samplePhoto(s, x, y, size);
+      if (!sample || sample.z <= depth) continue;
+      const [, , w, h] = galleryFrame(s, size);
+      if (
+        !visibleAt(
+          slide,
+          s.i,
+          sourceAt,
+          w - gap,
+          h - gap,
+          sample.u * w - gap / 2,
+          sample.v * h - gap / 2,
+        )
+      )
+        continue;
+      depth = sample.z;
+      front = s;
+    }
+    if (!front) return;
+    const xs = projectedPhoto(front, size).map((p) => p[0]);
+    return {
+      ...front,
+      frame: galleryFrame(front, size),
+      scale: scale * Math.max(0.05, (Math.max(...xs) - Math.min(...xs)) / 1080),
+    };
+  }
+  for (const original of candidates) {
     const shot = fitShot(original, slide.layout, size);
     const { i, mask, angle = 0, circle } = shot;
     if (
@@ -40,26 +108,6 @@ export function materialAt(slide, time, x, y, sourceAt, size = formats.feed) {
       (circle && Math.hypot(px - circle[0], py - circle[1]) > circle[2])
     )
       continue;
-    let q = shot.quad;
-    if (shot.offset !== undefined)
-      q = photoPlane(shot.offset, shot.scale, shot.landscape, shot.opt).flatMap(
-        ({ x, h }) =>
-          [-1, 1].map((s) =>
-            shot.vertical
-              ? [540 + 0.4 * h * s, x * 1.25]
-              : [x, 675 + h * s * 0.5],
-          ),
-      );
-    if (q) {
-      if (!onQuad(q, x, y)) continue;
-      const w =
-        Math.max(...q.map((v) => v[0])) - Math.min(...q.map((v) => v[0]));
-      return {
-        ...shot,
-        frame: galleryFrame(shot, size),
-        scale: scale * Math.max(0.05, w / 1080),
-      };
-    }
     const [l, top, w, h] = shot.frame,
       cx = l + w / 2,
       cy = top + h / 2;
@@ -67,34 +115,8 @@ export function materialAt(slide, time, x, y, sourceAt, size = formats.feed) {
     const ry = (py - cy) * Math.cos(angle) - (px - cx) * Math.sin(angle);
     const fw = w - (slide.gap || 0),
       fh = h - (slide.gap || 0);
-    if (Math.abs(rx) > fw / 2 || Math.abs(ry) > fh / 2) continue;
-    const item = slide.materials[i],
-      source = sourceAt?.(i);
-    if (
-      source &&
-      fitOf(slide, i) === 'contain' &&
-      !item.matte &&
-      !item.extend &&
-      !item.browserFrame
-    ) {
-      const sw = source.videoWidth || source.naturalWidth;
-      const sh =
-        (source.videoHeight || source.naturalHeight) * (1 - (item.trim || 0));
-      const ratio = Math.min(fw / sw, fh / sh) * (item.zoom || 1);
-      if (
-        !inside(
-          [
-            (fw - sw * ratio) * (item.x ?? 0.5),
-            (fh - sh * ratio) * (item.y ?? 0.5),
-            sw * ratio,
-            sh * ratio,
-          ],
-          rx + fw / 2,
-          ry + fh / 2,
-        )
-      )
-        continue;
-    }
+    if (!visibleAt(slide, i, sourceAt, fw, fh, rx + fw / 2, ry + fh / 2))
+      continue;
     return inset ? { ...shot, scale } : shot;
   }
 }
@@ -127,6 +149,16 @@ export function cropDelta(
   size = formats.feed,
 ) {
   const item = slide.materials[shot.i];
+  if (slide.layout === 'layers' && !zoom) {
+    const move = (v, delta) =>
+      Math.round(
+        Math.max(-100, Math.min(100, (v || 0) + delta / (shot.scale || 1))),
+      );
+    return {
+      layerX: move(item.layerX, dx / 10.8),
+      layerY: move(item.layerY, dy / 13.5),
+    };
+  }
   if (zoom)
     return {
       zoom:
@@ -142,8 +174,9 @@ export function cropDelta(
   const sw = source.videoWidth || source.naturalWidth,
     sh = (source.videoHeight || source.naturalHeight) * (1 - (item.trim || 0));
   const scale =
-    (fitOf(slide, shot.i) === 'contain' ? Math.min : Math.max)(w / sw, h / sh) *
-    (item.zoom || 1);
+    (renderFit(slide, shot.i, w, h, sw, sh) === 'contain'
+      ? Math.min
+      : Math.max)(w / sw, h / sh) * (item.zoom || 1);
   const shift = (start, m, d) =>
     Math.abs(d) < 1
       ? (start ?? 0.5)

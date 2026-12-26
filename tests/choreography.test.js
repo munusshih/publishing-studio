@@ -42,7 +42,7 @@ test('Canvas hit testing respects masks, front-to-back order and the scrub time'
   const s = { materials: [{}, {}, {}, {}], layout: 'grid', duration: 10 };
   assert.equal(materialAt(s, 0, 680, 900).i, 3);
   s.layout = 'overlay';
-  assert.equal(materialAt(s, 5, 500, 180).i, 0);
+  assert.equal(materialAt(s, 5, 500, 675).i, 0);
   assert.equal(materialAt(s, 5, 100, 1200).i, 2);
   s.layout = 'iris';
   assert.equal(materialAt(s, 0, 310, 320).i, 0);

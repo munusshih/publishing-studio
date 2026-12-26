@@ -192,7 +192,11 @@ test('the carousel keeps separate photos on either side of the center', () => {
   };
   const shots = placements(slide, 0);
   assert.deepEqual(
-    shots.slice(0, 3).map((p) => p.i),
+    shots
+      .slice()
+      .sort((a, b) => a.offset - b.offset)
+      .slice(0, 3)
+      .map((p) => p.i),
     [2, 0, 1],
   );
   const [a, b] = photoPlane(0);

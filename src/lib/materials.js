@@ -50,7 +50,19 @@ export async function addMaterials(content, slide, index, entries, store) {
     await store(asset, blob);
     if (!content.assets.some((a) => a.id === asset.id))
       content.assets.push(asset);
-    putMaterial(slide, index++, asset);
+    const prior = slide.materials?.[index];
+    const retake =
+      asset.website &&
+      prior &&
+      (prior.website ||
+        content.assets.find((a) => a.id === prior.assetId)?.website);
+    putMaterial(slide, index, asset);
+    if (retake) {
+      // A new take replaces the source, keeping the slot's crop, timing and frame.
+      const { website, assetId, ...settings } = prior;
+      Object.assign(slide.materials[index], settings);
+    }
+    index++;
   }
   if (entries.length > 1 && index > framesOf(slide).length)
     slide.layout = 'sequence';

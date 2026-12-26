@@ -38,15 +38,20 @@
   }
   import { setOptions } from '../../lib/layout-options.js';
   import { hasTitle } from '../../lib/choreography.js';
+  import { textOnly } from '../../lib/kinetic.js';
   function selectType(key, index) {
+    inspector?.focusType(key);
     panel = 'Type';
     hideRight = false;
     all = false;
-    if (slide.materials?.[index]) slot = index;
+    if (key === 'caption' && slide.materials?.[index]) slot = index;
     if (controls) controls.scrollTop = 0;
   }
   function editType(key, i, value) {
     if (key === 'move') setOptions(slide, value);
+    else if (key === 'moveLayer') Object.assign(slide.textLayers[i], value);
+    else if (key.startsWith('layer')) slide.textLayers[i].text = value;
+    else if (key.startsWith('card')) slide.textCards[i] = value;
     else if (key === 'caption') slide.materials[i].label = value;
     else slide.motionText = value;
     change();
@@ -117,7 +122,9 @@
   $: slide = publication.slides[selected];
   $: if (connected && !opening && !panel)
     panel =
-      slide.materials?.some(Boolean) || slide.backdrop ? 'Layout' : 'Materials';
+      textOnly(slide) || slide.materials?.some(Boolean) || slide.backdrop
+        ? 'Layout'
+        : 'Materials';
   $: if (
     preview &&
     (preview.id !== slide.id ||
@@ -293,8 +300,18 @@
       history.replaceState(
         null,
         '',
-        '#' + String(selected + 1).padStart(2, '0'),
+        location.pathname +
+          location.search +
+          '#' +
+          String(selected + 1).padStart(2, '0'),
       );
+    if (local)
+      try {
+        sessionStorage.setItem(
+          'studio:last-local',
+          location.pathname + location.hash,
+        );
+      } catch {}
   }
   function key(e) {
     if (
@@ -349,6 +366,11 @@
       mediaLayout(slide)
     ) {
       e.preventDefault();
+      if (textOnly(slide)) {
+        selectType('card0', 0);
+        player?.editType('card0', 0);
+        return;
+      }
       selectType('title', slot);
       if (!hasTitle(slide)) {
         setOptions(slide, { showTitle: 1 });
@@ -727,7 +749,7 @@
               {publication}
               {slide}
               bind:index={slot}
-              allowProject={!local}
+              allowProject={!local && publication.templateId !== 'media'}
               {library}
               bind:preview
               {resolveAsset}

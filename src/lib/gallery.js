@@ -1,4 +1,4 @@
-import { fitShot, formats, galleryFrame } from './size.js';
+import { fitShot, formats, galleryFrame, planeScale } from './size.js';
 // A row of separate mounted photographs. Each photo turns slightly away
 // from the viewer as it passes out of the center of the frame.
 export function photoPlane(offset, scale = 1, landscape = false, options = {}) {
@@ -26,6 +26,63 @@ export function photoPlane(offset, scale = 1, landscape = false, options = {}) {
   return edges;
 }
 
+// WebGL clips in homogeneous space. Use the same projected triangles and
+// per-corner depth on the canvas so an overlap selects the visible print.
+export function projectedPhoto(shot, size = formats.feed) {
+  const edges = shot.quad
+    ? null
+    : photoPlane(shot.offset, shot.scale, shot.landscape, shot.opt);
+  const depth = shot.z ?? -Math.abs(shot.offset);
+  const points = [];
+  for (const u of [0, 1])
+    for (const v of [0, 1]) {
+      const edge = edges?.[u];
+      const [x, y, w] =
+        shot.quad?.[2 * u + v] ??
+        (shot.vertical
+          ? [540 + (2 * v - 1) * edge.h * 0.4, edge.x * 1.25, edge.w]
+          : [edge.x, 675 + (2 * v - 1) * edge.h * 0.5, edge.w]);
+      // Planes nearer the eye have smaller w. Remove the center distance
+      // already accounted for by the card's position on the track.
+      const center = edges ? (edges[0].w + edges[1].w) * 0.5 : 1;
+      const z = depth + 1.65 * (1 / w - 1 / center);
+      points.push([540 + (x - 540) * planeScale(shot, size), y, w, z]);
+    }
+  return points;
+}
+
+export function depthAt(shot, x, y, size) {
+  return samplePhoto(shot, x, y, size)?.z ?? -Infinity;
+}
+
+// Invert the same perspective interpolation as the shader. This gives the
+// location within the original texture even when a card is almost edge-on.
+export function samplePhoto(shot, x, y, size) {
+  const v = projectedPhoto(shot, size);
+  for (let tri = 0; tri < 2; tri++) {
+    const a = v[tri],
+      b = v[tri + 1],
+      c = v[tri + 2];
+    const den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    if (Math.abs(den) < 1e-5) continue;
+    const i = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / den;
+    const j = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / den;
+    if (i < -1e-7 || j < -1e-7 || i + j > 1.0000001) continue;
+    const k = 1 - i - j;
+    const A = i / a[2],
+      B = j / b[2],
+      C = k / c[2],
+      sum = A + B + C;
+    const col = (tri ? B + C : C) / sum;
+    const row = (tri ? A + C : B) / sum;
+    return {
+      z: i * a[3] + j * b[3] + k * c[3],
+      u: shot.vertical ? row : col,
+      v: shot.vertical ? col : row,
+    };
+  }
+}
+
 // One shared WebGL surface handles perspective interpolation. The slide
 // itself stays a regular 2D canvas for stills, video and the editor.
 let renderer;
@@ -33,7 +90,11 @@ function createRenderer() {
   const surface = document.createElement('canvas');
   surface.width = 1080;
   surface.height = 1350;
-  const gl = surface.getContext('webgl', { alpha: true, antialias: true });
+  const gl = surface.getContext('webgl', {
+    alpha: true,
+    depth: true,
+    antialias: true,
+  });
   if (!gl) return null;
   const program = gl.createProgram();
   function shader(type, source) {
@@ -45,11 +106,11 @@ function createRenderer() {
   }
   shader(
     gl.VERTEX_SHADER,
-    `attribute vec3 point;
+    `attribute vec4 point;
     attribute vec2 uv;
     varying vec2 tex;
     void main() {
-      gl_Position=vec4(point.x*point.z,point.y*point.z,0.,point.z);
+      gl_Position=vec4(point.xy*point.z, -point.w*0.15*point.z,point.z);
       tex=uv;
     }`,
   );
@@ -58,19 +119,28 @@ function createRenderer() {
     `precision highp float;
     varying vec2 tex;
     uniform sampler2D photo;
-    void main(){gl_FragColor=texture2D(photo,tex);}`,
+    void main(){vec4 pixel=texture2D(photo,tex); if(pixel.a<0.01) discard; gl_FragColor=pixel;}`,
   );
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
   gl.useProgram(program);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.BLEND);
+  gl.blendFuncSeparate(
+    gl.SRC_ALPHA,
+    gl.ONE_MINUS_SRC_ALPHA,
+    gl.ONE,
+    gl.ONE_MINUS_SRC_ALPHA,
+  );
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   for (const [key, n, offset] of [
-    ['point', 3, 0],
-    ['uv', 2, 12],
+    ['point', 4, 0],
+    ['uv', 2, 16],
   ]) {
     const loc = gl.getAttribLocation(program, key);
     gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 20, offset);
+    gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 24, offset);
   }
   const staging = document.createElement('canvas');
   staging.width = 1080;
@@ -78,13 +148,9 @@ function createRenderer() {
   const ctx = staging.getContext('2d');
   const cache = new Map();
   function draw(source, placement, paint, size) {
-    const [left, right] = photoPlane(
-      placement.offset ?? 0,
-      placement.scale,
-      placement.landscape,
-      placement.opt,
-    );
-    if (!placement.quad && (right.x < 0 || left.x > 1080)) return;
+    const points = projectedPhoto(placement, size);
+    if (points.every((p) => p[0] < 0) || points.every((p) => p[0] > 1080))
+      return;
     // Sources are recreated on every material, fit or position change.
     let texture = cache.get(source);
     const needsUpload =
@@ -119,7 +185,7 @@ function createRenderer() {
       // A reel swaps the two projected axes. Crop to the visible plane first.
       const frame = galleryFrame(placement, size);
       ctx.save();
-      ctx.scale(1, height / frame[3]);
+      ctx.scale(width / frame[2], height / frame[3]);
       paint(ctx, { ...placement, frame });
       ctx.restore();
       gl.texImage2D(
@@ -132,14 +198,16 @@ function createRenderer() {
       );
     }
     const verts = [];
-    for (const [u, { x, h, w }] of [left, right].entries()) {
-      for (const v of [0, 1])
-        if (placement.quad) {
-          const [x, y, w] = placement.quad[2 * u + v];
-          verts.push(x / 540 - 1, 1 - y / 675, w, u, v);
-        } else if (placement.vertical)
-          verts.push(((2 * v - 1) * h) / 1350, 1 - x / 540, w, v, u);
-        else verts.push(x / 540 - 1, ((1 - 2 * v) * h) / 1350, w, u, v);
+    for (const [j, [x, y, w, z]] of points.entries()) {
+      const u = j >> 1,
+        v = j % 2;
+      verts.push(
+        x / 540 - 1,
+        1 - y / 675,
+        w,
+        z,
+        ...(placement.vertical ? [v, u] : [u, v]),
+      );
     }
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STREAM_DRAW);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -161,41 +229,32 @@ export function drawGallery(
       surface.height = size.height;
       gl.viewport(0, 0, size.width, size.height);
     }
-    renderer.gl.clear(renderer.gl.COLOR_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     for (const item of placements)
       if (sources[item.i]) renderer.draw(sources[item.i], item, paint, size);
     ctx.drawImage(renderer.surface, 0, 0);
     return;
   }
   // Keep the carousel usable when a browser disables hardware acceleration.
-  const flat = (item) => paint(ctx, fitShot(item, null, size));
   for (const item of placements) {
-    if (item.quad) {
-      const xs = item.quad.map((p) => p[0]),
-        ys = item.quad.map((p) => p[1]);
-      flat({
-        ...item,
-        frame: [
-          Math.min(...xs),
-          Math.min(...ys),
-          Math.max(...xs) - Math.min(...xs),
-          Math.max(...ys) - Math.min(...ys),
-        ],
-      });
-      continue;
-    }
-    const [a, b] = photoPlane(
-      item.offset,
-      item.scale,
-      item.landscape,
-      item.opt,
+    const points = projectedPhoto(item, size);
+    const xs = points.map((p) => p[0]),
+      ys = points.map((p) => p[1]);
+    paint(
+      ctx,
+      fitShot(
+        {
+          ...item,
+          frame: [
+            Math.min(...xs),
+            Math.min(...ys),
+            Math.max(...xs) - Math.min(...xs),
+            Math.max(...ys) - Math.min(...ys),
+          ],
+        },
+        null,
+        size,
+      ),
     );
-    const h = (a.h + b.h) / 2;
-    flat({
-      ...item,
-      frame: item.vertical
-        ? [540 - h * 0.4, a.x * 1.25, h * 0.8, (b.x - a.x) * 1.25]
-        : [a.x, 675 - h / 2, b.x - a.x, h],
-    });
   }
 }

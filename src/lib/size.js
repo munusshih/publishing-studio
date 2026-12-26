@@ -46,11 +46,19 @@ export function axes(size = formats.feed) {
 }
 
 // Texture coordinates follow the short edge of a vertical reel.
+export function planeScale(shot, size = formats.feed) {
+  const maxRatio = shot.landscape ? 1.78 : shot.quad ? 1.36 : 1.58;
+  return Math.min(
+    1,
+    (maxRatio * size.height * (shot.landscape ? (522 / 1200) * 1.25 : 1)) /
+      size.width,
+  );
+}
 export function galleryFrame(shot, size) {
   return [
     0,
     0,
-    size.width,
+    size.width * planeScale(shot, size),
     shot.landscape ? size.height * (522 / 1200) * 1.25 : size.height,
   ];
 }
@@ -66,6 +74,48 @@ export function fitShot(shot, layout, size = formats.feed) {
     return [left, top, edge(x + w, sx) - left, edge(y + h, sy) - top];
   };
   let frame = rect(shot.frame);
+  // A pair of landscape strips only a few hundred pixels tall loses most
+  // of each subject. Turn the grid on its side in a landscape publication.
+  if (
+    size.width / size.height >= 1.28 &&
+    (layout === 'rows' || layout === 'trio')
+  ) {
+    const [x, y, w, h] = shot.frame;
+    frame = rect([y * 0.8, x * 1.25, h * 0.8, w * 1.25]);
+  }
+  // Maintain the physical proportions of free prints. Their centers still
+  // follow the track across the full width of the output.
+  if (
+    [
+      'arc',
+      'fan',
+      'deck',
+      'spiral',
+      'mobile',
+      'layers',
+      'scatter',
+      'dossier',
+      'offset',
+      'pivot',
+      'bloom',
+      'helix',
+      'echo',
+      'weave',
+      'stepshelf',
+    ].includes(layout)
+  ) {
+    const [x, y, w, h] = shot.frame,
+      scale =
+        Math.min(sx, sy) *
+        Math.min(1.24, Math.sqrt(Math.max(sx, sy) / Math.min(sx, sy)));
+    frame = [
+      (x + w / 2) * sx - (w * scale) / 2,
+      (y + h / 2) * sy - (h * scale) / 2,
+      w * scale,
+      h * scale,
+    ];
+  }
+  if (layout === 'layers' && shot.frame[2] >= 1080) frame = rect(shot.frame);
   if (
     (layout === 'overlay' && shot.i === 0) ||
     (layout === 'inset' && shot.i === 1)
@@ -80,6 +130,38 @@ export function fitShot(shot, layout, size = formats.feed) {
   }
   const projected = { ...shot, frame };
   if (shot.mask) projected.mask = rect(shot.mask);
+  if (size.width > size.height) {
+    if (
+      ['specimen', 'poster', 'proof', 'folio'].includes(layout) &&
+      (layout !== 'proof' || frame[3] > size.height * 0.3)
+    ) {
+      // Use a centered plate in a wide spread, including its moving mask.
+      const ratio = { specimen: 2.12, poster: 1.95, proof: 2.05, folio: 1.93 }[
+        layout
+      ];
+      const max = ratio * frame[3];
+      const factor = Math.min(1, max / frame[2]);
+      const shrink = ([x, y, w, h]) => [
+        (x - size.width / 2) * factor + size.width / 2,
+        y,
+        w * factor,
+        h,
+      ];
+      projected.frame = shrink(frame);
+      if (projected.mask) projected.mask = shrink(projected.mask);
+    }
+    if (layout === 'ticker' || layout === 'strip') {
+      // Tile the extra horizontal area with neighboring prints, rather
+      // than stretching each card with the viewport.
+      const f = Math.max(0.62, Math.min(1, (1.55 * frame[3]) / frame[2]));
+      projected.frame = [
+        (frame[0] - size.width / 2) * f + size.width / 2,
+        frame[1],
+        frame[2] * f,
+        frame[3],
+      ];
+    }
+  }
   if (shot.circle) {
     const [x, y, r] = shot.circle;
     const dx = Math.max(x, 1080 - x),

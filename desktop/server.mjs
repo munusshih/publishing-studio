@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
-import { validate, newPublication } from '../src/lib/publication.js';
+import { validate, socialProject } from '../src/lib/publication.js';
 import { capture } from '../server/capture.js';
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const port = Number(process.argv[2] || 4175),
@@ -192,7 +192,7 @@ const server = createServer(async (req, res) => {
   const file = pathFor(id);
   if (req.headers.host !== host) return send(res, 404);
   if (
-    url === '/desk' &&
+    (url === '/desk' || /^\/desk\/(home|[a-f0-9]{8})$/.test(url)) &&
     req.method === 'GET' &&
     req.headers['sec-fetch-mode'] === 'navigate' &&
     req.headers.cookie
@@ -201,10 +201,35 @@ const server = createServer(async (req, res) => {
   ) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('X-Frame-Options', 'DENY');
+    if (url !== '/desk') {
+      const alias = url.slice(6);
+      let project = '';
+      if (alias !== 'home') {
+        const matches = (
+          await fs.promises.readdir('projects').catch(() => [])
+        ).filter((id) => uuid.test(id) && id.startsWith(alias));
+        if (matches.length !== 1)
+          return send(res, 404, {
+            error: 'Open Social and select the project again.',
+          });
+        project = matches[0];
+      }
+      const html = await fs.promises.readFile('editor.html', 'utf8');
+      return res.end(
+        html.replace(
+          '<meta charset="utf-8">',
+          '<meta charset="utf-8"><base href="' +
+            base +
+            '"><meta name="social-project" content="' +
+            project +
+            '">',
+        ),
+      );
+    }
     return res.end(
       '<!doctype html><title>Studio</title><script>const path=' +
         JSON.stringify(base) +
-        ';let last;try{last=sessionStorage.getItem("studio:last-local")}catch{}location.replace(last?.startsWith(path)?last:path)</script>',
+        ';let last;try{last=sessionStorage.getItem("studio:last-local")}catch{}location.replace(last?.startsWith(path)||last?.startsWith("/desk/")?last:path)</script>',
     );
   }
   if (!url.startsWith(base)) return send(res, 404);
@@ -309,10 +334,9 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && path === 'capture') {
       const controller = new AbortController();
       res.on('close', () => controller.abort());
-      const clip = await capture(
-        JSON.parse(await body(req, 8192)),
-        controller.signal,
-      );
+      const options = JSON.parse(await body(req, 8192));
+      const clip = await capture(options, controller.signal);
+      if (options.inspect === true) return send(res, 200, clip);
       res.setHeader('Content-Type', 'video/mp4');
       return res.end(clip);
     }
@@ -350,20 +374,9 @@ const server = createServer(async (req, res) => {
         return send(res, 409, {
           error: 'This project changed. Reopen it before copying.',
         });
-      const publication = copy ? prev.publication : newPublication();
-      if (!copy) {
-        const first = publication.slides[0];
-        publication.slides = Array.from({ length: count }, () => ({
-          ...first,
-          id: randomUUID(),
-          settings: { background: '#fbfbf8' },
-          artwork: [],
-          layout: 'sequence',
-          motion: 'smooth',
-          duration: 10,
-          materials: [],
-        }));
-      }
+      const publication = copy
+        ? prev.publication
+        : socialProject(title.trim(), count);
       publication.id = randomUUID();
       publication.title = title.trim();
       verify(publication);
