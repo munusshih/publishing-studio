@@ -1,5 +1,4 @@
 import { filePrefix } from '../src/lib/size.js';
-import { chromium } from '@playwright/test';
 import { validate } from '../src/lib/publication.js';
 import { outputType } from '../src/lib/frames.js';
 import { execFile } from 'node:child_process';
@@ -46,7 +45,10 @@ export async function choose() {
 export async function reveal(token) {
   const dest = results.get(token);
   if (!dest) throw Error('Open the saved location in Finder.');
-  await exec('/usr/bin/open', ['-R', dest]);
+  return showInFinder(dest);
+}
+export async function showInFinder(file) {
+  await exec('/usr/bin/open', ['-R', path.resolve(file)]);
   return { ok: true };
 }
 // Existing files are never replaced. One new directory per complete carousel.
@@ -117,6 +119,7 @@ export async function render(input, res, url) {
     event({ phase: 'Preparing media', percent: 0 });
     if (token === 'project') await fs.mkdir(folder, { recursive: true });
     await fs.access(folder, fs.constants.W_OK);
+    const { chromium } = await import('@playwright/test');
     browser = await chromium.launch({
       channel: 'chrome',
       args: ['--no-proxy-server'],

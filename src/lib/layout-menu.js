@@ -72,7 +72,7 @@ export function layoutHint(slide) {
     layouts[id].cycle &&
     !['pan', 'chapter', 'ticker', 'poster'].includes(id)
   )
-    return 'Add a second image in Materials to see movement.';
+    return 'Add a second image in Media to see movement.';
   if (count < 3 && id === 'reverse')
     return 'Ping-pong changes the order with three or more images.';
   if (slide.cuts && id === 'grid')

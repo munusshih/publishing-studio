@@ -40,11 +40,13 @@
 <style>
   .parameter {
     display: grid;
-    grid-template-columns: clamp(80px, 7vw, 100px) minmax(42px, 1fr) 55px;
+    grid-template-columns:
+      calc(100% - var(--field-width) - 10px) minmax(32px, 1fr)
+      60px;
     align-items: center;
     gap: 10px;
-    min-height: 44px;
-    font: 12px var(--font);
+    min-height: var(--control-height);
+    font: var(--control);
   }
   label {
     display: flex;
@@ -54,8 +56,8 @@
     min-width: 0;
     font-variant-numeric: tabular-nums;
     background: var(--tint, #f3f4f1);
-    height: 30px;
-    border-radius: 3px;
+    height: var(--field-height);
+    border-radius: var(--radius);
     gap: 1px;
     color: #545750;
   }

@@ -33,9 +33,9 @@
     }}
   /><button class="plain-tool" on:click={onLibrary}>
     <Shapes size={16} />Artwork
-  </button><button class="plain-tool" on:click={onWebsite}>
-    <Globe size={15} />Website
-  </button><span class="canvas-scale subtle">
+  </button>{#if onWebsite}<button class="plain-tool" on:click={onWebsite}>
+      <Globe size={15} />Website
+    </button>{/if}<span class="canvas-scale subtle">
     Fit {Math.round(scale * 100)}%
   </span>
 </div>

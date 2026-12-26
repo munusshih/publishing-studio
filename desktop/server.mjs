@@ -1,7 +1,6 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { choose, render, reveal } from './export.mjs';
-import { spawn } from 'node:child_process';
+import { choose, render, reveal, showInFinder } from './export.mjs';
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -212,6 +211,8 @@ const server = createServer(async (req, res) => {
   try {
     const asset = /^assets\/[a-f0-9]{64}\.(jpg|mp4|png)$/.test(path);
     if (req.method === 'GET') {
+      // A launch check must not enumerate or download the project library.
+      if (path === 'ready') return send(res, 200, { ready: true });
       if (path === 'render') {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         return res.end(
@@ -234,20 +235,6 @@ const server = createServer(async (req, res) => {
             '; Path=/desk; SameSite=Strict; HttpOnly',
         );
         return res.end(fs.readFileSync('editor.html'));
-      }
-      if (path === 'shared-status') {
-        try {
-          const r = await fetch(
-            'http://localhost:4321/api/studio?action=session',
-            { redirect: 'error', signal: AbortSignal.timeout(5000) },
-          );
-          const data = await r.json();
-          return send(res, 200, {
-            available: r.ok && !!data.config && 'user' in data,
-          });
-        } catch {
-          return send(res, 200, { available: false });
-        }
       }
       if (path === 'backups') {
         const list = [];
@@ -299,32 +286,14 @@ const server = createServer(async (req, res) => {
       }
     }
     if (req.headers.origin !== 'http://' + host) return send(res, 403);
-    if (req.method === 'POST' && path === 'start-shared') {
-      // Only launch the app whose build created this desktop folder. Never
-      // evaluate a client-supplied path or command.
-      const root = __STUDIO_ROOT__;
-      if (
-        !fs.existsSync(join(root, 'node_modules/astro/astro.js')) &&
-        !fs.existsSync(join(root, 'node_modules/.bin/astro'))
-      )
-        throw Error('Shared service is unavailable on this Mac.');
-      const child = spawn(
-        process.execPath,
-        [
-          join(root, 'node_modules/.bin/astro'),
-          'dev',
-          '--host',
-          '127.0.0.1',
-          '--port',
-          '4321',
-        ],
-        { cwd: root, detached: true, stdio: 'ignore' },
-      );
-      child.unref();
-      return send(res, 202, { started: true });
-    }
     if (req.method === 'POST' && path === 'choose')
       return send(res, 200, await choose());
+    if (req.method === 'POST' && path === 'reveal-project') {
+      // Use only the validated project id. Never accept a path from the page.
+      if (!fs.existsSync(file))
+        return send(res, 404, { error: 'Project not found.' });
+      return send(res, 200, await showInFinder(file));
+    }
     if (req.method === 'POST' && path === 'reveal')
       return send(
         res,

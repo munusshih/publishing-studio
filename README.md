@@ -4,7 +4,7 @@ A small Astro and Svelte publishing studio for a cooperative. Focused components
 
 ## Run
 
-Requires Node 22.12 or newer.
+Use Node 24 for development and deployment.
 
 ```sh
 npm install
@@ -23,7 +23,7 @@ Sign in with an active CoAssembly Google account. The entire workspace requires 
 
 The project name opens the project picker. Use **Import** there to open a local Studio project ZIP as a new draft. Choose a slide, then change Layout, Animation and Materials. Upload stills, GIFs or short videos, or open **Website** and choose **Preview website** to record a public site. The local recorder requires Chrome and FFmpeg with libx264. [Setup and limits](docs/setup.md) covers recording and storage.
 
-The first shared example is a five-slide CoAssembly feed series, adapted from the existing introduction and worker-owner pages and using the website's existing illustrations. Stories are deferred by the latest user instruction. Smooth and stepped media playback and silent H.264 downloads are available in Chrome. Production deployment remains unfinished.
+The first shared example is a five-slide CoAssembly feed series, adapted from the existing introduction and worker-owner pages and using the website's existing illustrations. Stories are deferred by the latest user instruction. Smooth and stepped media playback and silent H.264 downloads are available in Chrome. The [hosted workspace](https://social.coassembly.work) requires an active Protocol member account.
 
 ## Social on a Mac
 

@@ -3,7 +3,6 @@
     cycleStart,
     framesOf,
     mediaLayout,
-    isCarousel,
     fitOf,
     setLayout,
     putMaterial,
@@ -11,7 +10,14 @@
   } from '../../lib/layouts.js';
   import MotionControls from './MotionControls.svelte';
   import { setOptions } from '../../lib/layout-options.js';
-  import { familyOf } from '../../lib/layout-menu.js';
+  import BackgroundControls from './BackgroundControls.svelte';
+  import { resolveAppearance } from '../../lib/appearance.js';
+  import LayoutGrid from 'lucide-svelte/icons/layout-grid';
+  import SlidersHorizontal from 'lucide-svelte/icons/sliders-horizontal';
+  import Type from 'lucide-svelte/icons/type';
+  import Motion from 'lucide-svelte/icons/clapperboard';
+  import Palette from 'lucide-svelte/icons/palette';
+  import { familyOf, layoutHint } from '../../lib/layout-menu.js';
   import LayoutGallery from './LayoutGallery.svelte';
   import MediaLibrary from './MediaLibrary.svelte';
   export let library;
@@ -19,8 +25,6 @@
   let libraryDialog;
   import { tick } from 'svelte';
   import {
-    PanelRight,
-    ChevronDown,
     ArrowUpDown,
     GripVertical,
     Globe,
@@ -40,14 +44,13 @@
   import ValueSlider from './ValueSlider.svelte';
   import LayoutControls from './LayoutControls.svelte';
   import TypeControls from './TypeControls.svelte';
-  export let onType = () => {},
-    collapse;
-  let picker, root, layoutTools, stills;
-  export async function focusBackground() {
-    panel = 'Layout';
-    await tick();
-    await layoutTools?.editBackground();
-  }
+  export let onType = () => {};
+  let picker,
+    root,
+    stills,
+    allLayouts = false,
+    adjusting = false;
+  $: design = preview || slide;
   function background(paper, solid, asset, enabled) {
     const target = preview || slide;
     if (asset && !publication.assets.some((a) => a.id === asset.id)) {
@@ -67,12 +70,21 @@
   function top() {
     const pane = root?.closest('.controls');
     if (pane) pane.scrollTop = 0;
+    const bar = root?.querySelector('.switcher');
+    if (
+      bar &&
+      matchMedia('(max-width:800px)').matches &&
+      root.getBoundingClientRect().top < bar.getBoundingClientRect().top
+    )
+      root.scrollIntoView({ block: 'start' });
   }
   let browsingAt = 0;
   async function startPreview(candidate) {
     const pane = root?.closest('.controls');
     if (candidate && pane && !preview) browsingAt = pane.scrollTop;
     const returning = preview && !candidate;
+    if (!candidate) panel = 'Layout';
+    adjusting = !!candidate;
     preview = candidate;
     await tick();
     if (pane) pane.scrollTop = returning ? browsingAt : 0;
@@ -80,11 +92,17 @@
       document.querySelector('.stage')?.scrollIntoView({ block: 'start' });
   }
   function tryVariant(id, direction) {
+    // A direction change adjusts a carousel in place without starting another trial.
+    if (direction !== undefined) {
+      setLayout(design, id);
+      setOptions(design, { direction });
+      changeOptions();
+      return;
+    }
     const next = items.some(Boolean)
       ? structuredClone(preview || slide)
       : slide;
     setLayout(next, id);
-    if (direction !== undefined) setOptions(next, { direction });
     if (next === slide) update();
     else startPreview(next);
   }
@@ -105,9 +123,18 @@
     dropAt = -1,
     announcement = '',
     touchId = null;
-  const tabs = ['Layout', 'Materials', 'Type', 'Motion'];
+  const tabs = [
+    ['Materials', 'Media', Images, 'Add, reorder and crop'],
+    ['Layout', 'Layout', LayoutGrid, 'Choose and adjust a layout'],
+    ['Type', 'Text', Type, 'Titles and captions'],
+    ['Motion', 'Motion', Motion, 'Movement and timing'],
+    ['Backdrop', 'Backdrop', Palette, 'Background color, image or video'],
+  ];
+  function adjustLayout() {
+    adjusting = true;
+    top();
+  }
   async function showTab(tab) {
-    preview = null;
     panel = tab;
     top();
     await tick();
@@ -210,6 +237,9 @@
         'fullHeight',
         'verticalGallery',
         'cuts',
+        'gap',
+        'output',
+        'transition',
       ])
         if (!(k in preview)) delete slide[k];
       const { trialAsset, ...choice } = preview;
@@ -218,6 +248,7 @@
       Object.assign(slide, choice);
     } else setLayout(slide, id);
     index = 0;
+    adjusting = true;
     top();
     preview = null;
     update();
@@ -261,69 +292,84 @@
 <section bind:this={root} class="inspector" aria-label="Slide controls">
   {#if mediaLayout(slide)}
     <div class="switcher" role="group" aria-label="Inspector">
-      {#each tabs as tab}<button
+      {#each tabs as [tab, label, icon, hint]}
+        {@const locked = !!preview && (tab === 'Materials' || tab === 'Type')}
+        <button
           aria-pressed={panel === tab}
+          title={locked
+            ? 'Apply or cancel the preview to edit ' + label.toLowerCase()
+            : hint}
+          disabled={locked}
           on:click={() => showTab(tab)}
         >
-          {tab}
-        </button>{/each}
-      <button
-        class="dock"
-        aria-label="Toggle controls"
-        aria-expanded="true"
-        title="Hide controls"
-        on:click={collapse}
-      >
-        <PanelRight size={16} />
-      </button>
+          <svelte:component
+            this={icon}
+            size={18}
+            strokeWidth={panel === tab ? 2 : 1.6}
+          />
+          {label}
+        </button>
+      {/each}
     </div>
+    {#if preview}
+      <div class="candidate">
+        <button class="quiet" on:click={() => startPreview(null)}>
+          Cancel
+        </button>
+        <button on:click={() => pickLayout(preview.layout)}>
+          Apply layout
+        </button>
+      </div>
+      {@const hiddenCount = preview.materials
+        .slice(framesOf(preview).length)
+        .filter(Boolean).length}
+      {#if hiddenCount}<p class="hint">
+          {hiddenCount}
+          {hiddenCount === 1 ? 'item is' : 'items are'} hidden. All are kept.
+        </p>{/if}
+    {/if}
   {/if}
   <div class="section" hidden={mediaLayout(slide) && panel !== 'Layout'}>
     {#if mediaLayout(slide) && panel === 'Layout'}
-      {#if preview}
-        <div class="candidate">
-          <button class="quiet" on:click={() => startPreview(null)}>
-            Cancel
-          </button><button on:click={() => pickLayout(preview.layout)}>
-            Apply layout
+      <div class="current-layout">
+        <h3 title={layoutHint(design)}>
+          {familyOf(design.layout).name}
+          <button
+            class="adjust"
+            aria-expanded={adjusting}
+            aria-label="Adjust layout"
+            on:click={() => (adjusting = !adjusting)}
+          >
+            <SlidersHorizontal size={15} />
+            {adjusting ? 'Hide settings' : 'Adjust'}
           </button>
-        </div>
-        {@const hiddenCount = preview.materials
-          .slice(framesOf(preview).length)
-          .filter(Boolean).length}
-        {#if hiddenCount}<p class="hint">
-            {hiddenCount}
-            {hiddenCount === 1 ? 'item is' : 'items are'} hidden. All are kept.
-          </p>{/if}
-      {/if}
-      {#key (preview || slide).layout}
-        <LayoutControls
-          onVariant={tryVariant}
-          bind:this={layoutTools}
-          {stills}
-          {library}
-          {resolveAsset}
-          onApply={background}
-          slide={preview || slide}
-          {publication}
-          onChange={changeOptions}
-        />
-      {/key}
+        </h3>
+        {#if adjusting}
+          <LayoutControls
+            slide={design}
+            onVariant={tryVariant}
+            onChange={changeOptions}
+          />
+        {/if}
+      </div>
     {/if}
     {#if allowProject}
       <h3>
-        Composition<button
+        Slide format<button
           class="text-layout"
           aria-pressed={(slide.layout || 'project') === 'project'}
           on:click={() => pickLayout('project')}
         >
-          Text
+          Text template
         </button>
       </h3>
     {/if}
-    {#if !mediaLayout(slide) || panel === 'Layout'}
+    {#if !mediaLayout(slide) || panel === 'Layout' || panel === 'Backdrop'}
       {#key JSON.stringify( [mediaLayout(slide), extraSource, items.map((m) => m?.assetId)] )}
         <LayoutGallery
+          show={!mediaLayout(slide) || panel === 'Layout'}
+          bind:all={allLayouts}
+          onAdjust={adjustLayout}
           bind:stills
           {slide}
           {publication}
@@ -336,8 +382,29 @@
     {/if}
   </div>
   {#if mediaLayout(slide)}
+    {#if panel === 'Backdrop'}
+      <BackgroundControls
+        standalone
+        {stills}
+        {library}
+        {resolveAsset}
+        {publication}
+        slide={design}
+        base={resolveAppearance(publication, design).background}
+        temporaryAsset={design.trialAsset}
+        onApply={background}
+      />
+    {/if}
     {#if panel === 'Motion'}
-      <MotionControls {slide} {publication} {time} onChange={update} />
+      <MotionControls
+        slide={design}
+        {publication}
+        {time}
+        onChange={changeOptions}
+        bind:index
+        {onFocusMaterial}
+        onVariant={tryVariant}
+      />
     {/if}
     {#if panel === 'Type'}
       <TypeControls
@@ -350,7 +417,7 @@
     {/if}
     <div class="section material-section" hidden={panel !== 'Materials'}>
       <h3>
-        <span>{familyOf(slide.layout).name}</span>
+        <span>Media</span>
         <small>
           {filled} / {count}
         </small>
@@ -475,18 +542,20 @@
       <span class="sr-only" aria-live="polite">{announcement}</span>
 
       <h3 class="material-title">
-        {current ? 'Replace material' : 'Choose a source'}
+        {current ? 'Replace selected' : 'Add media'}
       </h3>
       <div class="actions">
         <button class="quiet" on:click={() => picker.click()}>
           <Upload size={14} />Upload
         </button>
-        <button
-          class="quiet"
-          on:click={() => onWebsite(index, current?.website || chosen?.website)}
-        >
-          <Globe size={14} />Website
-        </button>
+        {#if onWebsite}
+          <button
+            class="quiet"
+            on:click={() =>
+              onWebsite(index, current?.website || chosen?.website)}
+          >
+            <Globe size={14} />Website
+          </button>{/if}
         <button
           class="quiet"
           title="Reuse a material"
@@ -532,7 +601,11 @@
         />
       {/if}
       {#if !current}
-        <small>Choose an image, GIF, video or website.</small>
+        <small>
+          Choose an image, GIF or video{onWebsite
+            ? ' or capture a website'
+            : ''}.
+        </small>
       {/if}
       {#if current && index < count}
         {#if slide.layout === 'overlay' && index > 0}
@@ -552,45 +625,16 @@
               />
             </label>{/if}
         {/if}
-        {#if cycleStart(slide) >= 0 && index >= cycleStart(slide) && items
-            .slice(cycleStart(slide))
-            .filter(Boolean).length > 1 && slide.motion !== 'freeze' && !(isCarousel(slide) && slide.motion === 'linear')}
-          <details class="shot">
-            <summary>
-              Shot timing
-              <span>
-                {chosen.hero ? 'Hero / ' : ''}{(chosen.hold || 1) *
-                  (chosen.hero ? 2 : 1)}×
-              </span>
-              <ChevronDown size={15} />
-            </summary>
-            <label>
-              Hold time
-              <select
-                value={chosen.hold || 1}
-                on:change={(e) => edit({ hold: Number(e.currentTarget.value) })}
-              >
-                {#each [1, 2, 3, 4, 5, 6, 7, 8] as value}<option {value}>
-                    {value}×
-                  </option>{/each}
-              </select>
-            </label>
-            <label>
-              Hero shot<input
-                type="checkbox"
-                checked={!!chosen.hero}
-                on:change={(e) => edit({ hero: e.currentTarget.checked })}
-              />
-            </label>
-            <p class="hint">
-              {['gallery', 'reel'].includes(slide.layout) &&
-              slide.motion !== 'glide'
-                ? 'Hero doubles the hold time and brings the photo forward.'
-                : 'Hero doubles the hold time for this shot.'}
-            </p>
-          </details>
-        {/if}
-
+        <h3 class="material-title">
+          Crop {#if (chosen.x ?? 0.5) !== 0.5 || (chosen.y ?? 0.5) !== 0.5 || (chosen.zoom ?? 1) !== 1}
+            <button
+              class="append"
+              on:click={() => edit({ x: 0.5, y: 0.5, zoom: 1 })}
+            >
+              Reset crop
+            </button>
+          {/if}
+        </h3>
         <div class="fit segments">
           {#each [['contain', 'Fit'], ['cover', 'Fill']] as [fit, label]}
             <button
@@ -627,14 +671,6 @@
               onValue={(v) => edit({ [key]: v / 100 })}
             />
           {/each}
-          {#if (chosen.x ?? 0.5) !== 0.5 || (chosen.y ?? 0.5) !== 0.5 || (chosen.zoom ?? 1) !== 1}
-            <button
-              class="quiet"
-              on:click={() => edit({ x: 0.5, y: 0.5, zoom: 1 })}
-            >
-              Reset crop
-            </button>
-          {/if}
         </div>
       {/if}
     </div>
@@ -642,11 +678,36 @@
 </section>
 
 <style>
+  .current-layout {
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .current-layout h3 {
+    margin: 0;
+    min-height: 32px;
+  }
+  .adjust {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: 0;
+    color: var(--ink);
+    font: var(--control);
+    padding: 7px 4px;
+  }
+  .adjust:hover {
+    background: var(--surface);
+  }
+  .current-layout :global(section) {
+    margin-top: 10px;
+  }
   .candidate {
     display: flex;
     gap: 8px;
     position: sticky;
-    top: 52px;
+    top: 60px;
     background: white;
     padding: 10px 0;
     border-bottom: 1px solid var(--line);
@@ -654,7 +715,7 @@
     z-index: 3;
   }
   .candidate button {
-    font: 500 12px var(--font);
+    font: var(--control);
     padding: 9px;
     flex: 1;
     border-radius: 4px;
@@ -663,9 +724,16 @@
     flex: 1.5;
   }
   .inspector {
-    font-size: 12px;
+    scroll-margin-top: calc(var(--bar) + var(--alert-height));
+    --control: 400 13px/18px var(--font);
+    --heading: 600 14px/22px var(--font);
+    --caption: 400 12px/17px var(--font);
+    --field-width: 60%;
+    --field-height: 34px;
+    --control-height: 46px;
     --selected: var(--ink);
     --tint: var(--surface);
+    font: var(--control);
   }
   .section {
     padding: 0 0 10px;
@@ -675,20 +743,18 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    font: var(--heading);
   }
   small {
     color: #6c7069;
-    font-size: 11px;
+    font: var(--caption);
     font-weight: 400;
   }
   .text-layout {
     border: 0;
     background: none;
     color: #535550;
-    font-size: 11px;
+    font: var(--caption);
     padding: 4px 0;
     font-weight: 500;
   }
@@ -704,15 +770,28 @@
   .source:hover {
     background: var(--tint);
   }
-  select {
-    min-width: 0;
-    padding: 5px 7px;
+  .inspector :global(select:not(:where(dialog *))) {
+    appearance: none;
+    width: var(--field-width);
+    height: var(--field-height);
+    flex: none;
+    border: 1px solid var(--line);
+    background: var(--paper)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23575b54' stroke-width='1.5' d='m4 6 4 4 4-4'/%3E%3C/svg%3E")
+      no-repeat right 9px center;
+    font: var(--control);
+    color: var(--ink);
     border-radius: var(--radius);
-    width: 55%;
-    background: white;
-    border: 1px solid var(--edge);
-    font-size: 12px;
-    height: 30px;
+    padding: 0 28px 0 10px;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+  .inspector :global(select:not(:where(dialog *)):hover) {
+    border-color: #adb1a9;
+  }
+  .inspector :global(.segments button) {
+    font: var(--control);
+    height: var(--field-height);
   }
   .inspector label.option {
     margin: 0 0 9px;
@@ -732,8 +811,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .hint {
-    font-size: 11px;
-    color: #60635d;
+    font: var(--caption);
+    margin: 4px 0 12px;
+    color: var(--muted);
   }
 
   .material {
@@ -752,7 +832,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 12px;
+    font: var(--control);
     text-align: left;
     color: inherit;
     background: none;
@@ -788,20 +868,19 @@
   .actions {
     display: flex;
     gap: 6px;
-    margin: 9px 0;
+    margin: 0 0 14px;
   }
   .actions button {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 8px;
+    gap: 4px;
+    font: var(--control);
+    min-height: 36px;
+    padding: 6px 2px;
     flex: 1;
     border-color: var(--edge);
     border-radius: var(--radius);
-  }
-  .actions button:last-child {
-    flex: 1;
   }
 
   label {
@@ -831,14 +910,19 @@
     position: sticky;
     top: 0;
     z-index: 4;
-    display: flex;
-    justify-content: space-between;
-    gap: 4px;
-    margin-bottom: 20px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(60px, 1.25fr);
+    gap: 2px;
+    margin-bottom: 16px;
     border-bottom: 1px solid var(--line);
     background: white;
   }
   .switcher button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
     height: 60px;
     padding: 0 1px;
     border: none;
@@ -846,25 +930,28 @@
     background: white;
     border-bottom: 2px solid transparent;
     color: #5a5e56;
-    font-size: 13px;
-    font-weight: 500;
+    font: var(--caption);
   }
-  .switcher .dock {
-    display: grid;
-    place-items: center;
-    padding-left: 4px;
-    min-width: 22px;
-    color: var(--ink);
+  .switcher button:disabled {
+    opacity: 1;
+    color: #8c9089;
+    cursor: default;
+  }
+  @media (min-width: 801px) {
+    .switcher {
+      padding-right: 26px;
+      box-shadow: -6px 0 white;
+    }
   }
   @media (max-width: 800px) {
     .switcher {
       top: calc(var(--bar) + var(--alert-height));
     }
-    .switcher .dock {
-      display: none;
+    .candidate {
+      top: calc(var(--bar) + var(--alert-height) + 60px);
     }
   }
-  .switcher button:hover {
+  .switcher button:enabled:not([aria-pressed='true']):hover {
     color: var(--ink);
     border-color: var(--line);
   }
@@ -885,8 +972,8 @@
   }
   .material-title {
     border-top: 1px solid var(--line);
-    margin-top: 14px;
-    padding-top: 15px;
+    margin-top: 18px;
+    padding-top: 16px;
   }
   .material {
     user-select: none;
@@ -952,7 +1039,7 @@
     justify-content: flex-start;
     gap: 9px;
     margin-bottom: 8px;
-    height: 29px;
+    min-height: 28px;
   }
   .append {
     margin-left: auto;
@@ -962,48 +1049,14 @@
     padding: 5px 0 5px 7px;
     color: var(--ink);
     background: none;
-    font-size: 12px;
+    font: var(--control);
     border: 0;
   }
   .append:hover {
     text-decoration: underline;
   }
-  .actions {
-    margin: 0 0 14px;
-  }
-  .actions button {
-    font-size: 12px;
-    padding: 8px 3px;
-    gap: 5px;
-  }
-  .shot {
-    margin: 0;
-    border-top: 1px solid var(--line);
-  }
-  .shot summary {
-    min-height: 35px;
-    color: var(--ink);
-    font: 12px var(--font);
-  }
-  .shot summary::before {
-    display: none;
-  }
-  .shot summary span {
-    margin-left: auto;
-    color: #595c55;
-  }
-  .shot[open] summary :global(svg) {
-    transform: rotate(180deg);
-  }
-  .shot label {
-    margin-top: 0;
-  }
   .fit {
-    margin: 13px 0;
-  }
-  .position button {
-    padding: 6px 12px;
-    border-radius: var(--radius);
+    margin: 0 0 10px;
   }
 
   input[type='checkbox'] {
@@ -1012,21 +1065,5 @@
     accent-color: var(--selected);
     cursor: pointer;
     margin: 0;
-  }
-  .material-section h3:first-child {
-    font-size: 15px;
-    letter-spacing: -0.025em;
-    height: 28px;
-    margin-bottom: 7px;
-  }
-
-  .hint {
-    margin: 4px 0 12px;
-  }
-  @media (max-width: 1100px) {
-    .actions button {
-      font-size: 11px;
-      gap: 3px;
-    }
   }
 </style>

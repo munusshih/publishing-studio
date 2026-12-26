@@ -4,6 +4,7 @@
   import LoaderCircle from 'lucide-svelte/icons/loader-circle';
   import HardDrive from 'lucide-svelte/icons/hard-drive';
   import Cloud from 'lucide-svelte/icons/cloud';
+  import FolderOpen from 'lucide-svelte/icons/folder-open';
   import Monitor from 'lucide-svelte/icons/monitor';
   import { sizeOf, sameSize, ratioLabel } from '../../lib/size.js';
 
@@ -22,7 +23,22 @@
     connected,
     busy,
     preview;
-  let width;
+  let width,
+    revealing = false,
+    finderError = '';
+  async function showInFinder() {
+    finderError = '';
+    revealing = true;
+    try {
+      await library.showInFinder();
+      panel.open = false;
+    } catch {
+      finderError =
+        'Couldn’t open Finder. Check that Social is running and the project is still on this Mac.';
+    } finally {
+      revealing = false;
+    }
+  }
   let historyView = 'Versions',
     versionName = '',
     savingVersion = false,
@@ -111,7 +127,7 @@
 
   function toggle(e) {
     restore = null;
-    error = '';
+    error = finderError = '';
     onToggle(e);
     if (panel.open && historyView === 'Backups') showHistory('Backups');
   }
@@ -169,6 +185,20 @@
             Last saved {displayTime(savedAt)}
           </time>{/if}
       </div>
+      {#if connected && library.showInFinder}
+        <div class="file">
+          <span>project.json</span>
+          <button
+            class="finder"
+            disabled={revealing}
+            on:click={showInFinder}
+            title="Select this project’s saved file in Finder"
+          >
+            <FolderOpen size={15} />{revealing ? 'Opening…' : 'Show in Finder'}
+          </button>
+        </div>
+        {#if finderError}<p role="alert" class="failed">{finderError}</p>{/if}
+      {/if}
       {#if !local && confirmation}<p role="status">{confirmation}</p>{/if}
       <p>
         {#if saveError}{saveError}
@@ -360,6 +390,32 @@
   }
   .where {
     gap: 8px;
+  }
+  .file,
+  .finder {
+    display: flex;
+    align-items: center;
+    font-size: 12px;
+  }
+  .file {
+    justify-content: space-between;
+    color: #5a6058;
+    margin-top: 5px;
+  }
+  .finder {
+    gap: 6px;
+    padding: 8px;
+    margin-right: -8px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .finder:hover {
+    background: var(--surface);
+  }
+  .info p.failed {
+    padding: 0;
   }
   strong {
     font-weight: 600;

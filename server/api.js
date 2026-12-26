@@ -3,7 +3,11 @@ import { templates } from '../src/templates/index.js';
 import * as git from './git.js';
 import { member, signIn, cookie, firebaseConfig } from './auth.js';
 import { validate } from '../src/lib/publication.js';
-import { stage, upload } from './upload.js';
+import { createUploads } from './upload.js';
+const { stage, upload } = createUploads(
+  git,
+  new TextEncoder().encode(import.meta.env.SESSION_SECRET || ''),
+);
 const idPattern = /^[a-f0-9-]{36}$/;
 async function bodyJson(request) {
   const text = await request.text();
@@ -129,7 +133,9 @@ export async function handle(request) {
         (e) => e.path === `${base}/${body.path}`,
       );
       if (!entry) fail('File not found.', 404);
-      return new Response(await git.bytes(entry.sha), {
+      const data = await git.bytes(entry.sha);
+      // Keep large, authenticated media responses streamed by the serverless adapter.
+      return new Response(new Blob([data]).stream(), {
         headers: {
           'Content-Type': {
             jpg: 'image/jpeg',

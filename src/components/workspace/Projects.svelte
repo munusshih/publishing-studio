@@ -1,4 +1,5 @@
 <script>
+  import ArrowUpRight from 'lucide-svelte/icons/arrow-up-right';
   import { tick, onDestroy } from 'svelte';
   import {
     ChevronDown,
@@ -358,12 +359,23 @@
         >
           Import
         </button>{/if}
-      {#if library.switchLocation}<button
+      {#if library.local}
+        <a
+          class="other"
+          href="https://social.coassembly.work/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open Shared in a new tab"
+          on:click={close}
+        >
+          Open Shared <ArrowUpRight size={14} />
+        </a>
+      {:else if library.switchLocation}<button
           class="other"
           disabled={!!pending}
           on:click={() => run('Connecting…', library.switchLocation, true)}
         >
-          {library.local ? 'Shared' : 'This Mac'}<ArrowRight size={14} />
+          This Mac<ArrowRight size={14} />
         </button>{/if}
     </footer>
     {#if library.signOut}<div class="account">
@@ -619,6 +631,7 @@
     gap: 2px;
   }
   .manage button,
+  footer a,
   footer button,
   .account button {
     font-weight: 500;
@@ -629,6 +642,7 @@
     color: inherit;
   }
   .manage button:hover,
+  footer a:hover,
   footer button:hover,
   .account button:hover {
     text-decoration: underline;
@@ -653,6 +667,8 @@
     margin-right: auto;
   }
   .other {
+    display: flex;
+    align-items: center;
     gap: 5px;
   }
   form {

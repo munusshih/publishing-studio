@@ -20,11 +20,11 @@ Select the target material, choose Website, enter a public URL, pick a viewport 
 
 ## Deployed instance
 
-Deploy Astro using its Vercel adapter and Node 22. Configure the Firebase authorized domain and set APP_ORIGIN to the deployed HTTPS origin. Set the Firebase public identifiers and a new SESSION_SECRET in the deployment environment.
+Deploy Astro using its Vercel adapter and Node 24. Configure the Firebase authorized domain and set APP_ORIGIN to the deployed HTTPS origin. Set the Firebase public identifiers and a new SESSION_SECRET in the deployment environment.
 
 Create a GitHub App with **Contents: read and write**, install it on **only the private content repository**, and configure GITHUB_APP_ID, GITHUB_INSTALLATION_ID and GITHUB_APP_PRIVATE_KEY. PKCS#1 and PKCS#8 PEM keys are accepted. The server mints short-lived installation tokens restricted to the configured repository. Never set LOCAL_GITHUB_CLI in production. The private repository must have an initial commit on CONTENT_BRANCH.
 
-The current local instance connects through the CLI bridge. A production GitHub App installation and deployment have not been provisioned or tested yet.
+[Social](https://social.coassembly.work) uses Vercel, Firebase Google sign-in, the Protocol membership check and a GitHub App installed only on the private content repository. Set the production secrets through Vercel. Keep the local environment, Mac folder and all project data outside the deployment. A production smoke test opened the existing shared project with a member account. Unauthorized requests were denied. Write, export and conflict tests use disposable data.
 
 ## Files and concurrency
 
@@ -32,7 +32,7 @@ The current local instance connects through the CLI bridge. A production GitHub 
 
 `exports/<id>/manifest.json` and its exact ordered JPEG, PNG and MP4 files are append-only. Publishing reads that saved export and writes a new `snapshots/<id>.json` with the caption, files, source snapshot/revision, per-slide template versions, artwork transforms, timestamp, member and optional platform URL. Later source saves touch only source/assets. Exporting does not mean published; the member records publication after posting manually.
 
-Larger batches upload one file per request and return signed, short-lived receipts. The final save checks the source revision and commits all files at once. The local server accepts up to 12 MB of JSON per request, the deployment path up to 4 MB. This includes base64 overhead. Single files above roughly 3 MB may exceed the deployed limit. Motion assets use `assets/<sha256>.mp4`. Source and export files remain private.
+The shared client stages larger batches in parts of up to 2,700,000 bytes to allow room for base64 in a 4 MB JSON request. The limit per optimized shared file is 9 MB. Signed continuations bind each temporary Git blob to the member, publication and file. The server reconstructs and checks the complete payload before issuing its short-lived upload receipt. The final save checks the revision and commits all files together. Motion assets use `assets/<sha256>.mp4`. Source and export files remain private.
 
 ## Verification
 

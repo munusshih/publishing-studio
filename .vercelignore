@@ -1,0 +1,14 @@
+.env
+.env.*
+.git/
+.astro/
+dist/
+test-results/
+node_modules/
+desktop/
+docs/
+tests/
+.github/
+*.pem
+*.key
+**/.DS_Store

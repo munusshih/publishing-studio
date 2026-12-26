@@ -221,34 +221,6 @@ main {
   color: var(--muted);
   white-space: nowrap;
 }
-/* Sign-in is the only anonymous view. */
-.signin-page {
-  min-height: 100vh;
-  padding: 30px 40px;
-  background: #f5f4ee;
-}
-.signin-card {
-  margin: 12vh auto 0;
-  max-width: 540px;
-  padding: 48px 40px;
-}
-.signin-card h1 {
-  font-family: Georgia, serif;
-  font-size: clamp(40px, 6vw, 64px);
-  font-weight: 400;
-  line-height: 1.06;
-  letter-spacing: -0.055em;
-  margin: 24px 0 36px;
-}
-.signin-label {
-  font-size: 12px;
-  color: var(--muted);
-}
-.signin-error {
-  font-size: 13px;
-  color: #8e2920;
-  max-width: 360px;
-}
 .loading {
   padding: 40px;
 }
@@ -1095,6 +1067,7 @@ dialog .icon-button {
   background: #f4f4ee;
 }
 .template-option .thumbnail-host {
+  outline:1px solid var(--preview-edge, var(--edge));
   width: 100%;
   margin-bottom: 8px;
 }

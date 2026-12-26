@@ -291,6 +291,13 @@
   const library = {
     label: 'This Mac',
     local: true,
+    showInFinder: async () => {
+      const response = await fetch('./reveal-project' + suffix, {
+        method: 'POST',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) throw Error('Couldn’t show this project in Finder.');
+    },
     favorites: 'studio:stars:' + location.pathname,
     list: (signal) => listing('catalog', signal),
     backups: () => listing('backups' + suffix),
@@ -319,39 +326,6 @@
     },
     go: (p) => goProject(p.projectId),
     create: async (input) => goProject(await createProject(input)),
-    switchLocation: async (signal) => {
-      let ok = false;
-      try {
-        const r = await fetch('./shared-status', {
-          signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
-        });
-        ok = r.ok && (await r.json()).available;
-      } catch {}
-      if (!ok) {
-        signal.throwIfAborted();
-        const started = await fetch('./start-shared', {
-          method: 'POST',
-          signal,
-        });
-        if (started.ok)
-          for (let n = 0; n < 18; n++) {
-            await new Promise((resolve) => setTimeout(resolve, 500));
-            const response = await fetch('./shared-status', { signal });
-            if (response.ok && (await response.json()).available) {
-              ok = true;
-              break;
-            }
-          }
-      }
-      if (!ok)
-        throw Error('Shared is offline. Your Mac projects are available here.');
-      signal.throwIfAborted();
-      sessionStorage.setItem(
-        'studio:last-local',
-        location.pathname + location.search + location.hash,
-      );
-      location.assign('http://localhost:4321/?desk=' + location.port);
-    },
   };
   function retry() {
     if (conflict || busy || saving === 'Saving…') return;

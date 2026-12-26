@@ -7,9 +7,16 @@
     isMoving,
     motions,
   } from '../../lib/layouts.js';
+  import LayoutControls from './LayoutControls.svelte';
   import { outputType } from '../../lib/frames.js';
   import { ChevronDown } from 'lucide-svelte';
-  export let slide, publication, time, onChange;
+  export let slide,
+    publication,
+    time,
+    onChange,
+    onVariant,
+    index,
+    onFocusMaterial;
   $: items = slide.materials || [];
   $: count = framesOf(slide).length;
   $: format = outputType(publication, { ...slide, output: undefined });
@@ -35,6 +42,16 @@
   $: looping =
     cycleStart(slide) >= 0 &&
     items.slice(cycleStart(slide)).filter(Boolean).length > 1;
+  $: shots = items
+    .map((material, i) => ({ material, i }))
+    .filter(
+      ({ material, i }) => material && i >= cycleStart(slide) && i < count,
+    );
+  $: selected = shots.find((s) => s.i === index) || shots[0];
+  function setShot(patch) {
+    Object.assign(selected.material, patch);
+    onChange();
+  }
   $: hasCurve =
     slide.layout === 'pan' ||
     (isCarousel(slide) &&
@@ -199,11 +216,66 @@
       </div>
     </details>
   {/if}
+  <LayoutControls movement {slide} {onVariant} {onChange} />
 </div>
 
+{#if looping && shots.length > 1 && slide.motion !== 'freeze' && !(isCarousel(slide) && slide.motion === 'linear')}
+  {@const chosen = selected.material}
+  <details class="advanced">
+    <summary>
+      Shot timing <span>
+        {chosen.hero ? 'Hero / ' : ''}{(chosen.hold || 1) *
+          (chosen.hero ? 2 : 1)}×
+      </span><ChevronDown size={15} />
+    </summary>
+    <label>
+      Media
+      <select
+        aria-label="Shot"
+        value={selected.i}
+        on:change={(e) => {
+          index = +e.currentTarget.value;
+          onFocusMaterial(index);
+        }}
+      >
+        {#each shots as { material, i }}
+          {@const asset = publication.assets.find(
+            (a) => a.id === material.assetId,
+          )}
+          <option value={i}>
+            {i + 1} / {asset?.originalName || asset?.name || 'Media'}
+          </option>
+        {/each}
+      </select>
+    </label>
+    <label>
+      Hold time
+      <select
+        value={chosen.hold || 1}
+        on:change={(e) => setShot({ hold: +e.currentTarget.value })}
+      >
+        {#each [1, 2, 3, 4, 5, 6, 7, 8] as value}<option {value}>
+            {value}×
+          </option>{/each}
+      </select>
+    </label>
+    <label>
+      Hero shot<input
+        type="checkbox"
+        checked={!!chosen.hero}
+        on:change={(e) => setShot({ hero: e.currentTarget.checked })}
+      />
+    </label>
+    <p class="hint">
+      {['gallery', 'reel'].includes(slide.layout) && slide.motion !== 'glide'
+        ? 'Hero doubles the hold time and brings the photo forward.'
+        : 'Hero doubles the hold time for this shot.'}
+    </p>
+  </details>
+{/if}
 <div class="output">
   <label>
-    Output
+    Export as
     <select
       aria-label="Slide output"
       value={slide.output || 'auto'}
@@ -238,26 +310,33 @@
 
 <style>
   h3 {
-    font: 600 15px/28px var(--font);
-    letter-spacing: -0.025em;
+    font: var(--heading);
+    line-height: 28px;
     margin: 0 0 7px;
   }
   h4 {
-    font: 500 12px var(--font);
+    font: var(--heading);
     margin: 12px 0 8px;
   }
   label {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 44px;
+    min-height: var(--control-height);
   }
   .output {
-    margin-top: 10px;
+    margin-top: 14px;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+  .advanced + .output,
+  .timing:has(.advanced):not(:has(section)) + .output {
+    border: 0;
+    margin-top: 0;
   }
   .hint {
     margin: 4px 0 10px;
-    font: 12px/1.4 var(--font);
+    font: var(--caption);
     color: #595c55;
   }
   .advanced {
@@ -265,7 +344,32 @@
     border-block: 1px solid var(--line);
   }
   .advanced summary {
+    display: flex;
+    align-items: center;
     justify-content: space-between;
+  }
+  .timing:has(.advanced) :global(section) {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .timing :global(section) {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .timing:has(.advanced):not(:has(section)) + .advanced {
+    margin-top: 0;
+    border-top: 0;
+  }
+  .advanced summary span {
+    margin-left: auto;
+    margin-right: 8px;
+  }
+  input[type='checkbox'] {
+    accent-color: var(--ink);
+    width: 16px;
+    height: 16px;
+    margin: 0;
   }
   .advanced summary::before {
     display: none;
@@ -273,16 +377,7 @@
   .advanced[open] summary :global(svg) {
     transform: rotate(180deg);
   }
-  select {
-    min-width: 0;
-    padding: 5px 7px;
-    border-radius: var(--radius);
-    width: 55%;
-    background: white;
-    border: 1px solid var(--edge);
-    font-size: 12px;
-    height: 34px;
-  }
+
   .presets {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -298,12 +393,13 @@
   .presets small {
     display: block;
     margin-top: 4px;
-    font-size: 10px;
+    font: var(--caption);
   }
   .advanced summary {
-    font-size: 12px;
-    font-weight: 550;
-    padding: 13px 0;
-    color: var(--ink);
+    cursor: pointer;
+    font: var(--control);
+    padding: 0 2px 0 0;
+    min-height: var(--control-height);
+    color: var(--muted);
   }
 </style>

@@ -1,5 +1,4 @@
 // Local development only. Each take runs headlessly with an empty cookie jar.
-import { chromium } from '@playwright/test';
 import { lookup } from 'node:dns/promises';
 import { get } from 'node:https';
 import { spawn } from 'node:child_process';
@@ -141,6 +140,7 @@ export async function capture(
   const timeout = setTimeout(stop, 65000);
   signal?.addEventListener('abort', stop, { once: true });
   try {
+    const { chromium } = await import('@playwright/test');
     browser = await chromium.launch({
       channel: 'chrome',
       headless: true,

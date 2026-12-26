@@ -628,7 +628,7 @@
           exportDialog.showModal();
         }}
         onFiles={uploadMaterials}
-        onWebsite={showWebsite}
+        onWebsite={import.meta.env.DEV ? showWebsite : null}
         showArtwork={leftTab === 'assets' && !mediaLayout(slide)}
         artworkSelected={!!activeArtwork && !mediaLayout(slide)}
       >
@@ -691,7 +691,7 @@
             {resolveAsset}
             {palettes}
             onUpload={upload}
-            onWebsite={() => showWebsite(0)}
+            onWebsite={import.meta.env.DEV ? () => showWebsite(0) : null}
             onLibrary={() => (leftTab = 'assets')}
             onError={(e) => (error = e.message)}
             onDirect={directText}
@@ -740,7 +740,10 @@
         Retry
       </button>{#if deskUrl}<a href={deskUrl}>This Mac</a>{/if}
     </main>{/if}
-  <WebsiteDialog bind:this={websiteDialog} onCapture={recordWebsite} />
+  {#if import.meta.env.DEV}<WebsiteDialog
+      bind:this={websiteDialog}
+      onCapture={recordWebsite}
+    />{/if}
   <ExportDialog
     {publication}
     {error}

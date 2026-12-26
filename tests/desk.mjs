@@ -34,8 +34,36 @@ try {
   const saves = page.locator('summary[aria-label="Save and history"]');
   const saved = () => saves.getByText(/^Autosaved( on Mac)?$/).waitFor();
   const state = () => JSON.parse(fs.readFileSync(join(dir, 'project.json')));
+  assert.deepEqual(await (await fetch(url + 'ready')).json(), { ready: true });
+  assert.equal(
+    (await fetch(url + 'reveal-project', { method: 'POST' })).status,
+    403,
+  );
+  assert.equal(
+    (
+      await fetch(url + 'reveal-project?project=bad', {
+        method: 'POST',
+        headers: { Origin: new URL(url).origin },
+      })
+    ).status,
+    404,
+  );
   await page.goto(url);
   await saved();
+  // Inspect Finder requests without opening a native window during the suite.
+  const reveals = [];
+  await page.route('**/reveal-project*', async (route) => {
+    const request = route.request();
+    reveals.push([request.method(), new URL(request.url()).search]);
+    await route.fulfill({ json: { ok: true } });
+  });
+  const reveal = async () => {
+    await saves.click();
+    await btn('Show in Finder').click();
+    await btn('Show in Finder').waitFor({ state: 'hidden' });
+    assert.deepEqual(reveals.at(-1), ['POST', new URL(page.url()).search]);
+  };
+  await reveal();
   await page.locator('.controls input[type=file]').setInputFiles(files);
   await page.locator('.material img').nth(1).waitFor();
   await saved();
@@ -45,25 +73,46 @@ try {
   const selectLayout = (name, value) =>
     page.getByLabel(name, { exact: true }).selectOption(value);
   assert.equal(await page.locator('.card').count(), 6);
+  for (const selector of [
+    '.card canvas',
+    '.tile .thumbnail',
+    '.central .media-player',
+  ]) {
+    assert.equal(
+      await page
+        .locator(selector)
+        .first()
+        .evaluate((node) => getComputedStyle(node).outlineStyle),
+      'solid',
+      selector,
+    );
+  }
   await btn('Carousel').click();
   await saves.getByText('Preview only').waitFor();
+  assert.equal(await page.getByLabel('Direction', { exact: true }).count(), 0);
+  await btn('Motion').click();
   await selectLayout('Direction', '3');
   assert.equal(
     await page.getByLabel('Direction', { exact: true }).inputValue(),
     '3',
   );
+  await btn('Layout').click();
   await selectLayout('Layout style', 'strip');
   await btn('Cancel').click();
   await btn('All layouts').click();
   assert.equal(await page.locator('.card').count(), 24);
   await btn('3D gallery').click();
+  await btn('Motion').click();
   await selectLayout('Direction', '2');
+  await btn('Layout').click();
   await selectLayout('Layout style', 'reel');
   await selectLayout('Layout style', 'gallery');
+  await btn('Motion').click();
   assert.equal(
     await page.getByLabel('Direction', { exact: true }).inputValue(),
     '2',
   );
+  await btn('Layout').click();
   for (const name of Object.values(motionNames)) {
     if (name === 'Split shift') {
       await btn('Shutters').click();
@@ -80,22 +129,29 @@ try {
     await input.press('Enter');
   };
   await btn('Orbit 3D').click();
-  await btn('Background options').click();
+  await btn('Backdrop').click();
   await btn('Print background').click();
   await btn('Adjust inks and crop').click();
   await setValue('Background zoom', 156);
   await btn('Swap colors').click();
   await btn('Adjust inks and crop').click();
   await setValue('Background margin', 64);
+  await btn('Layout').click();
   await setValue('Angle', 43);
+  await btn('Motion').click();
+  await field('Slide duration').selectOption('6');
+  await page.getByText('Shot timing', { exact: false }).first().click();
+  await field('Shot').selectOption('1');
+  await field('Hero shot').check();
   await btn('Cancel').click();
   assert.deepEqual(state(), before);
   await btn('Orbit 3D').click();
   await setValue('Angle', 57);
+  await btn('Motion').click();
   await field('Rotation').selectOption('1');
+  await btn('Layout').click();
   await btn('Apply layout').click();
   await setValue('Spacing', 108);
-  await btn('More controls').click();
   await setValue('Image size', 84);
   await saved();
   assert.deepEqual(state().publication.slides[0].layoutOptions.orbit, {
@@ -104,9 +160,25 @@ try {
     spread: 108,
     size: 84,
   });
+  await btn('Text').click();
+  await btn('Title at top').click();
+  await field('Motion title').fill('Opening');
+  await field('Motion title').press('Enter');
+  await saved();
+  assert.equal(state().publication.slides[0].layoutOptions.orbit.titleY, -460);
+  await btn('Title at bottom').click();
+  await saved();
+  assert.equal(state().publication.slides[0].layoutOptions.orbit.titleY, 460);
+  await btn('Motion').click();
+  assert.equal(await field('Rotation').inputValue(), '1');
+  await btn('Reset movement').click();
+  await saved();
+  assert.equal(state().publication.slides[0].layoutOptions.orbit.titleY, 460);
+  assert.equal(state().publication.slides[0].layoutOptions.orbit.angle, 57);
+  await btn('Layout').click();
   await btn('Poster').click();
   await btn('Apply layout').click();
-  await btn('Type').click();
+  await btn('Text').click();
   await btn('Edit title').click();
   const title = field('Motion title');
   await title.fill('A day in the studio');
@@ -129,8 +201,19 @@ try {
   await caption.press('Enter');
   await saved();
   assert.equal(state().publication.slides[0].materials[0].label, '一起看展');
+  const handles = () =>
+    page.locator('.panels button').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { x, y } = node.getBoundingClientRect();
+        return [x, y];
+      }),
+    );
+  const openHandles = await handles();
   await btn('Toggle slides').click();
+  assert.deepEqual(await handles(), openHandles);
   await btn('Toggle controls').click();
+  assert.deepEqual(await handles(), openHandles);
+  assert.equal(await page.locator('.panels span:visible').count(), 2);
   assert.equal(await page.locator('.rail').isVisible(), false);
   await page
     .locator('.central canvas')
@@ -140,7 +223,7 @@ try {
   await title.press('Escape');
   await page.reload();
   await saved();
-  await btn('Type').click();
+  await btn('Text').click();
   await btn('Edit title').click();
   assert.equal(await title.inputValue(), 'A day in the studio');
   await title.press('Enter');
@@ -228,10 +311,10 @@ try {
   await page.keyboard.press('Escape');
   await hide();
   await page.setViewportSize({ width: 1280, height: 860 });
-  await btn('Materials').click();
+  await btn('Media').click();
   for (const trigger of ['Website', 'Reuse a material', 'Export']) {
     await btn(trigger).click();
-    assert.ok(await fits());
+    assert.ok(await fits(), trigger);
     await page.mouse.click(5, 125);
     await page.locator('dialog[open]').waitFor({ state: 'hidden' });
     assert.deepEqual(state(), savedDraft);
@@ -258,11 +341,18 @@ try {
   await btn('Close export').click();
   await page.unroute('**/export');
   await projects.click();
+  const shared = page.getByRole('link', { name: 'Open Shared in a new tab' });
+  assert.equal(
+    await shared.getAttribute('href'),
+    'https://social.coassembly.work/',
+  );
+  assert.equal(await shared.getAttribute('rel'), 'noopener noreferrer');
   await btn('New project').click();
   await page.getByLabel('Project name').fill('Second project');
   await btn('Create').click();
   await page.waitForURL(/project=/);
   await saved();
+  await reveal();
   await btn('Reuse a material').click();
   await page.getByLabel('Search materials').fill('mor');
   await page.locator('.results button').first().click();
@@ -278,7 +368,7 @@ try {
   await projects.click();
   await btn('Close projects').click();
   await btn('Layout').click();
-  await btn('Background options').click();
+  await btn('Backdrop').click();
   await btn('Print background').click();
   await btn('Paper palette').click();
   await btn('Adjust inks and crop').click();
@@ -286,7 +376,7 @@ try {
   await saved();
   await page.reload();
   await saved();
-  await btn('Background options').click();
+  await btn('Backdrop').click();
   assert.equal(
     await btn('Print background').getAttribute('aria-pressed'),
     'true',
@@ -313,7 +403,7 @@ try {
   await page.reload();
   await saved();
   await btn('Pause preview').waitFor();
-  await btn('Background options').click();
+  await btn('Backdrop').click();
   assert.equal(
     await btn('Gradient background').getAttribute('aria-pressed'),
     'true',

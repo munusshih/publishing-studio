@@ -185,7 +185,6 @@ const server = await build({
   legalComments: 'inline',
   define: {
     __DESK_PATH__: JSON.stringify(base),
-    __STUDIO_ROOT__: JSON.stringify(dir),
   },
   plugins: [
     {

@@ -11,7 +11,10 @@
   }
   import { lightDismiss } from '../../lib/light-dismiss.js';
   import SocialMark from './SocialMark.svelte';
-  import { PanelLeft, PanelRight } from 'lucide-svelte';
+  import PanelLeftOpen from 'lucide-svelte/icons/panel-left-open';
+  import PanelRightOpen from 'lucide-svelte/icons/panel-right-open';
+  import PanelLeftClose from 'lucide-svelte/icons/panel-left-close';
+  import PanelRightClose from 'lucide-svelte/icons/panel-right-close';
   let inspector,
     hideLeft = false,
     hideRight = false;
@@ -21,9 +24,9 @@
       change();
     }
     hideRight = false;
-    panel = 'Layout';
+    panel = 'Backdrop';
     await tick();
-    await inspector?.focusBackground();
+    if (controls) controls.scrollTop = 0;
   }
   async function selectOnCanvas(i) {
     all = false;
@@ -115,7 +118,11 @@
   $: if (connected && !opening && !panel)
     panel =
       slide.materials?.some(Boolean) || slide.backdrop ? 'Layout' : 'Materials';
-  $: if (preview && (preview.id !== slide.id || panel !== 'Layout'))
+  $: if (
+    preview &&
+    (preview.id !== slide.id ||
+      !['Layout', 'Motion', 'Backdrop'].includes(panel))
+  )
     preview = null;
   $: document.title = (connected ? publication.title + ' / ' : '') + 'Studio';
   let removeDialog, historyPanel, slidePanel, resetDialog, controls;
@@ -405,28 +412,30 @@
         onChange={resize}
         disabled={opening || !connected || !!busy || !!preview || all}
       />
-      <div
-        class="panels"
-        class:leftDocked={!showArtwork && !hideLeft}
-        class:rightDocked={mediaLayout(slide) && !artworkSelected && !hideRight}
-      >
+      <div class="panels" hidden={!connected}>
         <button
           class="icon-button"
           aria-label="Toggle slides"
-          title="Toggle slides"
+          title={hideLeft ? 'Show slides' : 'Hide slides'}
+          aria-controls="editor-slides"
           aria-expanded={!hideLeft}
           on:click={() => (hideLeft = !hideLeft)}
         >
-          <PanelLeft size={16} />
+          {#if hideLeft}<PanelLeftOpen size={17} /><span>
+              Slides
+            </span>{:else}<PanelLeftClose size={17} />{/if}
         </button>
         <button
           class="icon-button"
           aria-label="Toggle controls"
-          title="Toggle controls"
+          title={hideRight ? 'Show controls' : 'Hide controls'}
+          aria-controls="editor-controls"
           aria-expanded={!hideRight}
           on:click={() => (hideRight = !hideRight)}
         >
-          <PanelRight size={16} />
+          {#if hideRight}<PanelRightOpen size={17} /><span>
+              Controls
+            </span>{:else}<PanelRightClose size={17} />{/if}
         </button>
       </div>
       {#if onUndo}<div class="undogroup">
@@ -510,19 +519,15 @@
       class:hideRight
       inert={opening || !!busy || !connected}
     >
-      {#if showArtwork}<aside class="rail">
+      {#if showArtwork}<aside id="editor-slides" class="rail">
           <slot name="artwork" />
-        </aside>{:else}<aside class="rail" bind:this={rail} aria-label="Slides">
+        </aside>{:else}<aside
+          id="editor-slides"
+          class="rail"
+          bind:this={rail}
+          aria-label="Slides"
+        >
           <div class="rail-title">
-            <button
-              class="icon-button dock"
-              aria-label="Toggle slides"
-              aria-expanded="true"
-              title="Hide slides"
-              on:click={() => (hideLeft = true)}
-            >
-              <PanelLeft size={16} />
-            </button>
             <b>Slides</b>
             {#if all}<button class="stop" on:click={sequence}>
                 <Pause size={12} />Stop
@@ -702,13 +707,13 @@
       {/if}
       <aside
         class="controls right-panel"
+        id="editor-controls"
         bind:this={controls}
         aria-label="Editing tools"
       >
         {#key slide.id}
           {#if !artworkSelected}<MediaInspector
               bind:this={inspector}
-              collapse={() => (hideRight = true)}
               bind:panel
               onType={(key, i) => {
                 player?.editType(key, i);
@@ -727,10 +732,12 @@
               bind:preview
               {resolveAsset}
               onChange={change}
-              onWebsite={(i, prev) => {
-                all = false;
-                onWebsite(i, prev);
-              }}
+              onWebsite={onWebsite
+                ? (i, prev) => {
+                    all = false;
+                    onWebsite(i, prev);
+                  }
+                : null}
               {onFiles}
             />{/if}
           {#if !mediaLayout(slide)}<slot name="styles" />{/if}
@@ -764,6 +771,14 @@
 </dialog>
 
 <style>
+  .tile :global(.thumbnail),
+  .tile :global(.thumbnail-host) {
+    outline: 1px solid var(--preview-edge);
+  }
+  .tile[aria-pressed='true'] :global(.thumbnail),
+  .tile[aria-pressed='true'] :global(.thumbnail-host) {
+    outline-color: var(--ink);
+  }
   .tile :global(.thumbnail-host) {
     display: block !important;
     width: 100% !important;
@@ -792,6 +807,8 @@
     --ink: #1c1e1b;
     --surface: #f2f3ef;
     --bar: 64px;
+    --collapsed-width: 46px;
+    --preview-edge: #cdd0c9;
   }
   header,
   .tools,
@@ -912,7 +929,7 @@
   }
   main {
     --rail: clamp(216px, 17vw, 248px);
-    --inspector: clamp(310px, 26vw, 362px);
+    --inspector: clamp(328px, 27vw, 372px);
     display: grid;
     grid-template-columns: var(--rail) minmax(0, 1fr) var(--inspector);
     min-height: 0;
@@ -934,7 +951,7 @@
     background: white;
     z-index: 4;
     height: 60px;
-    padding: 0 1px 0 6px;
+    padding: 0 1px 0 32px;
   }
   .rail-title b {
     font-weight: 600;
@@ -1027,7 +1044,10 @@
   .controls {
     border-left: 1px solid var(--line);
     padding: 0 21px 24px;
-    scroll-padding-top: 56px;
+    scroll-padding-top: 66px;
+  }
+  .controls:has(:global(.candidate)) {
+    scroll-padding-top: 126px;
   }
   .stage {
     display: grid;
@@ -1044,6 +1064,7 @@
   }
   .central :global(.media-player) {
     background: white;
+    outline: 1px solid var(--preview-edge);
     box-shadow: 0 1px 3px #242a200e;
   }
   dialog {
@@ -1070,10 +1091,10 @@
       gap: 10px;
     }
     .rail-title {
-      padding: 0;
+      padding-left: 32px;
     }
-    .rail-title .dock {
-      margin-left: 0;
+    .rail-title:has(.stop) b {
+      display: none;
     }
     .slideMenu .popover {
       width: 125px;
@@ -1180,41 +1201,73 @@
     padding-right: 6px;
     margin-right: 3px;
   }
-  .panels button[aria-expanded='false'] {
-    background: #e7e9e2;
-  }
-  .rail-title .dock {
-    margin-left: -5px;
-    margin-right: 3px;
-  }
-  @media (min-width: 801px) {
-    .panels.leftDocked.rightDocked,
-    .panels.leftDocked button:first-child,
-    .panels.rightDocked button:last-child {
-      display: none;
-    }
-  }
-  @media (max-width: 800px) {
-    .rail-title .dock {
-      display: none;
-    }
-  }
   main.hideLeft .rail,
   main.hideRight .controls {
     display: none;
   }
   @media (min-width: 801px) {
+    /* Keep each handle under its own corner, even while both panes are closed. */
+    .panels {
+      position: absolute;
+      inset: calc(100% + 1px + var(--alert-height)) 0 auto;
+      height: 60px;
+      margin: 0;
+      padding: 0 7px;
+      border: 0;
+      pointer-events: none;
+      justify-content: space-between;
+    }
+    .panels button {
+      width: 32px;
+      height: 32px;
+      pointer-events: auto;
+      position: relative;
+      color: #50534e;
+    }
+    .panels span {
+      position: absolute;
+      top: 100%;
+      padding: 8px;
+      writing-mode: vertical-rl;
+      font: 500 13px/16px var(--font);
+    }
+    .panels button:first-child span {
+      transform: rotate(180deg);
+    }
+    .panels button:hover {
+      color: var(--ink);
+    }
     main.hideLeft {
-      grid-template-columns: minmax(0, 1fr) var(--inspector);
+      --rail: var(--collapsed-width);
     }
     main.hideRight {
-      grid-template-columns: var(--rail) minmax(0, 1fr);
+      --inspector: var(--collapsed-width);
     }
-    main.hideRight.hideLeft {
-      grid-template-columns: minmax(0, 1fr);
+    main.hideLeft::before,
+    main.hideRight::after {
+      content: '';
+      grid-row: 1;
+      background: var(--paper);
     }
-    main.hideLeft :global(.preview-panel) {
+    main.hideLeft::before {
       grid-column: 1;
+      border-right: 1px solid var(--line);
+    }
+    main.hideRight::after {
+      grid-column: 3;
+      border-left: 1px solid var(--line);
+    }
+    .rail:has(:global(.asset-library)),
+    .controls:not(:has(:global(.switcher))) {
+      padding-top: 52px;
+    }
+  }
+  @media (max-width: 800px) {
+    .panels span {
+      display: none;
+    }
+    .panels button[aria-expanded='false'] {
+      background: var(--surface);
     }
   }
   @media (max-width: 800px) {

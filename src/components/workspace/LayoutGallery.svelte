@@ -6,6 +6,7 @@
     samplePosition,
     descriptions,
   } from '../../lib/layout-menu.js';
+  import ChevronDown from 'lucide-svelte/icons/chevron-down';
   import Square from 'lucide-svelte/icons/square';
   import Layers from 'lucide-svelte/icons/layers';
   import Grid2x2 from 'lucide-svelte/icons/grid-2x2';
@@ -69,14 +70,16 @@
   export let onPick;
   export let stills = null;
   const tiles = new Map();
-  let all = false;
+  export let show = true;
+  export let all = false;
+  export let onAdjust = () => {};
   $: count = (slide.materials || []).filter(Boolean).length;
   $: groups = menuSections(preview || slide, publication.assets, all);
   $: selected = familyOf(preview?.layout || slide.layout).root;
   function pick(id) {
     if (!count || slide.layout === 'project' || !slide.layout) onPick(id);
-    else if (preview?.layout !== id)
-      onPreview(id === slide.layout ? null : candidate(id));
+    else if ((preview || slide).layout === id) onAdjust();
+    else onPreview(id === slide.layout ? null : candidate(id));
   }
   let ready = false,
     failed = false,
@@ -248,71 +251,73 @@
   onDestroy(() => clearTimeout(repaint));
 </script>
 
-<div class="bar">
-  <strong>
-    {all ? 'All layouts' : count ? 'For this slide' : 'Start here'}
-  </strong>
-  <button aria-expanded={all} on:click={() => (all = !all)}>
-    {all ? 'Show fewer' : 'All layouts'}
-    <span aria-hidden="true">{all ? '−' : '+'}</span>
-  </button>
-</div>
-{#if failed}<small role="alert">Some materials could not load.</small>{/if}
-{#each groups as [name, ids] (name)}
-  {#if name}<h4>{name}</h4>{/if}
-  <div class="grid" class:single={count === 1}>
-    {#each ids as id (id)}
-      {@const family = familyOf(id)}
-      {@const thumbnail =
-        slide.layout &&
-        slide.layout !== 'project' &&
-        (count > 1 ||
-          (count &&
-            ['full', 'sequence', 'poster', 'chapter', 'ticker'].includes(
-              family.root,
-            )))}
-      <button
-        class="card"
-        title={descriptions[id]}
-        aria-pressed={selected === family.root}
-        on:click={() => pick(id)}
-        on:pointerenter={() => thumbnail && hover(id)}
-        on:pointerleave={stop}
-        on:focus={() => thumbnail && hover(id)}
-        on:blur={stop}
-      >
-        {#if thumbnail}
-          <canvas
-            width="176"
-            height="220"
-            class:ready
-            use:remember={id}
-            aria-hidden="true"
-          ></canvas>
-        {:else}
-          <span class="icon">
-            <svelte:component
-              this={icons[family.root]}
-              size={20}
-              strokeWidth={1.6}
-            />
-          </span>
-        {/if}
-        <span>{family.name}</span>
-      </button>
-    {/each}
+{#if show}
+  <div class="bar">
+    <strong>
+      {all ? 'Layouts' : count ? 'Suggested layouts' : 'Choose a layout'}
+    </strong>
+    <button aria-expanded={all} on:click={() => (all = !all)}>
+      {all ? 'Show fewer' : 'All layouts'}
+      <ChevronDown size={15} />
+    </button>
   </div>
-{/each}
+  {#if failed}<small role="alert">Some materials could not load.</small>{/if}
+  {#each groups as [name, ids] (name)}
+    {#if name}<h4>{name}</h4>{/if}
+    <div class="grid" class:single={count === 1}>
+      {#each ids as id (id)}
+        {@const family = familyOf(id)}
+        {@const thumbnail =
+          slide.layout &&
+          slide.layout !== 'project' &&
+          (count > 1 ||
+            (count &&
+              ['full', 'sequence', 'poster', 'chapter', 'ticker'].includes(
+                family.root,
+              )))}
+        <button
+          class="card"
+          title={descriptions[id]}
+          aria-pressed={selected === family.root}
+          on:click={() => pick(id)}
+          on:pointerenter={() => thumbnail && hover(id)}
+          on:pointerleave={stop}
+          on:focus={() => thumbnail && hover(id)}
+          on:blur={stop}
+        >
+          {#if thumbnail}
+            <canvas
+              width="176"
+              height="220"
+              class:ready
+              use:remember={id}
+              aria-hidden="true"
+            ></canvas>
+          {:else}
+            <span class="icon">
+              <svelte:component
+                this={icons[family.root]}
+                size={20}
+                strokeWidth={1.6}
+              />
+            </span>
+          {/if}
+          <span>{family.name}</span>
+        </button>
+      {/each}
+    </div>
+  {/each}
+{/if}
 
 <style>
   .bar {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin: 4px 0 6px;
+    margin: 10px 0;
   }
   .bar strong {
-    font: 600 13px var(--font);
+    font: var(--heading);
   }
   .bar button {
     display: flex;
@@ -322,10 +327,14 @@
     background: white;
     border: 0;
     padding: 8px 2px;
-    font: 500 12px var(--font);
+    font: var(--control);
   }
-  .bar button span {
-    font: 400 16px/1 var(--font);
+  .bar button[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
+  }
+  .card :is(canvas, .icon) {
+    outline: 1px solid var(--preview-edge);
+    outline-offset: -1px;
   }
   .bar button:hover {
     color: var(--ink);
@@ -347,7 +356,7 @@
     margin-top: 6px;
   }
   h4 {
-    font-size: 12px;
+    font: var(--control);
     margin: 20px 0 10px;
     font-weight: 500;
     color: #61645d;
@@ -361,11 +370,9 @@
     border: none;
     align-self: start;
     padding: 0;
-    line-height: 1.25;
-    font-size: 12px;
+    font: var(--caption);
     background: #fff;
     color: var(--ink);
-    letter-spacing: -0.02em;
     border-radius: 0;
     min-width: 0;
   }
@@ -378,7 +385,7 @@
     outline-offset: 1px;
   }
   .card[aria-pressed='true'] span {
-    font-weight: 650;
+    font-weight: 600;
   }
   canvas {
     display: block;

@@ -215,7 +215,7 @@ try {
       .locator('.right-panel .switcher')
       .getByRole('button', { name, exact: true })
       .click();
-  await panel('Materials');
+  await panel('Media');
   const mediaFiles = page.locator('.right-panel input[type=file]');
   await mediaFiles.setInputFiles([
     'public/library/coassembly/mor.png',
@@ -227,7 +227,7 @@ try {
   await page.getByRole('button', { name: 'All layouts', exact: true }).click();
   await page.getByRole('button', { name: 'Frame', exact: true }).click();
   await page.getByRole('button', { name: 'Apply layout' }).click();
-  await panel('Materials');
+  await panel('Media');
   await page.getByText('Hidden in this layout').waitFor();
   await panel('Layout');
   await page.getByRole('button', { name: 'Slideshow', exact: true }).click();
@@ -245,7 +245,6 @@ try {
   await page.getByLabel('Frame rate', { exact: true }).waitFor();
   await page.getByText('More timing options', { exact: true }).click();
   await page.getByLabel('Sequence repeats').selectOption('2');
-  await panel('Materials');
   await page.getByText('Shot timing', { exact: false }).first().click();
   await page.getByLabel('Hero shot').check();
   await page.getByLabel('Hold time').selectOption('2');
@@ -256,7 +255,7 @@ try {
   await panel('Layout');
   const clickButton = (name) =>
     page.getByRole('button', { name, exact: true }).click();
-  await clickButton('Background options');
+  await panel('Backdrop');
   await clickButton('Paper palette');
   assert.ok(
     Number(await page.getByLabel('Background margin value').inputValue()) > 0,
@@ -303,7 +302,9 @@ try {
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await clickButton('Solid');
   await panel('Layout');
-  await page.getByRole('button', { name: 'Text', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Text template', exact: true })
+    .click();
   await page.locator('.preview-viewport .template-together').waitFor();
   await clickButton('Background options');
   await clickButton('Gradient background');
@@ -321,7 +322,7 @@ try {
   await clickButton('Solid');
   await paper.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Carousel', exact: true }).click();
-  await panel('Materials');
+  await panel('Media');
   await page.locator('.material img').nth(1).waitFor();
   assert.equal(
     await page.locator('.material strong').first().innerText(),

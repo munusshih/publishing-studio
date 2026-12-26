@@ -28,7 +28,8 @@
   export let publication, slide, resolveAsset, library, base, onApply;
   export let temporaryAsset = null,
     stills = null;
-  let expanded = false,
+  export let standalone = false;
+  let expanded = standalone,
     advanced = false,
     drop = false,
     sample,
@@ -246,56 +247,58 @@
   }}
   on:drop|preventDefault|stopPropagation={dropFile}
 >
-  <div class="summary">
-    <button
-      class="toggle"
-      aria-label="Background options"
-      aria-expanded={expanded}
-      on:click={() => (expanded ? (expanded = false) : open())}
-    >
-      <strong>Background</strong>
-      {#if !expanded}<span class="value">
-          {print
-            ? 'Print'
-            : media
-              ? video
-                ? 'Video'
-                : 'Photo'
-              : solid
-                ? 'Solid'
-                : styles[selectedStyle]}
-        </span>{/if}
-      {#if !solid && !expanded}
-        <span class="sample">
-          {#if file}
-            {#if print && stills?.has(file.id)}
-              <BackgroundTile {paper} {base} photo={stills.get(file.id)} />
-            {:else if video}<video
-                muted
-                playsinline
-                preload="metadata"
-                src={resolveAsset(file)}
-              ></video>
-            {:else}<img src={resolveAsset(file)} alt="" />{/if}
-          {:else if !media}<BackgroundTile {paper} {base} />{/if}
-        </span>
-      {/if}
-    </button>
+  <div class="summary" class:standalone>
+    {#if standalone}<h3>Background</h3>{:else}
+      <button
+        class="toggle"
+        aria-label="Background options"
+        aria-expanded={expanded}
+        on:click={() => (expanded ? (expanded = false) : open())}
+      >
+        <strong>Background</strong>
+        {#if !expanded}<span class="value">
+            {print
+              ? 'Print'
+              : media
+                ? video
+                  ? 'Video'
+                  : 'Photo'
+                : solid
+                  ? 'Solid'
+                  : styles[selectedStyle]}
+          </span>{/if}
+        {#if !solid && !expanded}
+          <span class="sample">
+            {#if file}
+              {#if print && stills?.has(file.id)}
+                <BackgroundTile {paper} {base} photo={stills.get(file.id)} />
+              {:else if video}<video
+                  muted
+                  playsinline
+                  preload="metadata"
+                  src={resolveAsset(file)}
+                ></video>
+              {:else}<img src={resolveAsset(file)} alt="" />{/if}
+            {:else if !media}<BackgroundTile {paper} {base} />{/if}
+          </span>
+        {/if}
+      </button>
+    {/if}
     {#if solid}<input
         type="color"
         aria-label="Background"
         value={base}
         on:input={(e) => apply(solidOption, e.currentTarget.value)}
       />{/if}
-    <button
-      class="arrow"
-      aria-label={expanded ? 'Collapse background' : 'Expand background'}
-      aria-expanded={expanded}
-      on:click={() => (expanded ? (expanded = false) : open())}
-      tabindex="-1"
-    >
-      <ChevronDown size={15} />
-    </button>
+    {#if !standalone}<button
+        class="arrow"
+        aria-label={expanded ? 'Collapse background' : 'Expand background'}
+        aria-expanded={expanded}
+        on:click={() => (expanded ? (expanded = false) : open())}
+        tabindex="-1"
+      >
+        <ChevronDown size={15} />
+      </button>{/if}
   </div>
   {#if expanded}
     <div class="body">
@@ -319,7 +322,7 @@
                 {base}
                 {stills}
                 size={sizeOf(publication)}
-                slide={composition}
+                slide={hovered === key ? composition : {}}
                 paper={option}
                 photo={key === 'print'
                   ? stills?.get(firstPhoto?.id) || photo
@@ -539,7 +542,7 @@
 
 <style>
   .paper {
-    font: 12px var(--font);
+    font: var(--control);
     color: var(--ink);
     padding-bottom: 3px;
   }
@@ -575,8 +578,16 @@
     align-items: center;
   }
   .summary {
-    min-height: 46px;
+    min-height: 50px;
     gap: 6px;
+  }
+  .standalone {
+    min-height: 28px;
+    margin-bottom: 8px;
+  }
+  h3 {
+    font: var(--heading);
+    margin: 0 auto 0 0;
   }
   .toggle {
     flex: 1;
@@ -586,13 +597,13 @@
   }
   .toggle strong {
     margin-right: auto;
-    font-weight: 400;
+    font: var(--heading);
   }
   .toggle[aria-expanded='true'] strong {
     font-weight: 600;
   }
   .value {
-    font-size: 11px;
+    font-size: 12px;
     color: #595c55;
   }
   .arrow {
@@ -628,7 +639,7 @@
   .row button {
     height: 32px;
     border: 1px solid var(--edge);
-    font-size: 11.5px;
+    font-size: 12px;
     white-space: nowrap;
     gap: 5px;
   }
@@ -660,14 +671,7 @@
     align-items: center;
     margin: 4px 0;
   }
-  .style select {
-    border: 1px solid var(--edge);
-    background: #fff;
-    border-radius: var(--radius);
-    padding: 5px;
-    font: inherit;
-    width: 55%;
-  }
+
   .grid {
     display: grid;
     grid-auto-flow: column;
@@ -687,12 +691,14 @@
   .paper-tile {
     flex-direction: column;
     gap: 5px;
-    font: 11px var(--font);
+    font: var(--caption);
   }
   .label {
     gap: 4px;
   }
   .preview {
+    outline: 1px solid var(--preview-edge);
+    outline-offset: -1px;
     width: 100%;
     height: clamp(38px, 5vh, 48px);
     box-shadow: inset 0 0 0 1px var(--line);
@@ -722,7 +728,7 @@
     border-radius: 3px;
   }
   p {
-    font: 11px/1.4 var(--font);
+    font: var(--caption);
     color: #5a5d57;
     display: block;
     margin: 5px 0;
@@ -761,7 +767,7 @@
     margin: 10px 0;
   }
   .effects button {
-    font-size: 11px;
+    font-size: 12px;
     padding: 6px 0;
     flex: 1;
   }

@@ -1,3 +1,4 @@
+import { partBytes, maxFileBytes } from './upload-limits.js';
 export async function api(action, body, signal) {
   const response = await fetch(
     `/api/studio?action=${action}`,
@@ -9,6 +10,10 @@ export async function api(action, body, signal) {
         }
       : { signal },
   );
+  if (response.status === 413)
+    throw new Error(
+      'The file is too large to share. Your draft is still here.',
+    );
   const data = await response.json();
   if (!response.ok) {
     const error = new Error(data.error || 'Request failed.');
@@ -27,16 +32,40 @@ export async function base64(blob) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(binary);
 }
-// Avoid a single oversized base64 request for a mixed carousel.
+// Only a finished file receipt can go into a revision-checked save.
 export async function uploadBatch(id, files) {
+  if (files.some((f) => f.blob.size > maxFileBytes))
+    throw new Error(
+      'Shared files can be up to 9 MB each. Use a smaller file or lower the video quality.',
+    );
   const staged =
-    files.reduce((sum, file) => sum + file.blob.size, 0) > 2_700_000;
+    files.reduce((sum, file) => sum + file.blob.size, 0) > partBytes;
   const result = [];
   for (const { blob, ...file } of files) {
-    const body = { ...file, base64: await base64(blob) };
-    result.push(
-      staged ? { ...file, ...(await api('stage', { ...body, id })) } : body,
-    );
+    if (!staged) {
+      result.push({ ...file, base64: await base64(blob) });
+      continue;
+    }
+    let previous;
+    for (let offset = 0; offset < blob.size; offset += partBytes) {
+      const end = offset + partBytes;
+      const response = await api('stage', {
+        ...file,
+        id,
+        previous,
+        more: end < blob.size,
+        base64: await base64(blob.slice(offset, end)),
+      });
+      if (end < blob.size) {
+        if (!response.partial)
+          throw new Error('Incomplete upload. Reload Social and retry.');
+        previous = response.partial;
+      } else {
+        if (!response.receipt)
+          throw new Error('Upload failed. Try saving again.');
+        result.push({ ...file, receipt: response.receipt });
+      }
+    }
   }
   return result;
 }

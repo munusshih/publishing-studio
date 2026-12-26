@@ -1,6 +1,7 @@
 <script>
   import { hasTitle, typeColor, titleOf } from '../../lib/choreography.js';
   import {
+    controlsFor,
     optionsOf,
     textControls,
     setOptions,
@@ -9,6 +10,18 @@
   import ValueSlider from './ValueSlider.svelte';
   export let slide, publication, index, onChange, onType;
   $: o = optionsOf(slide);
+  $: specs = controlsFor[slide.layout];
+  $: standard = !['chapter', 'poster', 'ticker'].includes(slide.layout);
+  const placements = [
+    ['Top', -460],
+    ['Center', 0],
+    ['Bottom', 460],
+  ];
+  function place(y) {
+    const adding = !hasTitle(slide);
+    set({ showTitle: 1, titleY: y || undefined, titleX: undefined });
+    if (adding) onType('title', index);
+  }
   $: caption =
     ['chapter', 'poster'].includes(slide.layout) && slide.materials[index];
   function set(patch) {
@@ -40,24 +53,52 @@
         Hide
       </button>{/if}
   </div>
+  {#if standard}
+    <div class="placements" role="group" aria-label="Title placement">
+      {#each placements as [label, y]}
+        <button
+          aria-pressed={hasTitle(slide) && (o.titleY || 0) === y && !o.titleX}
+          on:click={() => place(y)}
+          aria-label={'Title at ' + label.toLowerCase()}
+        >
+          <span
+            aria-hidden="true"
+            style:align-items={y < 0 ? 'start' : y > 0 ? 'end' : 'center'}
+          >
+            Aa
+          </span>{label}
+        </button>
+      {/each}
+    </div>
+    {#if !hasTitle(slide)}<p>
+        Choose a position to start typing on the canvas.
+      </p>{/if}
+  {/if}
   {#if hasTitle(slide)}
     <ValueSlider
       spec={textControls.titleSize}
       value={o.titleSize ?? 100}
       onValue={(v) => set({ titleSize: v })}
     />
-    <button
-      class="plain"
-      disabled={!o.titleX && !o.titleY}
-      on:click={() => set({ titleX: undefined, titleY: undefined })}
-    >
-      Reset position
-    </button>
+    {#if specs.band}
+      <ValueSlider
+        spec={specs.band}
+        value={o.band ?? specs.band.value}
+        onValue={(v) => set({ band: v })}
+      />
+    {/if}
+    {#if !standard && (o.titleX || o.titleY)}
+      <button
+        class="plain"
+        on:click={() => set({ titleX: undefined, titleY: undefined })}
+      >
+        Reset position
+      </button>{/if}
   {/if}
   {#if caption}
     <h3>Photo text</h3>
     <label>
-      Material<select
+      Media<select
         value={index}
         on:change={(e) => {
           index = +e.currentTarget.value;
@@ -105,6 +146,22 @@
       </button>
     {/if}
   {/if}
+  {#if specs.count}
+    <h3>Labels</h3>
+    {#each ['count', 'arrow'] as key}
+      {#if specs[key]}
+        <label>
+          {specs[key].label}
+          <input
+            type="checkbox"
+            checked={!o[key]}
+            on:change={(e) =>
+              set({ [key]: e.currentTarget.checked ? undefined : 1 })}
+          />
+        </label>
+      {/if}
+    {/each}
+  {/if}
   {#if hasTitle(slide) || caption}
     <h3>Style</h3>
     <label>
@@ -142,23 +199,57 @@
 </div>
 
 <style>
-  .type-controls {
-    font: 12px var(--font);
-  }
   h3 {
-    font: 600 13px var(--font);
-    margin: 0 0 12px;
-  }
-  h3:first-child {
-    font-size: 15px;
-    letter-spacing: -0.025em;
+    font: var(--heading);
     line-height: 28px;
-    margin-bottom: 7px;
+    margin: 0 0 8px;
   }
   h3:not(:first-child) {
     margin-top: 18px;
     padding-top: 16px;
     border-top: 1px solid var(--line);
+  }
+  .placements {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 16px 0 12px;
+  }
+  .placements button {
+    font: var(--caption);
+    border: 0;
+    background: white;
+    color: var(--muted);
+    padding: 0;
+  }
+  .placements span {
+    display: grid;
+    justify-items: center;
+    height: 76px;
+    padding: 7px;
+    margin-bottom: 5px;
+    color: var(--ink);
+    border: 1px solid var(--preview-edge);
+    background: var(--surface);
+    font: 600 19px/1 var(--font);
+    letter-spacing: -0.05em;
+  }
+  .placements [aria-pressed='true'] span {
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
+  }
+  .placements [aria-pressed='true'] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .placements button:hover span {
+    border-color: var(--ink);
+  }
+  input[type='checkbox'] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--ink);
   }
   .edit,
   label {
@@ -168,7 +259,10 @@
     justify-content: space-between;
     margin-bottom: 10px;
   }
-  select,
+  label {
+    min-height: var(--control-height);
+    margin-bottom: 0;
+  }
   .edit button.quiet {
     font: inherit;
     color: var(--ink);
@@ -198,18 +292,17 @@
     background: none;
     border: none;
     color: var(--ink);
-    font-size: 12px;
+    font: var(--control);
   }
   label span {
     display: flex;
     align-items: center;
     gap: 10px;
-    font:
-      11px ui-monospace,
-      monospace;
+    font: var(--caption);
+    font-variant-numeric: tabular-nums;
   }
   p {
-    line-height: 1.5;
+    font: var(--caption);
     color: #535750;
   }
 </style>
