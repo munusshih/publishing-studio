@@ -1,4 +1,5 @@
 <script>
+  import { sizeOf } from '../../lib/size.js';
   import CanvasToolbar from './CanvasToolbar.svelte';
   export let onUpload;
   export let onWebsite;
@@ -29,24 +30,26 @@
     queue = Promise.resolve();
   onMount(() => {
     ready = true;
-    observer = new ResizeObserver(() => {
-      const style = getComputedStyle(stage);
-      const width =
-        stage.clientWidth -
-        parseFloat(style.paddingLeft) -
-        parseFloat(style.paddingRight);
-      const height =
-        stage.clientHeight -
-        parseFloat(style.paddingTop) -
-        parseFloat(style.paddingBottom);
-      host.style.width = `${Math.max(80, Math.min(width, height * 0.8))}px`;
-      scale = host.clientWidth / 1080;
-      if (preview)
-        preview.root.style.transform = `scale(${host.clientWidth / 1080})`;
-    });
+    observer = new ResizeObserver(resize);
     observer.observe(host);
     observer.observe(stage);
   });
+  $: if (ready && publication) resize();
+  function resize() {
+    const size = sizeOf(publication);
+    const style = getComputedStyle(stage);
+    const width =
+      stage.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight);
+    const height =
+      stage.clientHeight -
+      parseFloat(style.paddingTop) -
+      parseFloat(style.paddingBottom);
+    host.style.width = `${Math.max(80, Math.min(width, (height * size.width) / size.height))}px`;
+    scale = host.clientWidth / size.width;
+    if (preview) preview.root.style.transform = `scale(${scale})`;
+  }
   onDestroy(() => {
     version++;
     observer?.disconnect();
@@ -91,7 +94,7 @@
         detach?.();
         preview?.destroy();
         host.replaceChildren(next.root);
-        next.root.style.transform = `scale(${host.clientWidth / 1080})`;
+        next.root.style.transform = `scale(${host.clientWidth / sizeOf(publication).width})`;
         preview = next;
         await preview.renderAt(0);
         if (current === version) next.playPaper();
@@ -117,11 +120,10 @@
     }
     const id = e.dataTransfer.getData('application/x-studio-asset');
     if (!id || !preview) return;
-    const rect = preview.root.getBoundingClientRect(),
-      scale = rect.width / 1080;
+    const rect = preview.root.getBoundingClientRect();
     onAssetDrop(id, {
-      x: (e.clientX - rect.left) / scale - 150,
-      y: (e.clientY - rect.top) / scale - 150,
+      x: ((e.clientX - rect.left) * 1080) / rect.width - 150,
+      y: ((e.clientY - rect.top) * 1350) / rect.height - 150,
     });
   }
   function blur() {

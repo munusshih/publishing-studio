@@ -1,3 +1,4 @@
+import { sizeOf } from './size.js';
 import { digest, optimizeImage } from './media.js';
 import { framesOf, putMaterial, durationOf } from './layouts.js';
 import { loadFrames, outputType } from './frames.js';
@@ -64,8 +65,9 @@ export async function exportMaterial(
   bitrate,
 ) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1080;
-  canvas.height = 1350;
+  const size = sizeOf(content);
+  canvas.width = size.width;
+  canvas.height = size.height;
   const frames = await loadFrames(canvas, content, slide, resolveAsset);
   try {
     if (format === 'mp4') {

@@ -1,3 +1,4 @@
+import { fitShot, formats, galleryFrame } from './size.js';
 // A row of separate mounted photographs. Each photo turns slightly away
 // from the viewer as it passes out of the center of the frame.
 export function photoPlane(offset, scale = 1, landscape = false, options = {}) {
@@ -76,7 +77,7 @@ function createRenderer() {
   staging.height = 1350;
   const ctx = staging.getContext('2d');
   const cache = new Map();
-  function draw(source, placement, paint) {
+  function draw(source, placement, paint, size) {
     const [left, right] = photoPlane(
       placement.offset ?? 0,
       placement.scale,
@@ -109,14 +110,18 @@ function createRenderer() {
     if (needsUpload) {
       texture.landscape = !!placement.landscape;
       texture.crop = placement.crop;
-      ctx.clearRect(0, 0, 1080, 1350);
-      if (placement.landscape) {
-        ctx.save();
-        const h = (1080 * (522 * 1.25)) / (1200 * 0.8);
-        ctx.scale(1, 1350 / h);
-        paint(ctx, { ...placement, frame: [0, 0, 1080, h] });
-        ctx.restore();
-      } else paint(ctx, placement);
+      const { width, height } = size;
+      if (staging.width !== width || staging.height !== height) {
+        staging.width = width;
+        staging.height = height;
+      }
+      ctx.clearRect(0, 0, width, height);
+      // A reel swaps the two projected axes. Crop to the visible plane first.
+      const frame = galleryFrame(placement, size);
+      ctx.save();
+      ctx.scale(1, height / frame[3]);
+      paint(ctx, { ...placement, frame });
+      ctx.restore();
       gl.texImage2D(
         gl.TEXTURE_2D,
         0,
@@ -141,21 +146,34 @@ function createRenderer() {
   }
   return { surface, gl, draw };
 }
-export function drawGallery(ctx, placements, sources, paint) {
+export function drawGallery(
+  ctx,
+  placements,
+  sources,
+  paint,
+  size = formats.feed,
+) {
   if (renderer === undefined) renderer = createRenderer();
   if (renderer && !renderer.gl.isContextLost()) {
+    const { surface, gl } = renderer;
+    if (surface.width !== size.width || surface.height !== size.height) {
+      surface.width = size.width;
+      surface.height = size.height;
+      gl.viewport(0, 0, size.width, size.height);
+    }
     renderer.gl.clear(renderer.gl.COLOR_BUFFER_BIT);
     for (const item of placements)
-      if (sources[item.i]) renderer.draw(sources[item.i], item, paint);
+      if (sources[item.i]) renderer.draw(sources[item.i], item, paint, size);
     ctx.drawImage(renderer.surface, 0, 0);
     return;
   }
   // Keep the carousel usable when a browser disables hardware acceleration.
+  const flat = (item) => paint(ctx, fitShot(item, null, size));
   for (const item of placements) {
     if (item.quad) {
       const xs = item.quad.map((p) => p[0]),
         ys = item.quad.map((p) => p[1]);
-      paint(ctx, {
+      flat({
         ...item,
         frame: [
           Math.min(...xs),
@@ -173,7 +191,7 @@ export function drawGallery(ctx, placements, sources, paint) {
       item.opt,
     );
     const h = (a.h + b.h) / 2;
-    paint(ctx, {
+    flat({
       ...item,
       frame: item.vertical
         ? [540 - h * 0.4, a.x * 1.25, h * 0.8, (b.x - a.x) * 1.25]

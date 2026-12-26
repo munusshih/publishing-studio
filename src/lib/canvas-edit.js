@@ -1,3 +1,4 @@
+import { axes, fitShot, formats, galleryFrame } from './size.js';
 import {
   placements,
   durationOf,
@@ -20,19 +21,23 @@ function onQuad(q, x, y) {
   return signs.every((v) => v >= 0) || signs.every((v) => v <= 0);
 }
 // Pick in reverse paint order, accounting for the animated crop and rotation.
-export function materialAt(slide, time, x, y, sourceAt) {
+export function materialAt(slide, time, x, y, sourceAt, size = formats.feed) {
   const inset = marginOf(slide),
     scale = 1 - inset / 540;
   x = (x - inset) / scale;
   y = (y - inset * 1.25) / scale;
   if (!inside([0, 0, 1080, 1350], x, y)) return;
   const t = playbackTime(slide, frameAt(slide, time)) / durationOf(slide);
-  for (const shot of placements(slide, t).reverse()) {
+  const { sx, sy } = axes(size),
+    px = x * sx,
+    py = y * sy;
+  for (const original of placements(slide, t).reverse()) {
+    const shot = fitShot(original, slide.layout, size);
     const { i, mask, angle = 0, circle } = shot;
     if (
       !slide.materials[i] ||
-      (mask && !inside(mask, x, y)) ||
-      (circle && Math.hypot(x - circle[0], y - circle[1]) > circle[2])
+      (mask && !inside(mask, px, py)) ||
+      (circle && Math.hypot(px - circle[0], py - circle[1]) > circle[2])
     )
       continue;
     let q = shot.quad;
@@ -49,13 +54,17 @@ export function materialAt(slide, time, x, y, sourceAt) {
       if (!onQuad(q, x, y)) continue;
       const w =
         Math.max(...q.map((v) => v[0])) - Math.min(...q.map((v) => v[0]));
-      return { ...shot, scale: scale * Math.max(0.05, w / 1080) };
+      return {
+        ...shot,
+        frame: galleryFrame(shot, size),
+        scale: scale * Math.max(0.05, w / 1080),
+      };
     }
     const [l, top, w, h] = shot.frame,
       cx = l + w / 2,
       cy = top + h / 2;
-    const rx = (x - cx) * Math.cos(angle) + (y - cy) * Math.sin(angle);
-    const ry = (y - cy) * Math.cos(angle) - (x - cx) * Math.sin(angle);
+    const rx = (px - cx) * Math.cos(angle) + (py - cy) * Math.sin(angle);
+    const ry = (py - cy) * Math.cos(angle) - (px - cx) * Math.sin(angle);
     const fw = w - (slide.gap || 0),
       fh = h - (slide.gap || 0);
     if (Math.abs(rx) > fw / 2 || Math.abs(ry) > fh / 2) continue;
@@ -89,7 +98,7 @@ export function materialAt(slide, time, x, y, sourceAt) {
     return inset ? { ...shot, scale } : shot;
   }
 }
-export function paperDelta(paper, source, dx, dy, zoom) {
+export function paperDelta(paper, source, dx, dy, zoom, size = formats.feed) {
   const shift = (value, delta, range) =>
     Math.round(
       Math.abs(range) < 1
@@ -102,16 +111,30 @@ export function paperDelta(paper, source, dx, dy, zoom) {
         100 + 100 * clamp(((paper.zoom ?? 100) - 100) / 100 - dy / 510),
       ),
     };
-  const { travelX, travelY } = paperCrop(paper, source);
+  const { travelX, travelY } = paperCrop(paper, source, size);
+  const { sx, sy } = axes(size);
+  dx *= sx;
+  dy *= sy;
   return { x: shift(paper.x, dx, travelX), y: shift(paper.y, dy, travelY) };
 }
-export function cropDelta(slide, shot, source, dx, dy, zoom) {
+export function cropDelta(
+  slide,
+  shot,
+  source,
+  dx,
+  dy,
+  zoom,
+  size = formats.feed,
+) {
   const item = slide.materials[shot.i];
   if (zoom)
     return {
       zoom:
         Math.round(100 * (1 + clamp((item.zoom || 1) - 1 - dy / 510))) / 100,
     };
+  const { sx, sy } = axes(size);
+  dx *= sx;
+  dy *= sy;
   const [, , fw, fh] = shot.frame,
     angle = shot.angle || 0;
   const w = fw - (slide.gap || 0),

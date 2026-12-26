@@ -128,6 +128,7 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
       background,
       t,
       paperSource,
+      canvas,
     );
   };
   return {

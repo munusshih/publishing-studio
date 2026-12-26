@@ -231,6 +231,19 @@ try {
   );
   await clickButton('Print background');
   await clickButton('Ultramarine palette');
+  const sizeMenu = page.locator('summary[aria-label="Canvas size"]');
+  await sizeMenu.click();
+  await clickButton('Widescreen 16:9');
+  const videoSize = (data) =>
+    page.evaluate(async (src) => {
+      const video = document.createElement('video');
+      video.src = 'data:video/mp4;base64,' + src;
+      await new Promise((resolve, reject) => {
+        video.onloadedmetadata = resolve;
+        video.onerror = () => reject(Error('Could not decode MP4'));
+      });
+      return [video.videoWidth, video.videoHeight];
+    }, data.toString('base64'));
   await clickButton('Export');
   const downloadSlide = async (format) => {
     const promise = page.waitForEvent('download');
@@ -241,10 +254,11 @@ try {
   };
   const clip = await downloadSlide('mp4');
   assert.equal(clip.toString('ascii', 4, 8), 'ftyp');
+  assert.deepEqual(await videoSize(clip), [1920, 1080]);
   await page.getByRole('dialog').locator('select').selectOption('png');
   const png = await downloadSlide('png');
-  assert.equal(png.readUInt32BE(16), 1080);
-  assert.equal(png.readUInt32BE(20), 1350);
+  assert.equal(png.readUInt32BE(16), 1920);
+  assert.equal(png.readUInt32BE(20), 1080);
   const printCorner = await page.evaluate(async (data) => {
     const img = new Image();
     img.src = 'data:image/png;base64,' + data;
@@ -263,11 +277,14 @@ try {
   await clickButton('Gradient background');
   await clickButton('Adjust colors and angle');
   await page.getByLabel('Background style').selectOption('rings');
+  await sizeMenu.click();
+  await clickButton('Story 9:16');
   const paper = page.locator('.preview-viewport .paper-layer');
   await paper.waitFor();
   await clickButton('Export');
   const textClip = await downloadSlide('mp4');
   assert.equal(textClip.toString('ascii', 4, 8), 'ftyp');
+  assert.deepEqual(await videoSize(textClip), [1080, 1920]);
   await clickButton('Close dialog');
   await clickButton('Solid');
   await paper.waitFor({ state: 'hidden' });

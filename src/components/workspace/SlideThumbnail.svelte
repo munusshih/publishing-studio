@@ -1,4 +1,5 @@
 <script>
+  import { sizeOf } from '../../lib/size.js';
   import { mediaLayout } from '../../lib/layouts.js';
   import MediaPlayer from './MediaPlayer.svelte';
   import { onMount, onDestroy } from 'svelte';
@@ -15,6 +16,7 @@
     timer;
   $: signature = JSON.stringify({
     slide,
+    canvas: publication.canvas,
     settings: publication.settings,
     credits: publication.credits,
     headline: publication.headline,
@@ -28,7 +30,7 @@
     ready = true;
     observer = new ResizeObserver(() => {
       if (preview)
-        preview.root.style.transform = `scale(${host.clientWidth / 1080})`;
+        preview.root.style.transform = `scale(${host.clientWidth / sizeOf(publication).width})`;
     });
     if (host) observer.observe(host);
   });
@@ -65,7 +67,7 @@
       }
       preview?.destroy();
       host.replaceChildren(next.root);
-      next.root.style.transform = `scale(${host.clientWidth / 1080})`;
+      next.root.style.transform = `scale(${host.clientWidth / sizeOf(publication).width})`;
       preview = next;
       await next.renderAt(0);
     } catch {

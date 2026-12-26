@@ -1,9 +1,7 @@
 import { findLibraryAsset, artworkDefaults } from './asset-library.js';
 import { mediaLayout, validateLayout } from './layouts.js';
-export const formats = {
-  feed: { width: 1080, height: 1350 },
-  story: { width: 1080, height: 1920 },
-};
+import { sizeError } from './size.js';
+export { formats } from './size.js';
 export function newPublication() {
   return {
     schemaVersion: 3,
@@ -125,6 +123,8 @@ export function validate(p) {
     !/^[a-f0-9-]{36}$/.test(p.id)
   )
     throw new Error('Invalid publication.');
+  if (p.canvas !== undefined && sizeError(p.canvas))
+    throw new Error(sizeError(p.canvas));
   if (
     !['together', 'announcement', 'media'].includes(p.templateId) ||
     !Array.isArray(p.slides) ||

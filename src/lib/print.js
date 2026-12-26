@@ -9,16 +9,19 @@ function canvas(w, h) {
   return node;
 }
 
-export function drawPrint(ctx, paper, source, x, y, width, height) {
+export function drawPrint(ctx, paper, source, x, y, width, height, size) {
   const [ink, stock] = paper.colors;
-  const key = [ink, stock, x, y, width, height].join();
+  const key = [ink, stock, x, y, width, height, size.width, size.height].join();
   let screen = screens.get(source);
   if (screen?.key !== key) {
     // Sample the full crop at a half-dot interval. White underneath the photo
     // lets a transparent logo print on bare stock.
     const pitch = 10;
     const step = pitch / 2;
-    const sample = canvas(1080 / step, 1350 / step);
+    const sample = canvas(
+      Math.ceil(size.width / step),
+      Math.ceil(size.height / step),
+    );
     const plate = sample.getContext('2d', { willReadFrequently: true });
     plate.fillStyle = '#ffffff';
     plate.fillRect(0, 0, sample.width, sample.height);
@@ -26,7 +29,7 @@ export function drawPrint(ctx, paper, source, x, y, width, height) {
     plate.scale(1 / step, 1 / step);
     plate.drawImage(source, x, y, width, height);
     const pixels = plate.getImageData(0, 0, sample.width, sample.height).data;
-    const sheet = canvas(1080, 1350);
+    const sheet = canvas(size.width, size.height);
     const press = sheet.getContext('2d', { alpha: false });
     press.fillStyle = stock;
     press.fillRect(0, 0, sheet.width, sheet.height);
@@ -66,7 +69,7 @@ export function drawPrint(ctx, paper, source, x, y, width, height) {
 
 // Fixed grain in slide coordinates, so animated gradients don't flicker.
 let grain;
-export function drawGrain(ctx) {
+export function drawGrain(ctx, size) {
   if (!ctx.canvas?.ownerDocument) return;
   if (!grain) {
     grain = canvas(256, 256);
@@ -84,6 +87,6 @@ export function drawGrain(ctx) {
   ctx.save();
   ctx.globalCompositeOperation = 'soft-light';
   ctx.fillStyle = ctx.createPattern(grain, 'repeat');
-  ctx.fillRect(0, 0, 1080, 1350);
+  ctx.fillRect(0, 0, size.width, size.height);
   ctx.restore();
 }

@@ -17,6 +17,12 @@ npm run build:desk -- "/absolute/path/to/private/desk"
 
 Open `Open Studio.command` in the chosen folder. Use **New project** in the picker to keep multiple publications together. The first run creates an empty slide only in an empty directory. Builds preserve project documents, assets, export files and configuration. Older desks with delta history require their original base-data.json alongside the working source. Keep the entire folder downloaded on the Mac.
 
+## Canvas size
+
+Click the ratio in the top bar to resize every slide. The four main presets are Post (4:5), Story (9:16), Square (1:1) and Widescreen (16:9). The menu also has 3:4, 4:3, 2:3, 3:2 and custom pixel dimensions. For custom sizes use even numbers from 320 to 2160, with the longer side at most 2.5 times the shorter side.
+
+Pause on a frame and switch sizes to compare it. Photos set to cover may show a different part of the image. Drag to reframe if needed. A size change preserves the stored crop and layout settings. If you want to keep independent edits for each format, use **Duplicate** in Projects first. Undo, recent edits, saved versions and exports all use the project size.
+
 ## Editing and recovery
 
 - Click the project name to search, star or switch projects. To return to the same slide and preview, press Escape, click the backdrop or choose the current project. The list can be closed while it loads. Playback resumes if it was running when you opened the list.

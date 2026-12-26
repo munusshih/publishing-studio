@@ -3,7 +3,7 @@ import { renderArtwork } from './artwork.js';
 import { loadFrames } from './frames.js';
 import { durationOf, isMoving, frameAt } from './layouts.js';
 import { element } from './dom.js';
-import { formats } from './publication.js';
+import { formats, axes, textTransform } from './size.js';
 import { templates } from '../templates/index.js';
 export async function mountPreview(
   host,
@@ -12,7 +12,7 @@ export async function mountPreview(
   { scaled = true } = {},
 ) {
   props = { ...props, settings: resolveAppearance(props.content, props.slide) };
-  const size = formats[props.format],
+  const size = props.content.canvas || formats[props.format],
     root = element('div', 'composition');
   const colors = palettes[props.settings.palette] || palettes.paper;
   const fonts = {
@@ -44,17 +44,21 @@ export async function mountPreview(
   let template, paper, backgroundCanvas, raf;
   try {
     const definition = templates.find((t) => t.id === props.content.templateId);
-    template = await (await definition.load()).mount(root, props);
+    const { unit } = axes(size);
+    const page = element('div');
+    page.style.cssText = `width:${size.width / unit}px;height:${size.height / unit}px;transform-origin:top left;transform:scale(${unit})`;
+    root.append(page);
+    template = await (await definition.load()).mount(page, props);
     for (const node of root.querySelectorAll('[data-editable]')) {
       const xy = props.slide.textPositions?.[node.dataset.editable];
-      if (xy) node.style.translate = xy[0] + 'px ' + xy[1] + 'px';
+      if (xy) node.style.translate = textTransform(xy, size);
     }
     if (props.slide.backdrop && props.slide.backdrop.style !== 'solid') {
       // Keep the editable DOM above the same canvas used for media backgrounds.
       root.style.setProperty('--background', 'transparent');
       backgroundCanvas = element('canvas', 'paper-layer');
-      backgroundCanvas.width = 1080;
-      backgroundCanvas.height = 1350;
+      backgroundCanvas.width = size.width;
+      backgroundCanvas.height = size.height;
       backgroundCanvas.style.cssText =
         'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1';
       root.style.isolation = 'isolate';

@@ -1,3 +1,4 @@
+import { filePrefix } from '../src/lib/size.js';
 import { templates } from '../src/templates/index.js';
 import * as git from './git.js';
 import { member, signIn, cookie, firebaseConfig } from './auth.js';
@@ -119,7 +120,7 @@ export async function handle(request) {
     }
     if (action === 'file') {
       if (
-        !/^(assets\/[a-f0-9]{64}\.(jpg|png|svg|mp4)|exports\/[a-f0-9-]{36}\/feed-\d{2}\.(jpg|mp4|png))$/.test(
+        !/^(assets\/[a-f0-9]{64}\.(jpg|png|svg|mp4)|exports\/[a-f0-9-]{36}\/(?:feed|story|square|wide|portrait|landscape|print|photo|\d{3,4}x\d{3,4})-\d{2}\.(jpg|mp4|png))$/.test(
           body.path,
         )
       )
@@ -199,7 +200,8 @@ export async function handle(request) {
             base +
             '/exports/' +
             exportId +
-            '/feed-' +
+            '/' +
+            filePrefix(source) +
             String(i + 1).padStart(2, '0') +
             '.' +
             format,

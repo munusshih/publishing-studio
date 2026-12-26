@@ -1,3 +1,4 @@
+import { axes, artworkTransform, textTransform } from './size.js';
 import interact from 'interactjs';
 // Interact.js handles pointer capture. Positions stay in 1080px composition units.
 export function attachCanvasControls(
@@ -24,7 +25,9 @@ export function attachCanvasControls(
     }
   };
   root.addEventListener('keydown', escape);
-  const ratio = () => root.getBoundingClientRect().width / 1080;
+  const size = { width: root.offsetWidth, height: root.offsetHeight };
+  const { sx, sy, unit } = axes(size);
+  const ratio = () => root.getBoundingClientRect().width / size.width;
   for (const node of root.querySelectorAll('[data-editable]')) {
     const field = node.dataset.editable;
     let [x, y] = slide.textPositions?.[field] || [0, 0];
@@ -52,15 +55,15 @@ export function attachCanvasControls(
         );
       x = limit(
         x + dx,
-        x + (parent.left - rect.right) / ratio() + 80,
-        x + (parent.right - rect.left) / ratio() - 80,
+        x + (parent.left - rect.right) / (ratio() * sx) + 80,
+        x + (parent.right - rect.left) / (ratio() * sx) - 80,
       );
       y = limit(
         y + dy,
-        y + (parent.top - rect.bottom) / ratio() + 48,
-        y + (parent.bottom - rect.top) / ratio() - 48,
+        y + (parent.top - rect.bottom) / (ratio() * sy) + 48,
+        y + (parent.bottom - rect.top) / (ratio() * sy) - 48,
       );
-      node.style.translate = x + 'px ' + y + 'px';
+      node.style.translate = textTransform([x, y], size);
       position();
     }
     const save = () => onMoveText(field, [x, y]);
@@ -92,7 +95,7 @@ export function attachCanvasControls(
       interact(handle).draggable({
         listeners: {
           move(e) {
-            move(e.dx / ratio(), e.dy / ratio());
+            move(e.dx / (ratio() * sx), e.dy / (ratio() * sy));
           },
           end: save,
         },
@@ -151,8 +154,7 @@ export function attachCanvasControls(
       onDelete(art.id);
     });
     node.append(remove);
-    const apply = () =>
-      (node.style.transform = `translate(${art.x || 0}px,${art.y || 0}px) rotate(${art.rotation}deg) scale(${art.scale})`);
+    const apply = () => (node.style.transform = artworkTransform(art, size));
     node.addEventListener('pointerdown', () => {
       root
         .querySelectorAll('.artwork-selected')
@@ -188,11 +190,11 @@ export function attachCanvasControls(
           move(e) {
             art.x = Math.max(
               -4000,
-              Math.min(4000, (art.x || 0) + e.dx / ratio()),
+              Math.min(4000, (art.x || 0) + e.dx / (ratio() * sx)),
             );
             art.y = Math.max(
               -4000,
-              Math.min(4000, (art.y || 0) + e.dy / ratio()),
+              Math.min(4000, (art.y || 0) + e.dy / (ratio() * sy)),
             );
             apply();
           },
@@ -208,7 +210,10 @@ export function attachCanvasControls(
           move(e) {
             art.scale = Math.max(
               0.25,
-              Math.min(2, art.scale + e.dx / (ratio() * node.offsetWidth)),
+              Math.min(
+                2,
+                art.scale + e.dx / (ratio() * unit * node.offsetWidth),
+              ),
             );
             apply();
           },

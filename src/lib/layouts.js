@@ -1,3 +1,4 @@
+import { formats, fitShot, axes } from './size.js';
 import { drawPaper, marginOf, movingPaper, validatePaper } from './backdrop.js';
 import { optionsOf, reversePath, validateOptions } from './layout-options.js';
 import {
@@ -635,9 +636,10 @@ export function drawLayout(
   background,
   seconds,
   paperSource,
+  size = formats.feed,
 ) {
   const t = Math.min(1, Math.max(0, seconds / durationOf(slide)));
-  drawPaper(ctx, slide.backdrop, background, t, paperSource);
+  drawPaper(ctx, slide.backdrop, background, t, paperSource, size);
   if (!mediaLayout(slide)) return [];
   const shots = placements(slide, t);
   const gallery = shots[0]?.offset !== undefined || shots[0]?.quad;
@@ -648,27 +650,39 @@ export function drawLayout(
     n: 1,
   };
   const chapter = slide.layout === 'chapter';
-  const boxes = chapter ? drawType(ctx, slide, background, typeBeat) : [];
+  const boxes = chapter ? drawType(ctx, slide, background, typeBeat, size) : [];
   const inset = marginOf(slide);
   if (inset) {
     ctx.save();
-    ctx.translate(inset, inset * 1.25);
+    const { sx, sy } = axes(size);
+    ctx.translate(inset * sx, inset * 1.25 * sy);
     const scale = 1 - inset / 540;
     ctx.scale(scale, scale);
     ctx.beginPath();
-    ctx.rect(0, 0, 1080, 1350);
+    ctx.rect(0, 0, size.width, size.height);
     ctx.clip();
   }
   if (gallery) {
     for (const s of shots)
-      s.crop = JSON.stringify([slide.materials[s.i], slide.gap]);
-    drawGallery(ctx, shots, sources, (target, p) =>
-      drawMaterial(target, slide, sources, p),
+      s.crop = JSON.stringify([
+        slide.materials[s.i],
+        slide.gap,
+        size.width,
+        size.height,
+      ]);
+    drawGallery(
+      ctx,
+      shots,
+      sources,
+      (target, p) => drawMaterial(target, slide, sources, p),
+      size,
     );
-  } else for (const p of shots) drawMaterial(ctx, slide, sources, p);
+  } else
+    for (const p of shots)
+      drawMaterial(ctx, slide, sources, fitShot(p, slide.layout, size));
   if (inset) ctx.restore();
   if (!chapter && (withType(slide.layout) || hasTitle(slide)))
-    return drawType(ctx, slide, background, typeBeat);
+    return drawType(ctx, slide, background, typeBeat, size);
   return boxes;
 }
 

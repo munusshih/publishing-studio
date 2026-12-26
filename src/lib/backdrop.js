@@ -1,3 +1,4 @@
+import { formats } from './size.js';
 import { drawGrain, drawPrint } from './print.js';
 
 // Keep the solid paper color as the fallback for every slide. These treatments
@@ -224,20 +225,20 @@ export function backdropAsset(content, slide) {
     : undefined;
 }
 
-export function paperCrop(paper, source) {
+export function paperCrop(paper, source, size = formats.feed) {
   const w = source.videoWidth || source.naturalWidth || source.width;
   const h = source.videoHeight || source.naturalHeight || source.height;
   const pad = paper.effect === 'soft' ? 65 : 0;
   const scale =
-    (Math.max((1080 + pad * 2) / w, (1350 + pad * 2) / h) *
+    (Math.max((size.width + pad * 2) / w, (size.height + pad * 2) / h) *
       (paper.zoom ?? 100)) /
     100;
   return {
     pad,
     width: w * scale,
     height: h * scale,
-    travelX: 1080 + pad * 2 - w * scale,
-    travelY: 1350 + pad * 2 - h * scale,
+    travelX: size.width + pad * 2 - w * scale,
+    travelY: size.height + pad * 2 - h * scale,
   };
 }
 
@@ -245,35 +246,51 @@ export function defaultAngle(style) {
   return style === 'wash' ? 90 : style === 'foil' ? 78 : 55;
 }
 
-export function drawPaper(ctx, paper, base, phase, source) {
-  const fill = (color) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, 1080, 1350);
-  };
-  fill(base);
+export function drawPaper(
+  ctx,
+  paper,
+  base,
+  phase,
+  source,
+  size = formats.feed,
+) {
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size.width, size.height);
   if (!paper || paper.style === 'solid') return;
-  if (paper.style === 'media') {
-    if (!source) return;
-    const { pad, width, height, travelX, travelY } = paperCrop(paper, source);
-    if (!width || !height) return;
-    const x = (travelX * (paper.x ?? 50)) / 100 - pad;
-    const y = (travelY * (paper.y ?? 50)) / 100 - pad;
-    if (paper.effect === 'print') {
-      drawPrint(ctx, paper, source, x, y, width, height);
-      return;
-    }
-    ctx.save();
-    if (paper.effect === 'mono') ctx.filter = 'grayscale(1)';
-    if (paper.effect === 'dark') ctx.filter = 'brightness(0.4)';
-    if (paper.effect === 'light')
-      ctx.filter = 'invert(1) brightness(0.32) invert(1)';
-    if (pad)
-      ctx.filter =
-        'blur(' + Math.max(1, Math.round(22 * ctx.getTransform().a)) + 'px)';
-    ctx.drawImage(source, x, y, width, height);
-    ctx.restore();
+  if (paper.style !== 'media') {
+    drawGraphic(ctx, paper, phase, size);
     return;
   }
+  if (!source) return;
+  const { pad, width, height, travelX, travelY } = paperCrop(
+    paper,
+    source,
+    size,
+  );
+  if (!width || !height) return;
+  const x = (travelX * (paper.x ?? 50)) / 100 - pad;
+  const y = (travelY * (paper.y ?? 50)) / 100 - pad;
+  if (paper.effect === 'print')
+    return drawPrint(ctx, paper, source, x, y, width, height, size);
+  ctx.save();
+  if (paper.effect === 'mono') ctx.filter = 'grayscale(1)';
+  if (paper.effect === 'dark') ctx.filter = 'brightness(0.4)';
+  if (paper.effect === 'light')
+    ctx.filter = 'invert(1) brightness(0.32) invert(1)';
+  if (pad)
+    ctx.filter =
+      'blur(' + Math.max(1, Math.round(22 * ctx.getTransform().a)) + 'px)';
+  ctx.drawImage(source, x, y, width, height);
+  ctx.restore();
+}
+function drawGraphic(ctx, paper, phase, size) {
+  const cx = size.width / 2,
+    cy = size.height / 2;
+  const scale = Math.hypot(cx, cy) / Math.hypot(540, 675);
+  const fill = (color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, size.width, size.height);
+  };
   const {
     style,
     colors: [a, b],
@@ -287,28 +304,28 @@ export function drawPaper(ctx, paper, base, phase, source) {
     (style === 'linear' || style === 'foil' ? turn : 0);
   const dx = Math.cos(angle),
     dy = Math.sin(angle);
-  const span = Math.abs(dx) * 540 + Math.abs(dy) * 675;
+  const span = Math.abs(dx) * cx + Math.abs(dy) * cy;
   if (style === 'wash') {
     // Two broad fields of ink. The boundary travels slowly, with no rotation.
     const offset = 0.31 * Math.sin(turn);
     const g = ctx.createLinearGradient(
-      540 - dx * span * (0.58 - offset),
-      675 - dy * span * (0.58 - offset),
-      540 + dx * span * (0.58 + offset),
-      675 + dy * span * (0.58 + offset),
+      cx - dx * span * (0.58 - offset),
+      cy - dy * span * (0.58 - offset),
+      cx + dx * span * (0.58 + offset),
+      cy + dy * span * (0.58 + offset),
     );
     g.addColorStop(0, a);
     g.addColorStop(0.16, a);
     g.addColorStop(0.84, b);
     g.addColorStop(1, b);
     fill(g);
-    drawGrain(ctx);
+    drawGrain(ctx, size);
   } else if (style === 'linear' || style === 'foil') {
     const g = ctx.createLinearGradient(
-      540 - dx * span,
-      675 - dy * span,
-      540 + dx * span,
-      675 + dy * span,
+      cx - dx * span,
+      cy - dy * span,
+      cx + dx * span,
+      cy + dy * span,
     );
     const stops =
       style === 'linear' ? [0, 1] : [0, 0.21, 0.36, 0.43, 0.66, 0.91, 1];
@@ -316,17 +333,20 @@ export function drawPaper(ctx, paper, base, phase, source) {
     fill(g);
   } else if (style === 'halo' || style === 'drift') {
     const t = angle + turn;
-    const x = 540 + 470 * Math.cos(t),
-      y = 675 + 550 * Math.sin(t);
-    const g = ctx.createRadialGradient(x, y, 0, x, y, 1260);
+    const x = cx + (470 / 540) * cx * Math.cos(t),
+      y = cy + (550 / 675) * cy * Math.sin(t);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 1260 * scale);
     g.addColorStop(0, b);
     g.addColorStop(0.12, b);
     g.addColorStop(0.86, a);
     fill(g);
   } else if (style === 'rings') {
     fill(a);
-    const x = 540 + 255 * Math.cos(angle),
-      y = 675 + 285 * Math.sin(angle);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+    const x = 255 * Math.cos(angle),
+      y = 285 * Math.sin(angle);
     // A repeated pair of circles crosses the center on the loop boundary.
     ctx.fillStyle = b;
     for (let i = 0; i <= 9; i++) {
@@ -339,10 +359,12 @@ export function drawPaper(ctx, paper, base, phase, source) {
       }
       ctx.fill('evenodd');
     }
+    ctx.restore();
   } else if (style === 'pleat') {
     fill(a);
     ctx.save();
-    ctx.translate(540, 675);
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
     ctx.rotate(angle);
     ctx.fillStyle = b;
     for (let i = -11; i < 11; i++) {

@@ -1,4 +1,6 @@
 <script>
+  import { sizeOf } from 'studio/lib/size.js';
+  $: size = sizeOf(publication);
   import { lightDismiss } from 'studio/lib/light-dismiss.js';
   import { Folder, FolderOpen, Check, Download, X } from 'lucide-svelte';
   import { outputType } from 'studio/lib/frames.js';
@@ -214,7 +216,8 @@
       </div>
     {/if}
     <p>
-      1080 × 1350{#if videos.length}{' / H.264 / Silent'}<br />About {estimate}
+      {size.width} × {size.height}{#if videos.length}{' / H.264 / Silent'}<br
+        />About {estimate}
         {batch ? 'for videos combined' : 'for ' + seconds + ' seconds'}{/if}
     </p>
     {#if missing.length}<p role="alert">

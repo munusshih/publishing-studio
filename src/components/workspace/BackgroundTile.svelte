@@ -1,4 +1,6 @@
 <script>
+  import { formats } from '../../lib/size.js';
+  export let size = formats.feed;
   import { onDestroy } from 'svelte';
   import { animatedPaper } from '../../lib/backdrop.js';
   import { drawLayout, durationOf } from '../../lib/layouts.js';
@@ -10,10 +12,19 @@
     base,
     hover = false;
   let canvas, frame;
-  function paint(canvas, paper, base, hover, slide, stills, photo) {
+  function paint(canvas, paper, base, hover, slide, stills, photo, size) {
     cancelAnimationFrame(frame);
     const ctx = canvas.getContext('2d', { alpha: false });
-    ctx.setTransform(canvas.width / 1080, 0, 0, canvas.height / 1350, 0, 0);
+    const height = Math.round((canvas.width * size.height) / size.width);
+    if (canvas.height !== height) canvas.height = height;
+    ctx.setTransform(
+      canvas.width / size.width,
+      0,
+      0,
+      canvas.height / size.height,
+      0,
+      0,
+    );
     const start = performance.now();
     const sample = { ...slide, backdrop: paper };
     const sources = (slide.materials || []).map((m) => stills?.get(m?.assetId));
@@ -25,12 +36,20 @@
       !matchMedia('(prefers-reduced-motion: reduce)').matches;
     function step(now) {
       const phase = animate ? (at + (now - start) / 6500) % 1 : at;
-      drawLayout(ctx, sample, sources, base, phase * durationOf(sample), photo);
+      drawLayout(
+        ctx,
+        sample,
+        sources,
+        base,
+        phase * durationOf(sample),
+        photo,
+        size,
+      );
       if (animate) frame = requestAnimationFrame(step);
     }
     step(start);
   }
-  $: if (canvas) paint(canvas, paper, base, hover, slide, stills, photo);
+  $: if (canvas) paint(canvas, paper, base, hover, slide, stills, photo, size);
   onDestroy(() => cancelAnimationFrame(frame));
 </script>
 

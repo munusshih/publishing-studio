@@ -110,6 +110,8 @@
     if (
       !name &&
       snapshots[0] &&
+      JSON.stringify(snapshots[0].canvas) ===
+        JSON.stringify(publication.canvas) &&
       JSON.stringify(snapshots[0].slides) === JSON.stringify(publication.slides)
     ) {
       savedNote('Already saved');

@@ -14,6 +14,14 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 These decisions change the implementation approach and interface. They do not cancel Google authentication, shared storage, carousel editing, animated templates, video export, or publishing history. A minimal setup still has to deliver the requested cooperative publishing workflow.
 
+## Canvas size
+
+Choose one size for all slides in a project. Post (4:5) remains the default for existing projects. Story (9:16), Square (1:1), Widescreen (16:9), four additional presets and custom dimensions are available from the top bar. Story is a selectable size. Automatic generation of a second set of Story files remains deferred.
+
+Store optional pixel dimensions in `publication.canvas`. Keep authored slide coordinates in the original 1080 × 1350 design space. Project layout frames, masks, crop gestures and editable text into the selected canvas so switching sizes preserves existing work. The layout and background pickers, thumbnails, preview, saved versions and exports use that same size.
+
+Tests cover all layout geometries, custom input validation, older documents, crop gestures and restoring project sizes. Chrome checks cover size changes during playback and while paused, undo, redo, saved versions, reload, and decoded still and MP4 dimensions in the local and mocked shared workspaces.
+
 ## Choosing a layout
 
 Show a small starting selection with the slide's own photos. The first view offers three layouts for one item and six for a group. It adapts the grid to the number of items and favors Layers for a website over photos. All layouts groups the original 35 renderers into 24 choices. Related styles share a tile and keep their stored IDs and individual adjustments. Show the action in transition thumbnails, load samples only for mounted tiles, and describe the selected result in one sentence. Keep the most useful controls visible and group the others under More controls.

@@ -1,4 +1,13 @@
 <script>
+  import CanvasSize from './CanvasSize.svelte';
+  import { formats, sizeOf, sameSize, ratioLabel } from '../../lib/size.js';
+  let sizePanel;
+  $: size = sizeOf(publication);
+  function resize(next) {
+    if (sameSize(next, formats.feed)) delete publication.canvas;
+    else publication.canvas = next;
+    change(null, 'Canvas size');
+  }
   import { lightDismiss } from '../../lib/light-dismiss.js';
   import SocialMark from './SocialMark.svelte';
   import { PanelLeft, PanelRight } from 'lucide-svelte';
@@ -162,6 +171,7 @@
       !i ||
       !legacyTitle(v.title) ||
       !legacyTitle(snapshots[i - 1].title) ||
+      !sameSize(sizeOf(v), sizeOf(snapshots[i - 1])) ||
       JSON.stringify(v.slides) !== JSON.stringify(snapshots[i - 1].slides),
   );
   $: nextNumber =
@@ -174,12 +184,12 @@
       ),
     );
   function closeMenus(keep = null) {
-    for (const el of [historyPanel, namePanel, slidePanel]) {
+    for (const el of [historyPanel, namePanel, slidePanel, sizePanel]) {
       if (el?.open && el !== keep) el.open = false;
     }
   }
   function closeOutside(e) {
-    for (const el of [historyPanel, namePanel, slidePanel])
+    for (const el of [historyPanel, namePanel, slidePanel, sizePanel])
       if (el?.open && !el.contains(e.target)) el.open = false;
   }
   function togglePopover(e) {
@@ -317,7 +327,10 @@
     if (Number.isInteger(next)) go(next);
   }
   function restoreVersion(v) {
+    closeMenus();
     publication.slides = structuredClone(v.slides);
+    if (v.canvas) publication.canvas = { ...v.canvas };
+    else delete publication.canvas;
     go(Math.min(selected, publication.slides.length - 1));
     change(null);
   }
@@ -378,7 +391,7 @@
         preview = null;
         return;
       }
-      const active = [historyPanel, namePanel, slidePanel].find(
+      const active = [historyPanel, namePanel, slidePanel, sizePanel].find(
         (el) => el?.open,
       );
       closeMenus();
@@ -472,6 +485,13 @@
     {#if saved && !busy}<Check size={14} />{/if}{busy || confirmation || saving}
   </span>
   <div class="spacer"></div>
+  <CanvasSize
+    {size}
+    bind:panel={sizePanel}
+    onToggle={togglePopover}
+    onChange={resize}
+    disabled={opening || !connected || !!busy || !!preview || all}
+  />
   <div
     class="panels"
     class:leftDocked={!showArtwork && !hideLeft}
@@ -569,7 +589,9 @@
                 disabled={!!busy}
                 on:click={() => restoreVersion(saved)}
               >
-                <span>{label}</span><time>{displayTime(saved.at)}</time>
+                <span>{label}</span><small>
+                  {ratioLabel(sizeOf(saved))}
+                </small><time>{displayTime(saved.at)}</time>
               </button>
             {:else}<p>No saved versions yet.</p>{/each}
           {:else}
@@ -645,6 +667,7 @@
     </button>
   </p>{/if}
 {#if connected}<main
+    style:--ratio={size.width / size.height}
     class:hideLeft
     class:hideRight
     inert={opening || !!busy || !connected}
@@ -904,7 +927,7 @@
   .tile :global(.thumbnail-host) {
     display: block !important;
     width: 100% !important;
-    aspect-ratio: 4/5;
+    aspect-ratio: var(--ratio);
     height: auto !important;
     overflow: hidden;
     position: relative;
@@ -1244,7 +1267,7 @@
     padding: clamp(14px, 2vw, 32px) clamp(14px, 3vw, 42px) 8px;
   }
   .central {
-    width: min(100cqw, calc((100cqh - 50px) * 0.8));
+    width: min(100cqw, calc((100cqh - 50px) * var(--ratio)));
     min-width: 0;
   }
   .central :global(.media-player) {
@@ -1307,11 +1330,11 @@
     }
     .stage {
       order: 1;
-      height: min(63dvh, calc(125vw + 34px));
+      height: min(63dvh, calc((100vw - 24px) / var(--ratio) + 64px));
       padding: 14px 12px 0;
     }
     .central {
-      width: min(100cqw, calc((100cqh - 50px) * 0.8));
+      width: min(100cqw, calc((100cqh - 50px) * var(--ratio)));
     }
     .rail {
       order: 2;

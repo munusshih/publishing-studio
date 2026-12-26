@@ -264,6 +264,10 @@ export function historyList() {
 }
 function apply(state, delta) {
   for (const [i, value] of Object.entries(delta)) {
+    if (i === '$canvas') {
+      state.canvas = value;
+      continue;
+    }
     if (i === '$count') {
       state.count = value;
       continue;
@@ -285,6 +289,12 @@ export function persist(doc, base, index, description) {
   const edits = current(),
     before = {},
     after = {};
+  const previous =
+    edits.canvas === undefined ? (base.canvas ?? null) : edits.canvas;
+  if (!equal(previous, doc.canvas ?? null)) {
+    before.$canvas = previous;
+    after.$canvas = doc.canvas ?? null;
+  }
   const prevCount = edits.count ?? base.slides.length;
   if (prevCount !== doc.slides.length) {
     before.$count = prevCount;
@@ -340,6 +350,7 @@ export function persist(doc, base, index, description) {
 export async function restore(base, urls, validate) {
   const edits = current();
   if (
+    edits.canvas === undefined &&
     !Object.keys(edits.slides).length &&
     !edits.assets.length &&
     !edits.count &&
@@ -347,6 +358,8 @@ export async function restore(base, urls, validate) {
   )
     return null;
   const doc = structuredClone(base);
+  if (edits.canvas === null) delete doc.canvas;
+  else if (edits.canvas) doc.canvas = edits.canvas;
   if (edits.title) doc.title = edits.title;
   if (edits.count) doc.slides.length = edits.count;
   for (const [i, s] of Object.entries(edits.slides)) doc.slides[i] = s;

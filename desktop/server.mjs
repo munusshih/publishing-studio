@@ -471,6 +471,7 @@ const server = createServer(async (req, res) => {
         next.versions.unshift({
           title: String(checkpoint).slice(0, 64),
           at: next.savedAt,
+          canvas: publication.canvas,
           slides: publication.slides,
         });
         next.versions = [

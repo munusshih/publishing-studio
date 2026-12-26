@@ -1,4 +1,5 @@
 <script>
+  import { filePrefix } from '../../lib/size.js';
   import Editor from './Editor.svelte';
   import SlideThumbnail from './SlideThumbnail.svelte';
   import { onMount } from 'svelte';
@@ -296,7 +297,10 @@
       progress = '';
       percent = 0;
       const destination = await saveDestination(
-        'feed-' + String(selected + 1).padStart(2, '0') + '.' + format,
+        filePrefix(publication) +
+          String(selected + 1).padStart(2, '0') +
+          '.' +
+          format,
       );
       if (!destination) return;
       progress = 'Preparing slide…';
@@ -355,8 +359,9 @@
           report,
         );
         files.push({ format, blob });
-        entries['feed-' + String(i + 1).padStart(2, '0') + '.' + format] =
-          new Uint8Array(await blob.arrayBuffer());
+        entries[
+          filePrefix(source) + String(i + 1).padStart(2, '0') + '.' + format
+        ] = new Uint8Array(await blob.arrayBuffer());
       }
       percent = 90;
       progress = 'Preserving this revision…';
@@ -682,6 +687,7 @@
     </main>{/if}
   <WebsiteDialog bind:this={websiteDialog} onCapture={recordWebsite} />
   <ExportDialog
+    {publication}
     {error}
     format={slide ? outputType(publication, slide) : 'jpg'}
     {exportTime}

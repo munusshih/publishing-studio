@@ -1,4 +1,6 @@
 <script>
+  import { sizeOf, axes, fitShot } from '../../lib/size.js';
+  $: dimensions = sizeOf(publication);
   import { onMount, onDestroy, tick } from 'svelte';
   import { movingPaper, marginOf } from '../../lib/backdrop.js';
   import { hasTitle } from '../../lib/choreography.js';
@@ -37,7 +39,10 @@
   function typeAt(x, y) {
     const boxes = frames?.textBoxes();
     if (!boxes?.length) return null;
-    if (slide.layout === 'chapter' && materialAt(slide, time, x, y))
+    if (
+      slide.layout === 'chapter' &&
+      materialAt(slide, time, x, y, undefined, dimensions)
+    )
       return null;
     return [...boxes]
       .reverse()
@@ -89,7 +94,7 @@
     editor = null;
     hot = null;
   }
-  function editBounds(box, value) {
+  function editBounds(box, value, dimensions) {
     const lines = value.split('\n').length,
       center = box?.center ?? true;
     const x = (box?.x ?? 40) + (center ? (box?.w ?? 1000) / 2 : 0);
@@ -101,7 +106,11 @@
     const width = center
       ? Math.min(1074, Math.max(320, 2 * (x - left)))
       : 1077 - left;
-    const height = Math.min(1280, Math.max(size * 1.12 * lines, 50));
+    const { sx, sy } = axes(dimensions);
+    const height = Math.min(
+      1338,
+      Math.max((size * 1.12 * lines * sx) / sy, 50),
+    );
     return {
       size,
       center,
@@ -185,7 +194,7 @@
       return;
     }
     hot = null;
-    const hit = materialAt(slide, time, x, y, frames.source);
+    const hit = materialAt(slide, time, x, y, frames.source, dimensions);
     if (!hit || !frames.source(hit.i)) {
       if (frames.paperSource && onBackground) {
         canvas.setPointerCapture(e.pointerId);
@@ -222,11 +231,20 @@
         dx,
         dy,
         zoom,
+        dimensions,
       );
       restyle({ ...slide, backdrop: { ...slide.backdrop, ...gesture.patch } });
       return;
     }
-    const patch = cropDelta(slide, hit, frames.source(hit.i), dx, dy, zoom);
+    const patch = cropDelta(
+      slide,
+      hit,
+      frames.source(hit.i),
+      dx,
+      dy,
+      zoom,
+      dimensions,
+    );
     gesture.patch = patch;
     frames.adjust(time, hit.i, patch);
   }
@@ -309,6 +327,7 @@
     publication.slides.findIndex((s) => s.id === slide.id),
   ]);
   $: appearance = JSON.stringify([
+    publication.canvas,
     slide.motionText,
     slide.layoutOptions,
     slide.typeface,
@@ -331,7 +350,17 @@
     thumbnailTimer;
   function refresh(next) {
     if (loadedSignature === next && frames && !thumbnail) {
-      restyle(slide);
+      // Keep the current beat and decoded sources when the canvas changes.
+      // Setting width/height clears the bitmap, so redraw after the DOM update.
+      if (
+        canvas.width !== dimensions.width ||
+        canvas.height !== dimensions.height
+      ) {
+        const current = frames;
+        tick().then(() => {
+          if (current === frames) restyle(slide);
+        });
+      } else restyle(slide);
       return;
     }
     const defer = thumbnail && loadedSignature !== '';
@@ -466,8 +495,8 @@
 
 <div class="media-player" class:thumbnail>
   <canvas
-    width="1080"
-    height="1350"
+    width={dimensions.width}
+    height={dimensions.height}
     bind:this={canvas}
     class:edit={!!onEdit}
     class:textHover={!!hot}
@@ -497,7 +526,7 @@
     ></div>
   {/if}
   {#if editor && onType}
-    {@const box = editBounds(hot, editor.value)}
+    {@const box = editBounds(hot, editor.value, dimensions)}
     <textarea
       class="type-editor"
       class:serif={slide.typeface === 'serif'}
@@ -528,16 +557,22 @@
   {:else if !thumbnail}
     {@const inset = marginOf(slide)}
     {@const scale = 1 - inset / 540}
-    {#each framesOf(slide) as [x, y, w, h], i}
+    {#each framesOf(slide) as frame, i}
+      {@const [x, y, w, h] = fitShot(
+        { frame, i },
+        slide.layout,
+        dimensions,
+      ).frame}
+      {@const { sx, sy } = axes(dimensions)}
       {#if (placed || (!slide.backdrop && !hasTitle(slide))) && !slide.materials?.[i] && !(cycleStart(slide) === 1 && i > 0 && slide.materials
             ?.slice(1)
             .some(Boolean)) && (cycleStart(slide) !== 0 || (!slide.materials?.some(Boolean) && i === 0))}
         <button
           class="empty"
-          style:left={(inset + x * scale) / 10.8 + '%'}
-          style:top={(inset * 1.25 + y * scale) / 13.5 + '%'}
-          style:width={(w * scale) / 10.8 + '%'}
-          style:height={(h * scale) / 13.5 + '%'}
+          style:left={(inset + (x * scale) / sx) / 10.8 + '%'}
+          style:top={(inset * 1.25 + (y * scale) / sy) / 13.5 + '%'}
+          style:width={(w * scale) / sx / 10.8 + '%'}
+          style:height={(h * scale) / sy / 13.5 + '%'}
           on:click={() => onSlot(i)}
         >
           + Add material {i + 1}
@@ -611,7 +646,7 @@
   .media-player {
     position: relative;
     width: 100%;
-    aspect-ratio: 4/5;
+    aspect-ratio: var(--ratio, 0.8);
     container-type: inline-size;
     overflow: hidden;
     background: var(--surface);

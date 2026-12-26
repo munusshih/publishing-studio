@@ -353,6 +353,59 @@ try {
   await page.waitForURL((url) => !url.searchParams.has('project'));
   await saved();
   assert.deepEqual(state(), savedDraft);
+  const sizeMenu = page.locator('summary[aria-label="Canvas size"]');
+  const expectSize = async (width, height) => {
+    await saved();
+    await page.waitForFunction(
+      ([w, h]) => {
+        const nodes = document.querySelectorAll('.central canvas,.tile canvas');
+        return (
+          nodes.length >= 2 &&
+          [...nodes].every((node) => node.width === w && node.height === h)
+        );
+      },
+      [width, height],
+    );
+    assert.deepEqual(state().publication.slides, savedDraft.publication.slides);
+  };
+  await sizeMenu.click();
+  await page.keyboard.press('Escape');
+  await sizeMenu.click();
+  await btn('Story 9:16').click();
+  await expectSize(1080, 1920);
+  await page.reload();
+  await expectSize(1080, 1920);
+  await page.locator('summary[aria-label="Save version"]').click();
+  await field('Version name').fill('Story copy');
+  await btn('Save').click();
+  await page.getByText('Version saved', { exact: true }).waitFor();
+  await sizeMenu.click();
+  await btn('Square 1:1').click();
+  await expectSize(1080, 1080);
+  await btn('Undo').click();
+  await expectSize(1080, 1920);
+  await btn('Redo').click();
+  await expectSize(1080, 1080);
+  await sizeMenu.click();
+  await field('Width in pixels').fill('1201');
+  assert.equal(await btn('Apply').isDisabled(), true);
+  await field('Width in pixels').fill('1200');
+  await field('Height in pixels').fill('628');
+  await btn('Apply').click();
+  await expectSize(1200, 628);
+  await btn('Export').click();
+  await page
+    .getByRole('dialog')
+    .getByText(/1200 × 628/)
+    .waitFor();
+  await btn('Close export').click();
+  await page.locator('summary[aria-label="History"]').click();
+  await page.getByText('Story copy', { exact: true }).click();
+  await expectSize(1080, 1920);
+  await sizeMenu.click();
+  await btn('Post 4:5').click();
+  await expectSize(1080, 1350);
+  assert.deepEqual(state().publication, savedDraft.publication);
   assert.deepEqual(errors, []);
   console.log(
     'Verified isolated desk, real material gallery, preview cancellation, typing, canvas controls, reload, cross-project reuse, slow picker dismissal, offline retry, search, favorites, rename, duplication and return.',

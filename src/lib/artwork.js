@@ -1,3 +1,4 @@
+import { artworkTransform, sizeOf } from './size.js';
 import DOMPurify from 'dompurify';
 import { element } from './dom.js';
 import { findLibraryAsset } from './asset-library.js';
@@ -10,7 +11,7 @@ export async function renderArtwork(content, artwork, resolveAsset) {
   const url = asset.source === 'library' ? asset.path : resolveAsset(asset);
   const wrapper = element('div', 'artwork');
   wrapper.dataset.artworkId = artwork.id;
-  wrapper.style.transform = `translate(${artwork.x || 0}px,${artwork.y || 0}px) rotate(${artwork.rotation}deg) scale(${artwork.scale})`;
+  wrapper.style.transform = artworkTransform(artwork, sizeOf(content));
   wrapper.style.opacity = artwork.opacity;
   if (asset.type === 'image/svg+xml') {
     if (!textCache.has(url))

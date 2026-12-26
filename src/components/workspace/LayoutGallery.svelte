@@ -1,4 +1,5 @@
 <script>
+  import { sizeOf } from '../../lib/size.js';
   import {
     familyOf,
     menuSections,
@@ -108,7 +109,17 @@
     const tile = tiles.get(id);
     if (!tile || !ready) return;
     const ctx = tile.getContext('2d', { alpha: false });
-    ctx.setTransform(tile.width / 1080, 0, 0, tile.height / 1350, 0, 0);
+    const size = sizeOf(publication);
+    const height = Math.round((tile.width * size.height) / size.width);
+    if (tile.height !== height) tile.height = height;
+    ctx.setTransform(
+      tile.width / size.width,
+      0,
+      0,
+      tile.height / size.height,
+      0,
+      0,
+    );
     const item = sample(id);
     const position = phase ?? samplePosition(item);
     drawLayout(
@@ -118,6 +129,7 @@
       background,
       position * durationOf(item),
       stills?.get(slide.backdrop?.assetId),
+      size,
     );
   }
   function remember(node, id) {
@@ -218,7 +230,12 @@
       videos.clear();
     };
   });
-  $: currentStyle = JSON.stringify([slide, background, publication.title]);
+  $: currentStyle = JSON.stringify([
+    slide,
+    background,
+    publication.title,
+    publication.canvas,
+  ]);
   let repaint;
   // A drag should update the canvas immediately and the gallery once it settles.
   $: if (ready && currentStyle) {
@@ -323,7 +340,7 @@
   }
   .single .icon {
     height: auto;
-    aspect-ratio: 4/5;
+    aspect-ratio: var(--ratio, 0.8);
   }
   small {
     display: block;

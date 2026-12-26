@@ -1,4 +1,5 @@
 <script>
+  import { sizeOf } from '../../lib/size.js';
   import { onDestroy, tick } from 'svelte';
   import {
     ChevronDown,
@@ -317,6 +318,7 @@
               <BackgroundTile
                 {base}
                 {stills}
+                size={sizeOf(publication)}
                 slide={composition}
                 paper={option}
                 photo={key === 'print'
@@ -674,7 +676,7 @@
     margin-bottom: 14px;
   }
   .composed .preview {
-    aspect-ratio: 4/5;
+    aspect-ratio: var(--ratio, 0.8);
     height: auto;
     max-width: 116px;
     border-radius: 0;

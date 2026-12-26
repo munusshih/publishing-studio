@@ -1,3 +1,4 @@
+import { filePrefix } from '../src/lib/size.js';
 import { chromium } from '@playwright/test';
 import { validate } from '../src/lib/publication.js';
 import { outputType } from '../src/lib/frames.js';
@@ -138,7 +139,7 @@ export async function render(input, res, url) {
       slide = i + 1;
       const item = doc.slides[i],
         ext = index === null ? outputType(doc, item) : format;
-      const name = 'feed-' + String(slide).padStart(2, '0') + '.' + ext;
+      const name = filePrefix(doc) + String(slide).padStart(2, '0') + '.' + ext;
       event({
         phase: 'Loading ' + name,
         percent: Math.floor((100 * done) / order.length),

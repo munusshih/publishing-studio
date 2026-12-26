@@ -1,4 +1,7 @@
 <script>
+  import { sizeOf } from '../../lib/size.js';
+  export let publication;
+  $: size = sizeOf(publication);
   import Dialog from './Dialog.svelte';
   import { Download, Check } from 'lucide-svelte';
   export let busy = false;
@@ -39,7 +42,9 @@
       on:click={() => onDownload(selected)}
     >
       <Download size={18} /><span>
-        Selected slide<small>{selected.toUpperCase()} / 1080 × 1350</small>
+        Selected slide<small>
+          {selected.toUpperCase()} / {size.width} × {size.height}
+        </small>
       </span>
     </button><button
       class="quiet export-choice"
