@@ -338,6 +338,8 @@ try {
       await btn('Edit total').click();
       await field('Total on canvas').fill('End');
       await field('Total on canvas').press('Enter');
+      assert.equal(await btn('Show counter').count(), 1);
+      await btn('Show line').click();
       await btn('Hide line').click();
     }
     await btn('Layout').click();
@@ -857,7 +859,24 @@ try {
   assert.equal(layered.materials.length, 3);
   assert.ok(layered.materials[0].layerSize < layered.materials[1].layerSize);
   await btn('Media').click();
-  await btn('Soft').click();
+  const filters = page.getByRole('group', { name: 'Photo filter' });
+  await filters.getByRole('button', { name: 'B&W' }).click();
+  await saved();
+  const onePhoto = (await readSlide()).materials;
+  assert.equal(onePhoto.filter((m) => m.filter === 'mono').length, 1);
+  await btn('Apply filter to all photos on this slide').click();
+  await saved();
+  assert.ok((await readSlide()).materials.every((m) => m.filter === 'mono'));
+  await filters.getByRole('button', { name: 'Original' }).click();
+  await saved();
+  assert.equal(
+    (await readSlide()).materials.filter((m) => m.filter === 'mono').length,
+    2,
+  );
+  await page
+    .getByRole('group', { name: 'Edge presets' })
+    .getByRole('button', { name: 'Soft' })
+    .click();
   await btn('Duplicate layer').click();
   await saved();
   const stack = (await readSlide()).materials;

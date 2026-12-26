@@ -52,7 +52,10 @@
           <div class:active={key === item}>
             <button
               aria-pressed={item === key}
-              on:click={() => (selectedType = key === item ? '' : item)}
+              on:click={() => {
+                if (!shown) set({ [detailOption(item)]: 0 });
+                selectedType = shown && key === item ? '' : item;
+              }}
             >
               {detailNames[item]}
             </button>

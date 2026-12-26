@@ -129,6 +129,26 @@ export function arrange(id, at, n, p, o = {}) {
         );
       });
     case 'spiral': {
+      if (o.variation) {
+        // Unwind into the next upright portrait while the front print
+        // follows a short arc out of frame, at full scale.
+        return range(7, (j) => {
+          const t = 6 - j - p,
+            u = Math.max(0, t),
+            leave = Math.max(0, -t);
+          const a = u * angle(1.32) - 1.15;
+          const r = 358 * spread * ease(u / 2);
+          const w = 780 * size * Math.exp(-0.32 * u) * ease(6 - u);
+          return card(
+            at(6 - j),
+            540 + r * Math.cos(a) - 1450 * leave,
+            675 + r * Math.sin(a) - 170 * Math.sin(Math.PI * leave),
+            w,
+            w * 1.22,
+            0.23 * t,
+          );
+        });
+      }
       const cards = [];
       for (let d = 6; d >= 0; d--) {
         const u = d - p,
@@ -159,12 +179,19 @@ export function arrange(id, at, n, p, o = {}) {
     }
     case 'bloom': {
       const cards = [];
-      const count = n < 6 ? n * Math.ceil(6 / n) : Math.min(n, 12);
+      const count = o.variation
+        ? n
+        : n < 6
+          ? n * Math.ceil(6 / n)
+          : Math.min(n, 12);
       for (let d = 0; d < count; d++) {
         const u = d - p,
           a = (u * tau) / count;
-        const w = Math.min(345, 2650 / count) * size;
         const r = (368 * (o.radius ?? 100)) / 100;
+        const w = o.variation
+          ? Math.min(344, 1.22 * r * Math.sin(Math.PI / Math.max(count, 2))) *
+            size
+          : Math.min(345, 2650 / count) * size;
         if (w > 1)
           cards.push(
             card(
@@ -262,6 +289,10 @@ export function arrange(id, at, n, p, o = {}) {
     }
     case 'chapter': {
       const part = (1 - (o.pause ?? 24) / 100) / 2;
+      if (o.variation)
+        return p >= part && p < 1 - part
+          ? [{ i: at(0), frame: [0, 0, 0, 0] }]
+          : [{ i: at(p < part ? 0 : 1), frame: whole }];
       return [
         {
           i: at(0),
@@ -575,7 +606,7 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
           cut = Math.ceil(parts.length / 2);
         const first = parts.slice(0, cut).join(' '),
           last = parts.slice(cut).join(' ');
-        const y = 161 + 110 * Math.sin(p * Math.PI);
+        const y = o.variation ? 161 : 161 + 110 * Math.sin(p * Math.PI);
         if (hasTitle(slide)) {
           line('title', first, 540, y, b, 264, -12, true);
           if (last) line('title', last, 540, 1350 - y, b, 264, -12, true);

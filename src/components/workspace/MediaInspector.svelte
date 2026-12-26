@@ -57,6 +57,8 @@
   import ValueSlider from './ValueSlider.svelte';
   import LayoutControls from './LayoutControls.svelte';
   import TypeControls from './TypeControls.svelte';
+  import PhotoFilters from './PhotoFilters.svelte';
+  import { photoFilters } from '../../lib/photo-filters.js';
   import TypeSection from './TypeSection.svelte';
   export let onType = () => {};
   let picker,
@@ -327,6 +329,22 @@
     else if (material.y < 0.4) parts.push('Top crop');
     else if (material.y > 0.6) parts.push('Bottom crop');
     return parts.join(' / ');
+  }
+  $: photos = items
+    .slice(0, count)
+    .filter(
+      (m) =>
+        m &&
+        publication.assets.some(
+          (a) => a.id === m.assetId && a.type.startsWith('image/'),
+        ),
+    );
+  function applyFilter(look, all) {
+    for (const item of all ? photos : [chosen]) {
+      if (look === 'original') delete item.filter;
+      else item.filter = look;
+    }
+    update();
   }
   function edit(patch) {
     Object.assign(chosen, patch);
@@ -603,6 +621,9 @@
                         src={resolveAsset(asset)}
                       ></video>
                     {:else}<img
+                        style:filter={photoFilters[
+                          items[i]?.filter || 'original'
+                        ][1]}
                         src={resolveAsset(asset)}
                         alt=""
                         draggable="false"
@@ -824,6 +845,14 @@
                 {/each}
               </details>
             </div>
+          {/if}
+          {#if photos.includes(chosen)}
+            <PhotoFilters
+              src={resolveAsset(current)}
+              look={chosen.filter}
+              multiple={photos.length > 1}
+              change={applyFilter}
+            />
           {/if}
           <h3 class="material-title">
             <span class="family">

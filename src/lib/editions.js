@@ -107,6 +107,7 @@ export function composeEdition(id, at, n, k, travel, p, o, canvas) {
         },
       ];
     case 'specimen': {
+      if (o.variation) return plate(m, 336, b, 678);
       const h = 678 - 248 * swing;
       return [rect(at(p < 0.5 ? 0 : 1), m, 675 - h / 2, b, h)];
     }
@@ -181,6 +182,23 @@ export function composeEdition(id, at, n, k, travel, p, o, canvas) {
       ];
     }
     case 'offset': {
+      if (o.variation) {
+        // Only the front print leaves the stack. Register the next two
+        // prints in exactly the same poses at the end of the beat.
+        return [2, 1, 0].map((d) => {
+          const t = d - p,
+            side = clamp(t),
+            leave = clamp(-t);
+          return place(
+            d,
+            470 + side * 140 - 1060 * leave,
+            596 + side * 158 + 100 * leave,
+            771 - side * 105,
+            936 - side * 103,
+            angle * (1 - 2 * side - leave),
+          );
+        });
+      }
       // Bring the next print forward only once the two edges have separated.
       const around = (d, t, side) =>
         place(
@@ -204,6 +222,13 @@ export function composeEdition(id, at, n, k, travel, p, o, canvas) {
     case 'accordion': {
       const W = (o.split ?? 60) * 10.8,
         side = (1080 - W) / 2;
+      if (o.variation) {
+        const step = W + g;
+        const reach = Math.ceil(540 / step) + 1;
+        return seq(2 * reach + 2, (j) =>
+          center(at(j - reach), 540 + (j - reach - p) * step, 675, W, 1350),
+        );
+      }
       const stops = [
         -side * p,
         side * (1 - p),
@@ -233,6 +258,20 @@ export function composeEdition(id, at, n, k, travel, p, o, canvas) {
       );
     }
     case 'splice': {
+      if (o.variation) {
+        const cut = 1080 * (1 - p),
+          gutter = Math.min(g, cut, 1080 - cut);
+        return [
+          {
+            ...rect(at(0), -86 * p, 0, 1080, 1350),
+            mask: [0, 0, cut - gutter / 2, 1350],
+          },
+          {
+            ...rect(at(1), 86 * (1 - p), 0, 1080, 1350),
+            mask: [cut + gutter / 2, 0, 1080 - cut - gutter / 2, 1350],
+          },
+        ];
+      }
       const cut = 540 + 392 * Math.cos(Math.PI * 2 * travel);
       return [0, 1].map((j) => ({
         ...rect(
@@ -252,7 +291,7 @@ export function composeEdition(id, at, n, k, travel, p, o, canvas) {
         return place(
           d,
           540 + t * (288 + g),
-          675 + Math.floor(t + 0.5) * 248,
+          675 + (o.variation ? t : Math.floor(t + 0.5)) * 248,
           287,
           375,
         );
@@ -305,6 +344,24 @@ export function composeEdition(id, at, n, k, travel, p, o, canvas) {
       }).sort((a, b) => a.z - b.z);
     }
     case 'tunnel': {
+      if (o.variation) {
+        const width = (0.5 * s * (1 - p) + p) * 1080;
+        const incoming = center(
+          at(1),
+          540 + Math.sin(angle) * (1 - p) * 240,
+          675,
+          width,
+          width * 1.25,
+        );
+        const small = place(
+          2,
+          540 + Math.sin(angle) * 240,
+          675,
+          540 * p * p,
+          675 * p * p,
+        );
+        return [rect(at(0), 0, 0, 1080, 1350), incoming, small];
+      }
       // Each near frame exits past the edge just as a new center detail arrives.
       return seq(6, (j) => {
         const d = j - 1,
@@ -349,7 +406,9 @@ export function composeEdition(id, at, n, k, travel, p, o, canvas) {
       });
     }
     case 'lightbox': {
-      const z = ease((swing - 0.18) / 0.82);
+      const z = o.variation
+        ? ease((p - 0.07) / 0.23) * (1 - ease((p - 0.68) / 0.25))
+        : ease((swing - 0.18) / 0.82);
       const j = k % 4;
       const cell = (l) => [
         270 + 540 * (l % 2),

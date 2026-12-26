@@ -1,5 +1,6 @@
 <script>
   import {
+    changeMotion,
     cycleStart,
     durationOf,
     framesOf,
@@ -32,7 +33,7 @@
     { name: 'Slow glide', motion: 'glide', duration: 15, passes: 1 },
   ];
   function usePreset(p) {
-    slide.motion = p.motion;
+    changeMotion(slide, p.motion);
     slide.duration = p.duration;
     slide.passes = p.passes;
     slide.speed = 1;
@@ -105,8 +106,7 @@
         aria-label="Animation"
         value={animation}
         on:change={(e) => {
-          slide.motion = e.currentTarget.value;
-          if (slide.motion === 'freeze') slide.poster = time;
+          changeMotion(slide, e.currentTarget.value, time);
           onChange();
         }}
       >
@@ -123,20 +123,41 @@
       play it.
     </p>
   {/if}
-  <label>
-    <span class="axis"><Timer size={16} />Duration</span><select
-      aria-label="Slide duration"
-      value={durationOf(slide)}
-      on:change={(e) => {
-        slide.duration = Number(e.currentTarget.value);
-        onChange();
-      }}
-    >
-      {#each Array.from({ length: 28 }, (_, i) => i + 3) as n}<option value={n}>
-          {n} s
-        </option>{/each}
-    </select>
-  </label>
+  {#if slide.motion === 'freeze'}
+    <label class="still">
+      Frame
+      <input
+        type="range"
+        aria-label="Still frame time"
+        min="0"
+        max={durationOf(slide) - 0.01}
+        step="0.01"
+        value={slide.poster ?? 0}
+        on:input={(e) => {
+          slide.poster = Number(e.currentTarget.value);
+          onChange();
+        }}
+      />
+      <output>{(slide.poster ?? 0).toFixed(2)} s</output>
+    </label>
+  {:else}
+    <label>
+      <span class="axis"><Timer size={16} />Duration</span><select
+        aria-label="Slide duration"
+        value={durationOf(slide)}
+        on:change={(e) => {
+          slide.duration = Number(e.currentTarget.value);
+          onChange();
+        }}
+      >
+        {#each Array.from({ length: 28 }, (_, i) => i + 3) as n}<option
+            value={n}
+          >
+            {n} s
+          </option>{/each}
+      </select>
+    </label>
+  {/if}
   {#if motionReady}
     {#if slide.motion !== 'freeze'}
       <label>
@@ -326,6 +347,15 @@
 </div>
 
 <style>
+  .still input {
+    min-width: 0;
+    flex: 1;
+    accent-color: var(--ink);
+  }
+  .still output {
+    font: var(--caption);
+    font-variant-numeric: tabular-nums;
+  }
   h3 {
     font: var(--heading);
     line-height: 28px;

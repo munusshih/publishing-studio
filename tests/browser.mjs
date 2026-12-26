@@ -471,6 +471,7 @@ try {
   await clickButton('Edit counter');
   await page.getByLabel('Counter on canvas').fill('Fig. 1');
   await page.getByLabel('Counter on canvas').press('Enter');
+  await clickButton('Show total');
   await clickButton('Hide total');
   await reproduceWordRoll(page, slides, clickButton);
   await saves.getByText('Draft in browser').waitFor();
@@ -563,7 +564,6 @@ async function reproduceWordRoll(page, slides, click) {
   await set('Cards Y', '-31');
   for (const [text, x, y, size, face] of [
     ['CoAssembly', -390, -604, 25],
-    ['05 / 05', 437, -604, 25],
     ['hi@coassembly.work', 0, 520, 64, 'serif'],
   ]) {
     await click('Add text');

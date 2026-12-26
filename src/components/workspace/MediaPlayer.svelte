@@ -438,7 +438,7 @@
     slide.layout,
     slide.materials?.map((m) => {
       if (!m) return null;
-      const { label, labelFit, frameLabel, ...item } = m;
+      const { label, labelFit, frameLabel, filter, ...item } = m;
       return item;
     }),
     optionsOf(slide).order,
@@ -463,7 +463,12 @@
     slide.lettering,
     slide.headline,
     publication.title,
-    slide.materials?.map((m) => [m?.label, m?.labelFit, m?.frameLabel]),
+    slide.materials?.map((m) => [
+      m?.label,
+      m?.labelFit,
+      m?.frameLabel,
+      m?.filter,
+    ]),
     slide.fullHeight,
     slide.verticalGallery,
     slide.gap,

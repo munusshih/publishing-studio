@@ -28,6 +28,7 @@
   const moving = new Set([
     'direction',
     'order',
+    'variation',
     'delay',
     'axis',
     'travel',
@@ -56,7 +57,14 @@
   $: owned = Object.keys(specs).filter(
     (key) => !typography.has(key) && moving.has(key) === movement,
   );
-  $: fields = owned.filter((key) => !(crossAxis && key === 'axis'));
+  $: fields = owned.filter((key) => {
+    if (crossAxis && key === 'axis') return false;
+    if (values.variation && slide.layout === 'chapter' && key === 'direction')
+      return false;
+    if (values.variation && slide.layout === 'elbow' && key === 'gap')
+      return false;
+    return true;
+  });
   function direction(value) {
     const upDown = value >= 2;
     if (slider) {

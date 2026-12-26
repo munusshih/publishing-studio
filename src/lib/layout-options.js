@@ -241,6 +241,31 @@ export const controlsFor = {
   trio: { row, split: { ...split, value: 35 } },
   grid: { row, split },
 };
+// Keep saved layouts on their original path. A new selection starts on
+// the second path and can switch back without changing the timing curve.
+const paths = {
+  placard: ['Orbit', 'Corner cuts'],
+  specimen: ['Pulse', 'Slide'],
+  chapter: ['Slide', 'Cut'],
+  sundial: ['Spin', 'Upright'],
+  pendulum: ['Swing', 'Glide'],
+  perimeter: ['Pulse', 'Track'],
+  spiral: ['Fly out', 'Unwind'],
+  bloom: ['Overlap', 'Spaced'],
+  tunnel: ['Nested', 'Push through'],
+  shuffle: ['Tiles', 'Diagonal pairs'],
+  horizon: ['Wave', 'Fixed rows'],
+  offset: ['Swap', 'Peel'],
+  accordion: ['Expand', 'Slide'],
+  splice: ['Swing', 'Wipe'],
+  stepshelf: ['Jump', 'Diagonal'],
+  lightbox: ['Expand', 'Spotlight'],
+  punch: ['Three cuts', 'Two cuts'],
+  elbow: ['Cross', 'Corner wipe'],
+};
+for (const [id, choices] of Object.entries(paths)) {
+  controlsFor[id].variation = choice('Pattern', choices);
+}
 export const textControls = {
   titleX: range('X', 0, -1080, 1080, 'px'),
   titleY: range('Y', 0, -1350, 1350, 'px'),

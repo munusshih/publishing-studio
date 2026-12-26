@@ -183,6 +183,11 @@ export function composeStudy(id, at, k, n, travel, p, o, size) {
       return seq(4, (j) => {
         const [x, y] = points[j],
           [u, v] = points[(j + 3) % 4];
+        if (o.variation) {
+          // Hold the four corners still. Cut in reading order in opposing pairs.
+          const step = j % 2 === 0 ? 0.32 : 0.78;
+          return card(j + Number(p >= step), x * W, y * H, w, h);
+        }
         const shrink = 1 - 0.24 * arc;
         return card(
           j === 0 ? change * 4 : j,
@@ -194,6 +199,32 @@ export function composeStudy(id, at, k, n, travel, p, o, size) {
       });
     }
     case 'sundial': {
+      if (o.variation) {
+        const count = Math.min(10, n);
+        const r = 0.35 * radius;
+        return byDepth(
+          seq(count + 1, (j) => {
+            const d = j - Math.floor(count / 2);
+            const t = d - travel;
+            const b = (t * tau) / count + a;
+            const edge =
+              n === count
+                ? Number(j < count)
+                : ease(Math.min(j + 1 - travel, count - j + travel));
+            const w = Math.min(0.285, 1.5 / count) * s * edge;
+            return {
+              ...card(
+                d,
+                W / 2 + r * Math.sin(b),
+                H / 2 - r * Math.cos(b),
+                w,
+                w * 1.23,
+              ),
+              z: Math.cos(b),
+            };
+          }),
+        );
+      }
       const r = 0.32 * radius;
       return seq(10, (j) => {
         const t = j - 4 - travel,
@@ -236,6 +267,26 @@ export function composeStudy(id, at, k, n, travel, p, o, size) {
       );
     }
     case 'pendulum': {
+      if (o.variation) {
+        return byDepth(
+          seq(9, (j) => {
+            const t = j - 4 - p;
+            const b = t * a;
+            const w = 0.54 * s;
+            return {
+              ...card(
+                j - 4,
+                W / 2 + t * (w + 0.035) * radius,
+                H * 0.52 - 0.15 * (1 - Math.cos(b)),
+                w,
+                w * 1.26,
+                -0.33 * b,
+              ),
+              z: -Math.abs(t),
+            };
+          }),
+        );
+      }
       return byDepth(
         seq(7, (j) => {
           const t = j - 3 - p,
@@ -287,7 +338,7 @@ export function composeStudy(id, at, k, n, travel, p, o, size) {
       return seq(8, (j) => {
         const [x, y] = path[j],
           [u, v] = path[(j + 7) % 8];
-        const r = 1 - 0.32 * arc;
+        const r = o.variation ? 1 : 1 - 0.32 * arc;
         return card(
           j === 0 && p >= 0.5 ? 8 : j,
           mix(x, u, p) * W,
@@ -323,12 +374,22 @@ export function composeStudy(id, at, k, n, travel, p, o, size) {
       return [page(1), box(0, W - w, H - h, w, h)];
     }
     case 'punch': {
+      if (o.variation) {
+        const f = travel < 0.68 ? 1 : 1 + (o.zoom ?? 35) / 100;
+        return [box(0, (W * (1 - f)) / 2, (H * (1 - f)) / 2, W * f, H * f)];
+      }
       const f =
         1 + ((o.zoom ?? 35) / 100) * (travel < 0.52 ? 0 : travel < 0.8 ? 1 : 2);
       const dx = [0.5, 0.29, 0.66][k % 3];
       return [box(0, W * (1 - f) * dx, H * (1 - f) * 0.5, W * f, H * f)];
     }
     case 'elbow':
+      if (o.variation) {
+        // Turn the corner inside the same print, keeping the paper covered.
+        const x = W * (1 - clamp(p * 1.55));
+        const y = H * (1 - clamp((p - 0.35) / 0.65));
+        return [page(0), crop(page(1), x, y, W - x, H - y)];
+      }
       return [
         box(0, -p * (W + g), 0, W, H),
         box(1, 0, (1 - p) * (H + g), W, H),
@@ -407,7 +468,8 @@ export function composeStudy(id, at, k, n, travel, p, o, size) {
       ];
     }
     case 'horizon': {
-      const y = H * (0.5 + 0.16 * Math.sin(2 * Math.PI * p));
+      const y =
+        H * (0.5 + (o.variation ? 0 : 0.16 * Math.sin(2 * Math.PI * p)));
       const count = wide ? 3 : 2,
         step = (W + g) / count;
       return seq(count, (j) => [

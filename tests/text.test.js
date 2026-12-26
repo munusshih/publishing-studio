@@ -318,6 +318,9 @@ test('Split type counter, total and progress line have separate editable bounds 
   const { ctx } = surface();
   const draw = () => drawKinetic(ctx, s, '#2326c7', 0, formats.feed);
   const find = (key) => draw().find((b) => b.key === key);
+  for (const key of ['counter', 'total', 'rule'])
+    assert.equal(find(key), undefined);
+  setOptions(s, { count: 0, total: 0, rule: 0 });
   assert.equal(find('counter').value, '01');
   assert.equal(find('total').value, '03');
   assert.equal(draw().filter((b) => b.key === 'card0').length, 1);

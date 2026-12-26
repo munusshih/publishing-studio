@@ -131,10 +131,7 @@ export function composeIntroduction(input) {
           .join('\n'),
       )
       .join('\n');
-  const mast = (n, ink = black) => [
-    layer('CoAssembly', -604, 25, ink, -390),
-    layer('0' + n + ' / 05', -604, 25, ink, 437),
-  ];
+  const mast = (ink = black) => [layer('CoAssembly', -604, 25, ink, -390)];
   const faces = ['coa-mor', 'coa-tzu', 'coa-munus'];
   arrange(
     intro,
@@ -143,7 +140,7 @@ export function composeIntroduction(input) {
     { size: 64, offsetY: 10, gap: 8 },
     media(...faces),
     [
-      ...mast(1),
+      ...mast(),
       layer(intro.headline.split('\n')[0], -387, 114),
       layer(
         intro.headline.split('\n').slice(1).join(' '),
@@ -166,10 +163,18 @@ export function composeIntroduction(input) {
     services,
     'splitType',
     blue,
-    { slices: 5, delay: 36, titleY: 50, titleSize: 90 },
+    {
+      count: 1,
+      total: 1,
+      rule: 1,
+      slices: 5,
+      delay: 36,
+      titleY: 50,
+      titleSize: 90,
+    },
     media('coa-digital'),
     [
-      ...mast(2, cream),
+      ...mast(cream),
       layer(
         services.headline.replaceAll('\n', ' '),
         -450,
@@ -184,9 +189,9 @@ export function composeIntroduction(input) {
     owners,
     'poster',
     mint,
-    { height: 554, margin: 80, count: 1, titleSize: 66, titleY: 147 },
+    { height: 554, margin: 80, count: 1, rule: 1, titleSize: 66, titleY: 147 },
     media('protocol-member-team', 'protocol-allocation-clock-team'),
-    [...mast(3), layer(wrap(owners.body, 38), 510, 31)],
+    [...mast(), layer(wrap(owners.body, 38), 510, 31)],
   );
   arrange(
     work,
@@ -195,7 +200,7 @@ export function composeIntroduction(input) {
     { size: 48, offsetY: 3, gap: 95 },
     media('coa-editorial', 'coa-digital'),
     [
-      ...mast(4),
+      ...mast(),
       layer(work.headline.replaceAll('\n', ' '), -412, 97, black, 0, 'serif'),
       layer(wrap(work.body, 33), 500, 30),
     ],
@@ -211,7 +216,7 @@ export function composeIntroduction(input) {
     { visible: 2, spacing: 20, titleSize: 93, titleY: -31 },
     media('coa-tzu', 'coa-mor'),
     [
-      ...mast(5),
+      ...mast(),
       layer(contact.body.split('\n').at(-1), 520, 64, black, 0, 'serif'),
     ],
   );

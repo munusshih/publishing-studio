@@ -297,6 +297,7 @@ function label(a, b) {
       )
     )
       return 'Layer ' + (i + 1);
+    if (to?.filter !== from?.filter) return 'Photo filter';
     if (to?.hero !== from?.hero) return 'Hero shot';
     if (to?.browserFrame !== from?.browserFrame) return 'Browser frame';
     if (to?.hold !== from?.hold) return 'Hold time';

@@ -1,7 +1,15 @@
+import { filteredPhoto, photoFilters } from './photo-filters.js';
 import { templateFields, validTextFit } from './lettering.js';
 import { formats, fitShot, axes } from './size.js';
 import { drawPaper, marginOf, movingPaper, validatePaper } from './backdrop.js';
-import { optionsOf, reversePath, validateOptions } from './layout-options.js';
+import { details, detailOption } from './marks.js';
+import {
+  controlsFor,
+  optionsOf,
+  reversePath,
+  setOptions,
+  validateOptions,
+} from './layout-options.js';
 import {
   arrange,
   motionNames,
@@ -337,7 +345,20 @@ export function isMoving(content, slide) {
   );
 }
 export function setLayout(slide, layout, title) {
+  const changed = slide.layout !== layout;
+  if (changed && slide.motion === 'freeze')
+    changeMotion(slide, slide.stillMotion || 'smooth');
   slide.layout = layout;
+  if (changed && !slide.layoutOptions?.[layout]) {
+    const initial = {};
+    for (const key of details[layout] || []) {
+      if (['counter', 'total', 'rule'].includes(key))
+        initial[detailOption(key)] = 1;
+    }
+    if (controlsFor[layout]?.variation) initial.variation = 1;
+    if (layout === 'deck') initial.border = 0;
+    if (Object.keys(initial).length) setOptions(slide, initial);
+  }
   if (textOnly(slide)) slide.textCards ??= initialCards(slide, title);
   if (layout !== 'project') slide.motion ??= 'smooth';
   slide.materials ||= slide.assetId
@@ -370,6 +391,8 @@ export function putMaterial(slide, index, asset) {
   const previous = slide.materials[index];
   slide.materials[index] = asset ? { assetId: asset.id } : null;
   if (previous && asset) {
+    if (asset.type?.startsWith('image/') && previous.filter)
+      slide.materials[index].filter = previous.filter;
     for (const key of [
       'radius',
       'border',
@@ -433,6 +456,10 @@ export function validateLayout(slide, assets) {
     (slide.rate !== undefined && ![2, 3, 4, 6, 8, 12].includes(slide.rate)) ||
     (slide.layout !== undefined && !Object.hasOwn(layouts, slide.layout)) ||
     (slide.motion !== undefined && !Object.hasOwn(motions, slide.motion)) ||
+    (slide.stillMotion !== undefined &&
+      (typeof slide.stillMotion !== 'string' ||
+        slide.stillMotion === 'freeze' ||
+        !Object.hasOwn(motions, slide.stillMotion))) ||
     !Number.isInteger(durationOf(slide)) ||
     durationOf(slide) < 3 ||
     durationOf(slide) > 30 ||
@@ -459,6 +486,9 @@ export function validateLayout(slide, assets) {
         throw new Error('Invalid website address.');
     }
     if (
+      (item.filter !== undefined &&
+        (typeof item.filter !== 'string' ||
+          !Object.hasOwn(photoFilters, item.filter))) ||
       (item.frameLabel !== undefined &&
         (typeof item.frameLabel !== 'string' ||
           item.frameLabel.length > 120)) ||
@@ -498,6 +528,22 @@ export function validateLayout(slide, assets) {
     )
       throw new Error('Invalid slide material.');
   }
+}
+
+// Store the playhead on the source timeline. Stopping a moving slide must
+// preserve the exact curve used for its photo positions and text.
+export function changeMotion(slide, mode, time = 0) {
+  if (slide.motion === mode) return;
+  if (mode === 'freeze') {
+    slide.poster = playbackTime(slide, frameAt(slide, time));
+    slide.stillMotion = slide.motion || 'smooth';
+  } else delete slide.stillMotion;
+  slide.motion = mode;
+}
+function sourceCurve(slide) {
+  return slide.motion === 'freeze' && slide.stillMotion
+    ? { ...slide, motion: slide.stillMotion }
+    : slide;
 }
 
 export function frameAt(slide, t) {
@@ -558,6 +604,7 @@ export function materialTime(slide, index) {
 }
 
 export function videoTime(slide, index, seconds, duration) {
+  slide = sourceCurve(slide);
   const beats = slide.layout === 'shuffle' ? [] : beatsOf(slide);
   const windows = beats.filter((b) => b.i === index);
   if (!windows.length)
@@ -598,6 +645,7 @@ function ease(x) {
 }
 
 export function placements(slide, t, canvas = formats.feed) {
+  slide = sourceCurve(slide);
   const o = optionsOf(slide);
   const shots = compose(slide, t, o, canvas);
   if (
@@ -680,6 +728,14 @@ function compose(slide, t, o, canvas) {
       },
     ];
   if (slide.layout === 'shuffle') {
+    if (o.variation) {
+      // Keep one diagonal in place while the other pair cuts to the next spread.
+      return gridFrames('grid', o).map((frame, j) => {
+        const pair = j === 0 || j === 3 ? 0 : 1;
+        const next = (current + pair) % 2;
+        return { frame, i: at(next + (j >= 2 ? 2 : 0)) };
+      });
+    }
     // Replace one quadrant on each cut, cycling small collections together.
     return gridFrames('grid', o).map((frame, j) => {
       const offset =
@@ -824,6 +880,7 @@ export function drawLayout(
   paperSource,
   size = formats.feed,
 ) {
+  slide = sourceCurve(slide);
   const t = Math.min(1, Math.max(0, seconds / durationOf(slide)));
   drawPaper(ctx, slide.backdrop, background, t, paperSource, size);
   if (!mediaLayout(slide)) return [];
@@ -943,7 +1000,7 @@ function drawMaterial(
   sources,
   { i, frame, pan, angle, edge, mask, circle, polygon },
 ) {
-  const source = sources[i];
+  const source = filteredPhoto(sources[i], slide.materials?.[i]?.filter);
   if (!source) return;
   const [left, top, width, height] = frame;
   const o = optionsOf(slide);

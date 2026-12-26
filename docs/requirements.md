@@ -32,6 +32,10 @@ The browser regression creates a blank slide, rebuilds example 05 using the regu
 
 ## Composition and motion revisions
 
+New layouts and the shared introduction omit automatic counters, totals, divider lines and white card edges. Text → Layout details can restore the marks. Media → Filter previews Original, B&W, Ink, Soft and Warm. The choice stays with a photo slot and can be copied to every photo on that slide without changing the original files. Canvas, 3D textures, thumbnails and exports share the photo renderer.
+
+The second edit of Motion studies keeps 20 favorites, changes the styling on eight studies, revises the movement on 18 and holds 35 at specific editable frames. Layout → Motion → Pattern switches between the 18 revised movements and their previous versions. Still frame stores the source time and motion curve. Automatic export uses PNG for stills. Switching layouts starts the new motion.
+
 Review each selectable layout in the existing local project, one editable ten-second slide per layout, including the styles inside each group. The picker now contains 66 groups with 81 distinct choices. The legacy project text template is separate. Twenty new choices cover five image and type compositions, five paths, five graphic cuts and five moving grids. The Grid group includes the moving variant. Photo edit is the default for new sequences. Cuts and Pan remain available. Reveal uses a rectangular window and Gatefold. The stepped wipe advances across aligned photographs. Drum uses a continuous projected arc with depth testing.
 
 The Mac editor supports up to 100 slides. Shared projects retain their 20-slide limit. For longer projects, the slide column shows the layout name and a jump menu. Small thumbnails render near the viewport and sample the transition. Navigation keeps the selected slide visible on reload. A short URL continues to require the same Mac session. Keep review media and saved projects outside the code repository and production builds. Use saved versions for the original and reviewed slides.

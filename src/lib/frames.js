@@ -160,6 +160,7 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
           m.label = next.materials[i]?.label;
           m.labelFit = next.materials[i]?.labelFit;
           m.frameLabel = next.materials[i]?.frameLabel;
+          m.filter = next.materials[i]?.filter;
         }
       background = paper;
       draw(playbackTime(slide, frameAt(slide, time)));

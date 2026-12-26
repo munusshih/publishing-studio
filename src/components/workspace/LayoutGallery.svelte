@@ -93,7 +93,11 @@
       0,
     );
     const item = sample(id);
-    const position = phase ?? samplePosition(item);
+    const position =
+      phase ??
+      (item.motion === 'freeze' && slide.layout === id
+        ? (item.poster || 0) / durationOf(item)
+        : samplePosition(item));
     drawLayout(
       ctx,
       item,
