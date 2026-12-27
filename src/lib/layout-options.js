@@ -289,13 +289,39 @@ export const textControls = {
   showTitle: choice('Title', ['Hide', 'Show']),
 };
 // These belong with the text editor, including reset behavior.
-export const typeTiming = {
-  wordRoll: ['direction'],
-  splitType: ['direction', 'delay'],
-  typeLoop: ['direction'],
+export const typeFields = {
+  wordRoll: Object.keys(controlsFor.wordRoll),
+  splitType: Object.keys(controlsFor.splitType),
+  typeLoop: Object.keys(controlsFor.typeLoop),
   chapter: ['pause'],
   ticker: ['textDirection', 'speed'],
 };
+// Reused keys can affect different things. The same owner controls both
+// where a field appears and which reset action is allowed to change it.
+const movement = new Set([
+  'direction',
+  'order',
+  'variation',
+  'delay',
+  'axis',
+  'travel',
+  'swing',
+  'pause',
+  'speed',
+]);
+const labels = new Set(['count', 'arrow', 'band']);
+export function fieldGroup(layout, key) {
+  if (labels.has(key) || typeFields[layout]?.includes(key)) return 'type';
+  if ((layout === 'corner' || layout === 'bookmark') && key === 'direction')
+    return 'arrangement';
+  if (
+    (layout === 'corner' && key === 'split') ||
+    (layout === 'punch' && key === 'zoom')
+  )
+    return 'motion';
+  return movement.has(key) ? 'motion' : 'arrangement';
+}
+
 export const optionsOf = (s) => s.layoutOptions?.[s.layout] ?? {};
 export function setOptions(slide, patch) {
   const options = { ...optionsOf(slide), ...patch };

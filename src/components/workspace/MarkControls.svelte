@@ -20,10 +20,16 @@
   import TypeMotion from './TypeMotion.svelte';
   import TextPosition from './TextPosition.svelte';
   export let slide, selectedType, onType, onChange, base, index, title;
+  export let line = false;
   let open = false;
-  $: if (key) open = true;
-  $: keys = details[slide.layout] || [];
-  $: key = keys.includes(selectedType) ? selectedType : '';
+  $: if (selection) open = true;
+  $: keys = (details[slide.layout] || []).filter(
+    (k) => (k === 'rule') === line,
+  );
+  $: shape = keys.length === 1 && shapes.includes(keys[0]);
+  $: group = shape ? (line ? 'Line' : 'Text band') : 'Labels';
+  $: selection = keys.includes(selectedType) ? selectedType : '';
+  $: key = shape ? keys[0] : selection;
   $: o = optionsOf(slide);
   $: name = detailNames[key];
   $: style = labelStyle(slide, key, base);
@@ -40,38 +46,51 @@
 
 {#if keys.length}
   <TypeSection
-    label="Layout details"
+    label={group}
     bind:open
     onClose={() => {
-      if (key) selectedType = '';
+      if (selection) selectedType = '';
     }}
   >
-    <section aria-label="Layout details" data-focus={!!key}>
-      <div class="marks">
-        {#each keys as item}
-          {@const shown = visibleMark(o, item, source, index)}
-          <div class:active={key === item}>
-            <button
-              aria-pressed={item === key}
-              on:click={() => {
-                if (!shown) set({ [detailOption(item)]: 0 });
-                selectedType = shown && key === item ? '' : item;
-              }}
-            >
-              {detailNames[item]}
-            </button>
-            <button
-              class="eye"
-              aria-label={(shown ? 'Hide ' : 'Show ') +
-                detailNames[item].toLowerCase()}
-              title={shown ? 'Hide' : 'Show'}
-              on:click={() => set({ [detailOption(item)]: shown ? 1 : 0 })}
-            >
-              {#if shown}<Eye size={14} />{:else}<EyeOff size={14} />{/if}
-            </button>
-          </div>
-        {/each}
-      </div>
+    <section aria-label={group} data-focus={!!selection}>
+      {#if shape}
+        {@const shown = visibleMark(o, key, source, index)}
+        <label>
+          Show {name.toLowerCase()}
+          <input
+            type="checkbox"
+            checked={shown}
+            on:change={(e) =>
+              set({ [detailOption(key)]: e.currentTarget.checked ? 0 : 1 })}
+          />
+        </label>
+      {:else}
+        <div class="marks">
+          {#each keys as item}
+            {@const shown = visibleMark(o, item, source, index)}
+            <div class:active={key === item}>
+              <button
+                aria-pressed={item === key}
+                on:click={() => {
+                  if (!shown) set({ [detailOption(item)]: 0 });
+                  selectedType = shown && key === item ? '' : item;
+                }}
+              >
+                {detailNames[item]}
+              </button>
+              <button
+                class="eye"
+                aria-label={(shown ? 'Hide ' : 'Show ') +
+                  detailNames[item].toLowerCase()}
+                title={shown ? 'Hide' : 'Show'}
+                on:click={() => set({ [detailOption(item)]: shown ? 1 : 0 })}
+              >
+                {#if shown}<Eye size={14} />{:else}<EyeOff size={14} />{/if}
+              </button>
+            </div>
+          {/each}
+        </div>
+      {/if}
       {#if key && visibleMark(o, key, source, index)}
         {#if shapes.includes(key)}
           {@const color =

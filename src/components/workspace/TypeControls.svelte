@@ -10,8 +10,7 @@
     supportsCaption,
   } from '../../lib/choreography.js';
   import {
-    controlsFor,
-    typeTiming,
+    typeFields,
     optionsOf,
     textControls,
     setOptions,
@@ -33,6 +32,7 @@
   import MarkControls from './MarkControls.svelte';
   import TextPosition from './TextPosition.svelte';
   import TextList from './TextList.svelte';
+  import TypeSequence from './TypeSequence.svelte';
   import TypeSection from './TypeSection.svelte';
   import ValueSlider from './ValueSlider.svelte';
   export let slide,
@@ -87,13 +87,12 @@
           : 'Title';
   $: position = active === 'caption' ? 'caption' : 'title';
   $: spec = textControls[position + 'Size'];
-  // Shared timing lives on All cards. Individual cards only own their own effect.
+  // Card sequences are edited once, independently of the selected card.
   $: timing =
-    active === 'cards' ||
     (slide.layout === 'chapter' && ['title', 'caption'].includes(active)) ||
     (active === 'title' &&
       Object.hasOwn(tickerMotions, typeMotionOf(slide, 'title')))
-      ? typeTiming[slide.layout]
+      ? typeFields[slide.layout]
       : undefined;
   $: size = free
     ? style.size
@@ -247,35 +246,7 @@
     </Lettering>
     <TypeMotion {slide} target={active} {index} onValue={setTypeMotion} />
     {#if timing?.length}
-      <div class="sequence">
-        {#each timing as key}
-          {@const field = controlsFor[slide.layout][key]}
-          {@const value =
-            o[key] ??
-            (key === 'textDirection' ? o.direction : undefined) ??
-            field.value}
-          {#if field.choices}
-            <label>
-              {kinetic ? 'Card direction' : field.label}
-              <select
-                aria-label={kinetic ? 'Card direction' : field.label}
-                {value}
-                on:change={(e) => set({ [key]: +e.currentTarget.value })}
-              >
-                {#each field.choices as choice, j}
-                  <option value={j}>{choice}</option>
-                {/each}
-              </select>
-            </label>
-          {:else}
-            <ValueSlider
-              spec={field}
-              {value}
-              onValue={(v) => set({ [key]: v })}
-            />
-          {/if}
-        {/each}
-      </div>
+      <TypeSequence {slide} {onChange} />
     {/if}
     {#if fitted.length || (card && slide.lettering?.[active])}
       <div class="links">
@@ -338,11 +309,7 @@
     gap: 3px;
     margin: 10px 0 16px;
   }
-  .sequence {
-    display: grid;
-    gap: 6px;
-    margin-top: 6px;
-  }
+
   .placements span {
     margin-right: auto;
   }

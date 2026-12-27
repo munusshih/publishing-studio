@@ -81,7 +81,7 @@ try {
   await btn('Layout').click();
   const selectLayout = (name, value) =>
     page.getByLabel(name, { exact: true }).selectOption(value);
-  assert.equal(await page.locator('.card').count(), 9);
+  assert.equal(await page.locator('.card').count(), 6);
   for (const selector of [
     '.card canvas',
     '.tile .thumbnail',
@@ -110,14 +110,13 @@ try {
   await selectLayout('Layout style', 'strip');
   await btn('Cancel').click();
   await btn('All layouts').click();
-  assert.equal(await page.locator('.card').count(), 66);
-  const tile = page.locator('.card canvas.ready').first();
+  assert.equal(await page.locator('.card').count(), 63);
+  const tile = btn('Carousel').locator('canvas.ready');
   await tile.scrollIntoViewIfNeeded();
   const poster = await tile.evaluate((node) => node.toDataURL());
   await page.waitForFunction(
-    (before) =>
-      document.querySelector('.card canvas.ready')?.toDataURL() !== before,
-    poster,
+    ([canvas, before]) => canvas.toDataURL() !== before,
+    [await tile.elementHandle(), poster],
     { timeout: 7000 },
   );
   await btn('3D gallery').click();
@@ -227,7 +226,7 @@ try {
     spread: 108,
     size: 84,
   });
-  await btn('Text').click();
+  await btn('Type').click();
   assert.equal(await btn('Word roll').isVisible(), false);
   assert.equal(await page.locator('.controls .card canvas').count(), 0);
   await btn('Title at top').click();
@@ -265,7 +264,7 @@ try {
   await btn('Layout').click();
   await btn('Poster').click();
   await btn('Apply layout').click();
-  await btn('Text').click();
+  await btn('Type').click();
   await btn('Edit title').click();
   const title = field('Motion title');
   await title.fill('A day in the studio');
@@ -327,7 +326,7 @@ try {
   await title.press('Escape');
   await page.reload();
   await saved();
-  await btn('Text').click();
+  await btn('Type').click();
   await btn('Edit title').click();
   assert.equal(await title.inputValue(), 'A day in the studio');
   await title.press('Enter');
@@ -343,8 +342,16 @@ try {
   assert.equal(cropped[0].x, 1);
   assert.equal(cropped[0].y, 0);
   await btn('Layout').click();
+  assert.equal(await btn('Word roll').count(), 0);
+  await btn('Text-only layouts').click();
+  assert.equal(await page.locator('.type-picker .card').count(), 3);
+  await btn('Word roll').click();
+  await btn('Cancel').click();
+  assert.equal(await btn('Type').getAttribute('aria-pressed'), 'true');
   for (const name of ['Word roll', 'Split type', 'Type loop']) {
+    if (!(await btn(name).isVisible())) await btn('Text-only layouts').click();
     await btn(name).click();
+    assert.equal(await btn('Type').getAttribute('aria-pressed'), 'true');
     await btn('Apply layout').click();
     await pauseAtStart();
     const beforeEdit = await pixels();
@@ -371,25 +378,39 @@ try {
     }
     if (name === 'Split type') {
       assert.equal(await btn('Total').count(), 0);
-      await expand('Layout details');
+      await expand('Labels');
       await btn('Total').click();
       await btn('Edit total').click();
       await field('Total on canvas').fill('End');
       await field('Total on canvas').press('Enter');
       assert.equal(await btn('Show counter').count(), 1);
-      await btn('Show line').click();
-      await btn('Hide line').click();
+      await btn('Layout').click();
+      assert.equal(await btn('Motion').count(), 0);
+      await expand('Line');
+      await field('Show line').check();
+      await field('Show line').uncheck();
     }
-    await btn('Layout').click();
+    await btn('Type').click();
+    await btn('Sequence').click();
+    assert.ok(await field('Card direction').isVisible());
+    assert.ok(await field('Slide duration').isVisible());
+    const arrangement = {
+      'Word roll': 'Row height value',
+      'Split type': 'Slices value',
+      'Type loop': 'Rows value',
+    };
+    assert.ok(await field(arrangement[name]).isVisible());
+    await btn('Sequence').click();
   }
-  await btn('Text').click();
   await btn('Add card').click();
   await field('Text card on canvas').fill('Studio');
   await field('Text card on canvas').press('Enter');
   await typeMotion.selectOption('out');
   await btn('All cards').click();
   assert.equal(await typeMotion.inputValue(), 'mixed');
+  await btn('Sequence').click();
   await field('Card direction').selectOption('1');
+  await btn('Sequence').click();
   await btn('Reorder card 1').press('ArrowDown');
   assert(
     await btn('Reorder card 2').evaluate((el) => el === document.activeElement),
@@ -524,7 +545,7 @@ try {
   assert.equal(typed.textLayers[1].typeface, 'serif');
   await page.reload();
   await saved();
-  await btn('Text').click();
+  await btn('Type').click();
   await btn('Edit card 1').click();
   await field('Text card on canvas').press('Enter');
   assert.equal(await field('Text stroke width value').inputValue(), '9');

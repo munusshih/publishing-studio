@@ -27,13 +27,12 @@
   export let onAdjust = () => {};
   $: count = (slide.materials || []).filter(Boolean).length;
   $: suggestions = menuSections(preview || slide, publication.assets, all);
+  // The legacy text template has no tab bar. Keep its route to Type.
   $: groups = lettering
     ? [typeSection]
-    : all
-      ? suggestions
-      : !count || textOnly(slide)
-        ? [typeSection, ['With media', suggestions[0][1]]]
-        : [...suggestions, typeSection];
+    : !slide.layout || slide.layout === 'project'
+      ? [...suggestions, typeSection]
+      : suggestions;
   $: selected = familyOf(preview?.layout || slide.layout).root;
   function pick(id) {
     if (

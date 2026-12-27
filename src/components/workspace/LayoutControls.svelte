@@ -8,7 +8,7 @@
   import { familyOf } from '../../lib/layout-menu.js';
   import {
     controlsFor,
-    typeTiming,
+    fieldGroup,
     optionsOf,
     setOptions,
   } from '../../lib/layout-options.js';
@@ -26,18 +26,6 @@
     Reverse: ArrowLeft,
   };
   const axes = ['Left', 'Right', 'Up', 'Down'];
-  const moving = new Set([
-    'direction',
-    'order',
-    'variation',
-    'delay',
-    'axis',
-    'travel',
-    'swing',
-    'pause',
-    'speed',
-  ]);
-  const typography = new Set(['count', 'arrow', 'band']);
   $: family = familyOf(slide.layout);
   $: slider = ['carousel', 'vertical'].includes(slide.layout);
   $: crossAxis =
@@ -57,9 +45,7 @@
         : !!values.axis;
   $: owned = Object.keys(specs).filter(
     (key) =>
-      !typography.has(key) &&
-      !typeTiming[slide.layout]?.includes(key) &&
-      moving.has(key) === movement,
+      fieldGroup(slide.layout, key) === (movement ? 'motion' : 'arrangement'),
   );
   $: fields = owned.filter((key) => {
     if (crossAxis && key === 'axis') return false;

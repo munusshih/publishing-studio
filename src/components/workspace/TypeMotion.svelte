@@ -34,7 +34,7 @@
 </script>
 
 <label>
-  Motion
+  Type motion
   <select
     aria-label="Type motion"
     value={mixed ? 'mixed' : value}

@@ -2,6 +2,14 @@
 
 The [original brief](project-brief.md) is preserved verbatim and defines the product scope. This document records subsequent user decisions and the actual implementation status. A small prototype does not fulfill the original initial-version requirements.
 
+## Inspector ownership
+
+- **Media** holds materials, recordings, crops, filters, edges and the browser frame switch. Edit frame label opens the corresponding input in Type. The URL stays with the recording.
+- **Layout** holds photo compositions, photo placement and lines. Adjust controls geometry, including the corner and bookmark anchors. Motion controls media playback, shot timing, the first move in Corner and the zoom step in Punch. A shortcut opens text-only layouts in Type.
+- **Type** holds the layer list, titles, captions, font, color, sizing, position, text effects, automatic labels, ticker band and website labels. Word roll, Split type and Type loop open in Type. Use the current layout name to try another and **Sequence** to adjust rows, spacing, slices, direction, stagger and playback as applicable. A preview keeps its original slide intact until Apply.
+- **Backdrop** holds background choices, crop, palettes and background motion. **Export** holds the slide's saved batch format and PNG frame, separate from a single download.
+- The control group also determines what Reset can change. Tests cover field ownership, preview and cancellation, text editing, per-slide output, export and reopening. A separate Chrome check used the four panels on all 91 slides of a project copy. Screenshots cover the desktop layout and phone widths. The shared editor uses mocked member storage during regression checks.
+
 ## Finding and reviewing individual studies
 
 - Give each study its own subject and image selection. Keep the existing 81 layout examples and ten reference compositions in their original order. Use a single live coding example. Preserve the previous version and keep all study data, source photos and clips on the Mac.
@@ -12,8 +20,8 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 ## Stationary lettering and shared controls
 
-- Media and Text use the same grip. Drag a row or focus its grip and press Up or Down. Inserting a layer or a card at a new position carries its styling and selects the moved item. Fixed fields and card order stay separate from free layers.
-- Select a title, caption, layer, card or automatic label in Text and choose Motion for that item. Use All cards for sequence direction, stagger and shared effects. Mixed indicates per-card overrides. Resetting layout movement leaves these choices alone. A frozen slide remains frozen.
+- Media and Type use the same grip. Drag a row or focus its grip and press Up or Down. Inserting a layer or a card at a new position carries its styling and selects the moved item. Fixed fields and card order stay separate from free layers.
+- Select a title, caption, layer, card or automatic label in Type and choose Type motion for that item. Use All cards for shared effects and Sequence for arrangement and playback. Mixed indicates per-card overrides. Resetting layout movement leaves these choices alone. A frozen slide remains frozen.
 - Photo posts offer No effect, Reveal in, Reveal out and Reveal in and out. Each opaque mask runs for up to 460 ms without shifting the text. Photo-specific captions follow their material and hold timing. Text-led layers keep expressive options. Ticker titles can scroll independently of image direction.
 - Older slides use their saved motion until an individual item overrides it. Each layer keeps its own effect during reordering and editing. PNG exports and still previews keep text visible. A Chrome comparison of the lettering in all 91 private studies matched the previous renderer across 1,001 sampled frames. A separate MP4 check covered independent entrance, hold and exit on a single canvas.
 - Media shows short filter names and full tooltips. The four inspector tabs have visible labels. Backdrop shows six gradient and pattern previews beside Solid and Print. Print offers 13 screens and opens a photo picker when the slide has no still.
@@ -31,7 +39,7 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 - Keep the user's 91 studies in their existing project with their order, assets and editable text. Keep review labels outside the artwork. Study videos run for ten seconds. Duration and speed stay adjustable.
 - Use solid type as the default for moving word cards. Keep explicit stroke choices. Bundled faces use the on-demand font queue. Installed fonts still require a matching local face.
-- In Text, give each text item a separate movement choice. On supported layouts a mask clears the previous caption and reveals the next one in place before the cut. Reserve at least half the beat for reading. Angle belongs to the text layer. Hold each pose lets an image sequence advance on cuts. Detail zoom works on individual compositions.
+- In Type, give each text item a separate movement choice. On supported layouts a mask clears the previous caption and reveals the next one in place before the cut. Reserve at least half the beat for reading. Angle belongs to the text layer. Hold each pose lets an image sequence advance on cuts. Detail zoom works on individual compositions.
 - Media / Filter includes ten additional treatments. Five ink maps use SVG component transfer in the swatches and the same color stops in the canvas renderer. The remaining print and offset effects use pixels. Filters keep the original photo intact.
 - Backdrop / Print adds twelve screens alongside halftone. Choose a still, set the ink pair, size and coverage, then optionally loop the plate with drift, zoom or stepped movement. Older prints keep their original stationary dots.
 - Checked in Chrome with the Mac project save and reopen test and the hosted editor's mocked storage test. Checked a private review render of 91 ten-second posts at 30 fps, with 91 chapter markers and visible changes in every clip. The production app bundle excludes local projects, installed font files and reference boards.
@@ -58,7 +66,7 @@ An unsynced draft from the earlier template can take priority over an updated sh
 
 Every visible piece of editor-generated lettering in the shared introduction should have an ordinary editing path. Click text on the canvas or choose it in **Text**. The same type controls work on fresh slides, including title and photo text, separate layers and text cards. **Fill**, **Outline** and **Both** control letterforms and strokes. **Mixed** preserves the original moving emphasis in Word roll and Type loop. It allows a separate outline color and adapts the stroke to each row until the width is set. Existing projects keep their default appearance without rewriting their saved files.
 
-Choose **All cards** to change a shared property across the sequence or select an individual card for an override. A card keeps its own text, style and offset when reordered. Drag a card to position it, or Shift-drag to move the sequence. Layer and card positions are also available as numeric offsets. Under **Text** the **Layout details** controls expose counters, totals, arrows, lines, progress indicators and ticker bands where used. Entering a custom label replaces the automatic value until **Automatic** is selected. Browser frames have an independent display label, which can also be blank. Editing the label leaves the recorded URL alone.
+Choose **All cards** to change a shared property across the sequence or select an individual card for an override. A card keeps its own text, style and offset when reordered. Drag a card to position it, or Shift-drag to move the sequence. Layer and card positions are also available as numeric offsets. **Type** groups counters, totals and arrows under **Labels**. It also holds the ticker band. **Layout** groups progress indicators and line settings under **Line**. Entering a custom label replaces the automatic value until **Automatic** is selected. Browser frames have an independent display label, which can also be blank. Editing the label leaves the recorded URL alone.
 
 Older Together drafts support direct edits to credits, header, footer and page number, with optional per-field treatments in **Appearance** under **Text details**. Automatic numbering follows the sequence until edited. Captured pixels in a photo, recording or illustration remain part of that asset.
 
@@ -66,7 +74,7 @@ The browser regression creates a blank slide, rebuilds example 05 using the regu
 
 ## Composition and motion revisions
 
-New layouts and the shared introduction omit automatic counters, totals, divider lines and white card edges. Text → Layout details can restore the marks. Media → Filter previews Original, B&W, Ink, Soft and Warm. The choice stays with a photo slot and can be copied to every photo on that slide without changing the original files. Canvas, 3D textures, thumbnails and exports share the photo renderer.
+New layouts and the shared introduction omit automatic counters, totals, divider lines and white card edges. Use Type → Labels and Layout → Line to restore these marks. Media → Filter previews Original, B&W, Ink, Soft and Warm. The choice stays with a photo slot and can be copied to every photo on that slide without changing the original files. Canvas, 3D textures, thumbnails and exports share the photo renderer.
 
 The second edit of Motion studies keeps 20 favorites, changes the styling on eight studies, revises the movement on 18 and holds 35 at specific editable frames. Layout → Motion → Pattern switches between the 18 revised movements and their previous versions. Still frame stores the source time and motion curve. Automatic export uses PNG for stills. Switching layouts starts the new motion.
 
@@ -74,7 +82,7 @@ Review each selectable layout in the existing local project, one editable ten-se
 
 The Mac editor supports up to 100 slides. Shared projects retain their 20-slide limit. For longer projects, the slide column shows the layout name and a searchable slide list. Small thumbnails render near the viewport and sample the transition. Navigation keeps the selected slide visible on reload. A short URL continues to require the same Mac session. Keep review media and saved projects outside the code repository and production builds. Use saved versions for the original and reviewed slides.
 
-The Text panel uses one searchable font menu for templates, layers, titles, captions, details and text cards. Search by family or style, expand a family for styles, and filter by project, favorites, recent choices, open-source families or installed fonts. Hover or use arrow keys to preview the active text without editing the project or its history. Enter or click to apply. Escape cancels. Favorites and the last eight selections stay in this browser. The collection filter lasts for the editor session.
+The Type panel uses one searchable font menu for templates, layers, titles, captions, details and text cards. Search by family or style, expand a family for styles, and filter by project, favorites, recent choices, open-source families or installed fonts. Hover or use arrow keys to preview the active text without editing the project or its history. Enter or click to apply. Escape cancels. Favorites and the last eight selections stay in this browser. The collection filter lasts for the editor session.
 
 The web editor loads bundled Latin fonts as needed. The offline app includes the same fonts and the renderer waits for the chosen faces before measuring type. The families are Archivo Black, Barlow Condensed, DM Sans, Fraunces, IBM Plex Mono, Instrument Serif and Space Grotesk. Their Open Font License files are in `src/fonts`. Glyphs outside a face’s coverage use system fallback.
 
@@ -90,7 +98,7 @@ The Mac server keeps its original private path for data requests. After opening 
 
 ## Tool organization and access
 
-Keep two primary tools, Media and Layout. Text and Backdrop use compact labeled icons. Layout owns both Adjust and Motion. A selected layout opens its geometry under Adjust. Keep playback, direction, rotation and per-shot timing in Motion. A title can start at the top, center or bottom on standard layouts. Text-led layouts retain their own position, caption and label controls. The backdrop buttons show each treatment in isolation, then preview it with the slide on hover. A layout trial carries changes across Layout, Motion and Backdrop until Apply layout or Cancel. Separate resets keep movement, typography and geometry independent.
+Label all four inspector icons. In photo layouts keep geometry in Adjust and playback, direction, rotation and per-shot timing in Motion. A title can start at the top, center or bottom on standard layouts. Text-led layouts retain their own position, caption and label controls. The backdrop buttons show each treatment in isolation, then preview it with the slide on hover. A layout trial carries changes across Layout, Motion and Backdrop until Apply layout or Cancel. Separate resets keep movement, typography and geometry independent.
 
 Word roll, Split type and Type loop animate ordered text cards without requiring photos. Start from existing words or edit up to 20 cards on the canvas. The same slide can keep up to 12 additional text layers with individual position, size, typeface, ink and stacking order. Switching to a photographic composition restores the media list and leaves the cards available for later. A crop position menu offers nine anchors and preserves manual adjustment.
 
@@ -146,7 +154,7 @@ Tested in Chrome at nine viewport sizes, including delayed and failed reads, can
 
 ## Layout controls and direct text editing
 
-The Text panel lists the slide's title, photo text, cards and layers together. Selecting an item on the canvas or in the list shows its font, size, color and treatment. All cards stays accessible when the list scrolls. Position, Layout details and Text-only layouts expand on demand. Choosing a counter or other detail on the canvas opens its controls directly.
+The Type panel lists the slide's title, photo text, cards and layers together. Selecting an item on the canvas or in the list shows its font, size, color and treatment. All cards stays accessible when the list scrolls. Position, Labels and Text-only layouts expand on demand. Choosing a counter or other detail on the canvas opens its controls directly.
 
 On a disposable copy of Motion studies, the default panel fit all 81 slides at 1190 × 754. Checks also covered a narrow phone viewport and switching between the last card in a 20-card list, the group and a separate layer.
 
@@ -174,7 +182,7 @@ Verification included a disposable local project, mocked authenticated workspace
 
 ## Mixed media carousel
 
-The inspector places Motion inside Layout and keeps direct shortcuts to Text and Backdrop. It shows the selected layout with the number of materials, labels distinct crops, and keeps secondary swap actions available on hover, keyboard focus and touch. The local Mac editor groups History with Save version and separates manual versions from recent edits. Slide numbers identify thumbnails and export targets. The preview has one playback bar. Play all is in the Slides menu. One Export action opens the choice of the current slide or the complete series.
+The inspector places photo motion in Layout and text motion in Type. It shows the selected layout with the number of materials, labels distinct crops, and keeps secondary swap actions available on hover, keyboard focus and touch. The local Mac editor groups History with Save version and separates manual versions from recent edits. Slide numbers identify thumbnails and export targets. The preview has one playback bar. Play all is in the Slides menu. One Export action opens the choice of the current slide or the complete series.
 
 Members choose a layout, animation and replaceable materials for each feed slide. Project text and artwork stay intact when switching to media. The main choices include full-bleed and inset layouts. Overlay keeps the first material in front while the remaining images change behind it. Members can adjust its size and height or move it to the bottom for a particular photo. Website clips have an optional browser frame. A sequence cuts between individual materials with adjustable hold times. Other options include ping-pong, pan, horizontal or vertical carousels and a perspective gallery with separate images. The Layout tab also offers Arc, Card deck, Vertical reel, Filmstrip, Flip grid, Center, Stack, Split, Trio and Grid. Batch uploads default to individual cuts when the layout has too few slots.
 

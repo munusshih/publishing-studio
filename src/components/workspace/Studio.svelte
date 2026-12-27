@@ -769,6 +769,7 @@
     onCapture={recordWebsite}
   />
   <ExportDialog
+    onChange={changed}
     {publication}
     {slide}
     {error}

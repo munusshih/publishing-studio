@@ -7,7 +7,8 @@
   import { durationOf } from 'studio/lib/layouts.js';
   import { unavailable } from 'studio/lib/display-fonts.js';
   import { missingMessage } from 'studio/lib/font-use.js';
-  export let publication, selected, time;
+  import BatchOutput from 'studio/components/workspace/BatchOutput.svelte';
+  export let publication, selected, time, onChange;
   let missingFonts = [],
     checking = false,
     requestId = 0;
@@ -224,6 +225,13 @@
         </select>
       {/if}
     </div>
+    {#if batch}<BatchOutput
+        {publication}
+        slide={publication.slides[selected]}
+        time={at}
+        {onChange}
+        disabled={picking}
+      />{/if}
     {#if videos.length}
       <div class="row">
         <label for="quality">Video quality</label>

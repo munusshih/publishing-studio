@@ -38,12 +38,8 @@ const families = [
 
 export const typeSection = ['Text only', ['wordRoll', 'splitType', 'typeLoop']];
 export const layoutSections = [
-  typeSection,
   ['Compose', ['full', 'layers', 'sequence']],
-  [
-    'Type in motion',
-    ['headline', 'interleaf', 'programme', 'footnote', 'placard'],
-  ],
+  ['Editorial', ['headline', 'interleaf', 'programme', 'footnote', 'placard']],
   ['On a path', ['sundial', 'eight', 'pendulum', 'rail', 'perimeter']],
   ['Graphic cuts', ['diagonal', 'corner', 'punch', 'elbow', 'bookmark']],
   ['Photo walls', ['cross', 'salon', 'quilt', 'horizon', 'atlas']],

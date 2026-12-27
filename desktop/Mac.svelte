@@ -420,5 +420,11 @@
       </button>{/if}
   </svelte:fragment>
 </Editor>
-<SaveMedia bind:this={exporter} {publication} {selected} {time} />
+<SaveMedia
+  onChange={change}
+  bind:this={exporter}
+  {publication}
+  {selected}
+  {time}
+/>
 <WebsiteDialog bind:this={web} onCapture={website} endpoint="./capture" />

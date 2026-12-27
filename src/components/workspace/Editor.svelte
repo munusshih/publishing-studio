@@ -47,7 +47,7 @@
   import { textOnly } from '../../lib/kinetic.js';
   function selectType(key, index) {
     inspector?.focusType(key);
-    panel = 'Type';
+    panel = key === 'rule' ? 'Layout' : 'Type';
     hideRight = false;
     all = false;
     if (key === 'caption' && slide.materials?.[index]) slot = index;
@@ -151,15 +151,24 @@
       : null;
   $: local = library.local;
   $: slide = publication.slides[selected];
-  $: if (connected && !opening && !panel)
-    panel =
-      textOnly(slide) || slide.materials?.some(Boolean) || slide.backdrop
-        ? 'Layout'
-        : 'Materials';
+  // Choose the natural inspector on entry. Editing the same slide must
+  // never snap a user back to Type while they browse media or backgrounds.
+  let inspectedSlide;
+  $: inspectorTarget = slide && [slide.id, textOnly(slide)].join('/');
+  $: if (connected && !opening && slide && inspectedSlide !== inspectorTarget) {
+    inspectedSlide = inspectorTarget;
+    if (textOnly(slide) && panel !== 'Backdrop') panel = 'Type';
+    else if (!panel)
+      panel =
+        slide.materials?.some(Boolean) || slide.backdrop
+          ? 'Layout'
+          : 'Materials';
+  }
   $: if (
     preview &&
     (preview.id !== slide.id ||
-      !['Layout', 'Motion', 'Backdrop'].includes(panel))
+      (!['Layout', 'Motion', 'Backdrop'].includes(panel) &&
+        !(panel === 'Type' && textOnly(preview))))
   )
     preview = null;
   $: document.title = (connected ? publication.title + ' / ' : '') + 'Studio';

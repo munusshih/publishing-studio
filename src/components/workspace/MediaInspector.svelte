@@ -38,6 +38,7 @@
   import { tick } from 'svelte';
   import {
     ArrowUpDown,
+    ArrowRight,
     Copy,
     Globe,
     Upload,
@@ -57,6 +58,9 @@
   export let index = 0;
   import ValueSlider from './ValueSlider.svelte';
   import LayoutControls from './LayoutControls.svelte';
+  import MarkControls from './MarkControls.svelte';
+  import TypePicker from './TypePicker.svelte';
+  import TypeSequence from './TypeSequence.svelte';
   import TypeControls from './TypeControls.svelte';
   import PhotoFilters from './PhotoFilters.svelte';
   import { photoFilters, thumbnail } from '../../lib/photo-filters.js';
@@ -66,7 +70,11 @@
     root,
     stills,
     allLayouts = false,
-    adjusting = false;
+    adjusting = false,
+    choosingType = false,
+    sequence = false,
+    frameLabels = false;
+  $: typePreview = !!preview && textOnly(preview);
   $: design = preview || slide;
   function background(paper, solid, asset, enabled) {
     const target = preview || slide;
@@ -98,10 +106,12 @@
   let browsingAt = 0;
   async function startPreview(candidate) {
     const pane = root?.closest('.controls');
-    panel = 'Layout';
+    const type = textOnly(candidate || preview || slide);
+    panel = type ? 'Type' : 'Layout';
+    choosingType = type;
     if (candidate && pane && !preview) browsingAt = pane.scrollTop;
     const returning = preview && !candidate;
-    adjusting = !!candidate;
+    adjusting = !!candidate && !type;
     preview = candidate;
     await tick();
     if (pane) pane.scrollTop = returning ? browsingAt : 0;
@@ -140,13 +150,15 @@
   const tabs = [
     ['Materials', 'Media', Images, 'Add, reorder and crop'],
     ['Layout', 'Layout', LayoutGrid, 'Choose and adjust a layout'],
-    ['Type', 'Text', Type, 'Text layers and captions'],
+    ['Type', 'Type', Type, 'Text, captions and type motion'],
 
     ['Backdrop', 'Backdrop', Palette, 'Background color, image or video'],
   ];
   let selectedType = '';
   export async function focusType(key) {
     selectedType = key;
+    if (key === 'rule') adjusting = false;
+    choosingType = sequence = frameLabels = false;
     await tick();
     const pane = root?.closest('.controls');
     const focus = root?.querySelector('[data-focus="true"]');
@@ -160,11 +172,25 @@
       pane.scrollTop += box.top - top - 12;
   }
   $: inLayout = panel === 'Layout' || panel === 'Motion';
+  async function openTypePicker() {
+    choosingType = true;
+    sequence = false;
+    await showTab('Type');
+    root.querySelector('.type-picker')?.scrollIntoView({ block: 'nearest' });
+  }
+  async function focusFrame() {
+    frameLabels = true;
+    choosingType = false;
+    await showTab('Type');
+    root.querySelector('[data-frame="' + index + '"]')?.focus();
+  }
   function adjustLayout() {
     adjusting = true;
     top();
   }
   async function showTab(tab) {
+    if (tab === 'Type' && selectedType === 'rule') selectedType = '';
+    if (tab === 'Layout' && textOnly(slide) && !preview) adjusting = false;
     panel = tab;
     top();
     await tick();
@@ -206,6 +232,12 @@
   $: chosen = items[index];
   $: current = publication.assets.find((a) => a.id === chosen?.assetId);
   $: site = current?.website || chosen?.website;
+  $: framed = items.slice(0, count).flatMap((item, i) => {
+    if (!item?.browserFrame) return [];
+    const asset = publication.assets.find((a) => a.id === item.assetId);
+    const site = asset?.website || item.website;
+    return site ? [{ i, item, host: new URL(site.url).hostname }] : [];
+  });
   $: filled = items.slice(0, count).filter(Boolean).length;
   function update() {
     onChange();
@@ -234,8 +266,9 @@
     } else setLayout(slide, id, publication.title);
     selectedType = '';
     if (textOnly(slide)) panel = 'Type';
+    choosingType = sequence = frameLabels = false;
     index = 0;
-    adjusting = true;
+    adjusting = !textOnly(slide);
     top();
     preview = null;
     update();
@@ -308,7 +341,9 @@
   {#if mediaLayout(slide)}
     <div class="switcher" role="group" aria-label="Inspector">
       {#each tabs as [tab, label, icon, hint]}
-        {@const locked = !!preview && (tab === 'Materials' || tab === 'Type')}
+        {@const locked =
+          !!preview &&
+          (tab === 'Materials' || tab === (typePreview ? 'Layout' : 'Type'))}
         <button
           aria-label={label}
           aria-pressed={panel === tab || (tab === 'Layout' && inLayout)}
@@ -347,53 +382,72 @@
   {/if}
   <div class="section" hidden={mediaLayout(slide) && !inLayout}>
     {#if mediaLayout(slide) && inLayout}
-      <div class="current-layout">
-        <h3 title={layoutHint(design)}>
-          <span class="family">
-            <LayoutGlyph
-              family={familyOf(design.layout).root}
-              size={18}
-            />{familyOf(design.layout).name}
-          </span>
-          <span class="layout-actions">
-            <button
-              class="adjust"
-              aria-expanded={adjusting && panel === 'Layout'}
-              aria-label="Adjust layout"
-              on:click={() => {
-                adjusting = panel === 'Motion' || !adjusting;
-                panel = 'Layout';
-                top();
-              }}
-            >
-              <SlidersHorizontal size={15} />
-              Adjust
-            </button>
-            <button
-              class="adjust"
-              aria-expanded={panel === 'Motion'}
-              on:click={() => showTab(panel === 'Motion' ? 'Layout' : 'Motion')}
-            >
-              <Motion size={15} />Motion
-            </button>
-          </span>
-        </h3>
-        {#if textOnly(design) && !preview}<button
-            class="words"
-            on:click={() => showTab('Type')}
-          >
-            <Type size={15} />Edit text cards
-          </button>{/if}
-        {#if adjusting && panel === 'Layout'}
-          <LayoutControls
-            slide={design}
-            onVariant={tryVariant}
-            onChange={changeOptions}
-          />
-        {/if}
-      </div>
+      {#if textOnly(design)}
+        <button
+          class="route"
+          aria-label="Edit text cards"
+          on:click={() => showTab('Type')}
+        >
+          <Type size={16} />{familyOf(design.layout).name}<span>
+            Edit text cards
+          </span><ArrowRight size={15} />
+        </button>
+      {:else}
+        <div class="current-layout">
+          <h3 title={layoutHint(design)}>
+            <span class="family">
+              <LayoutGlyph
+                family={familyOf(design.layout).root}
+                size={18}
+              />{familyOf(design.layout).name}
+            </span>
+            <span class="layout-actions">
+              <button
+                class="adjust"
+                aria-expanded={adjusting && panel === 'Layout'}
+                aria-label="Adjust layout"
+                on:click={() => {
+                  adjusting = panel === 'Motion' || !adjusting;
+                  panel = 'Layout';
+                  top();
+                }}
+              >
+                <SlidersHorizontal size={15} />
+                Adjust
+              </button>
+              <button
+                class="adjust"
+                aria-expanded={panel === 'Motion'}
+                on:click={() =>
+                  showTab(panel === 'Motion' ? 'Layout' : 'Motion')}
+              >
+                <Motion size={15} />Motion
+              </button>
+            </span>
+          </h3>
+          {#if adjusting && panel === 'Layout'}
+            <LayoutControls
+              slide={design}
+              onVariant={tryVariant}
+              onChange={changeOptions}
+            />
+          {/if}
+        </div>
+      {/if}
+      {#if !preview && panel === 'Layout'}
+        <MarkControls
+          line
+          {slide}
+          bind:selectedType
+          onChange={update}
+          {onType}
+          base={resolveAppearance(publication, slide).background}
+          {index}
+          title={publication.title}
+        />
+      {/if}
     {/if}
-    {#if allowProject && (!mediaLayout(slide) || panel !== 'Motion')}
+    {#if allowProject && !mediaLayout(slide)}
       <h3>
         Slide format<button
           class="text-layout"
@@ -419,6 +473,17 @@
           onPreview={startPreview}
         />
       {/key}
+      {#if mediaLayout(slide) && panel === 'Layout' && !preview && !textOnly(slide)}
+        <button
+          class="route"
+          aria-label="Text-only layouts"
+          on:click={openTypePicker}
+        >
+          <Type size={16} />Text-only layouts<span>Type</span><ArrowRight
+            size={15}
+          />
+        </button>
+      {/if}
     {/if}
   </div>
   {#if mediaLayout(slide)}
@@ -448,26 +513,131 @@
       />
     {/if}
     {#if panel === 'Type'}
-      <TypeControls
-        {slide}
-        {publication}
-        bind:index
-        {onType}
-        bind:selectedType
-        onChange={update}
-      />
-      {#if !textOnly(slide)}
-        <TypeSection label="Text-only layouts">
-          <LayoutGallery
-            lettering
-            {slide}
-            {publication}
-            {resolveAsset}
-            {preview}
-            onPick={pickLayout}
-            onPreview={startPreview}
-          />
-        </TypeSection>
+      {#if typePreview}
+        <h3>
+          <span class="family">
+            <LayoutGlyph family={design.layout} size={17} />{familyOf(
+              design.layout,
+            ).name}
+          </span>
+        </h3>
+      {:else if textOnly(design)}
+        <h3>
+          <button
+            class="adjust"
+            aria-label="Text-only layouts"
+            aria-expanded={choosingType}
+            on:click={() => {
+              choosingType = !choosingType;
+              sequence = false;
+            }}
+          >
+            <LayoutGlyph family={design.layout} size={17} />{familyOf(
+              design.layout,
+            ).name}<ChevronDown size={14} />
+          </button>
+          <button
+            class="adjust"
+            aria-expanded={sequence}
+            on:click={() => {
+              sequence = !sequence;
+              choosingType = false;
+            }}
+          >
+            <Motion size={15} />Sequence
+          </button>
+        </h3>
+      {/if}
+      {#if textOnly(design) && (choosingType || typePreview)}
+        <TypePicker
+          {slide}
+          {publication}
+          {resolveAsset}
+          {preview}
+          {allowProject}
+          onPick={pickLayout}
+          onPreview={startPreview}
+          onAdjust={() => {
+            if (!preview) choosingType = false;
+          }}
+        />
+      {/if}
+      {#if !preview}
+        {#if sequence && textOnly(slide)}
+          <section class="card-sequence" aria-label="Card sequence">
+            <TypeSequence {slide} onChange={update} resettable />
+            <MotionControls
+              {slide}
+              {publication}
+              {time}
+              onChange={update}
+              bind:index
+              {onFocusMaterial}
+              onVariant={tryVariant}
+            />
+          </section>
+        {/if}
+        {#if framed.length && !textOnly(slide)}
+          <TypeSection
+            label={framed.length === 1 ? 'Frame label' : 'Frame labels'}
+            bind:open={frameLabels}
+          >
+            {#each framed as { i, item, host } (i)}
+              <div class="frame-label">
+                <label>
+                  {#if framed.length > 1}Frame {i + 1}{/if}
+                  <input
+                    type="text"
+                    maxlength="120"
+                    aria-label={framed.length === 1
+                      ? 'Frame label'
+                      : 'Frame ' + (i + 1)}
+                    data-frame={i}
+                    value={item.frameLabel ?? host}
+                    placeholder="Blank"
+                    on:focus={() => {
+                      index = i;
+                      onFocusMaterial(i);
+                    }}
+                    on:input={(e) => {
+                      item.frameLabel = e.currentTarget.value;
+                      update();
+                    }}
+                  />
+                </label>
+                {#if item.frameLabel != null}<button
+                    class="plain"
+                    on:click={() => {
+                      delete item.frameLabel;
+                      update();
+                    }}
+                  >
+                    Reset
+                  </button>{/if}
+              </div>
+            {/each}
+          </TypeSection>
+        {/if}
+        <TypeControls
+          {slide}
+          {publication}
+          bind:index
+          {onType}
+          bind:selectedType
+          onChange={update}
+        />
+        {#if !textOnly(slide)}
+          <TypeSection label="Text-only layouts" bind:open={choosingType}>
+            <TypePicker
+              {slide}
+              {publication}
+              {resolveAsset}
+              {allowProject}
+              onPick={pickLayout}
+              onPreview={startPreview}
+            />
+          </TypeSection>
+        {/if}
       {/if}
     {/if}
     {#if textOnly(slide) && panel === 'Materials'}
@@ -676,29 +846,15 @@
               />
             </label>
             {#if chosen.browserFrame}
-              {@const host = new URL(site.url).hostname}
-              <div class="frame-label">
-                <label>
-                  Frame label
-                  <input
-                    type="text"
-                    maxlength="120"
-                    value={chosen.frameLabel ?? host}
-                    placeholder="Blank"
-                    on:input={(e) =>
-                      edit({ frameLabel: e.currentTarget.value })}
-                  />
-                </label>
-                {#if chosen.frameLabel != null}<button
-                    class="plain"
-                    on:click={() => {
-                      delete chosen.frameLabel;
-                      update();
-                    }}
-                  >
-                    Reset
-                  </button>{/if}
-              </div>
+              <button
+                class="route"
+                aria-label="Edit frame label"
+                on:click={focusFrame}
+              >
+                <Type size={16} />Edit frame label<span>Type</span><ArrowRight
+                  size={15}
+                />
+              </button>
             {/if}
           {/if}
         {/if}
@@ -949,6 +1105,46 @@
   .family {
     min-width: 0;
   }
+  .route {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    background: white;
+    color: var(--ink);
+    min-height: 42px;
+    gap: 7px;
+    font: var(--control);
+    border: 0;
+    padding: 0 2px;
+    margin: 6px 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .route span {
+    margin-left: auto;
+    font: var(--caption);
+    color: var(--muted);
+  }
+  .route:hover {
+    background: var(--surface);
+  }
+  .card-sequence {
+    margin: 12px 0 18px;
+  }
+  .frame-label button.plain {
+    font: var(--control);
+    border: 0;
+    background: none;
+    color: var(--ink);
+    padding: 6px;
+  }
+  .frame-label button.plain:hover {
+    text-decoration: underline;
+  }
+  .frame-label + .frame-label {
+    margin-top: 8px;
+  }
+
   .words {
     display: flex;
     align-items: center;

@@ -3,11 +3,37 @@ import assert from 'node:assert/strict';
 import { layouts, placements } from '../src/lib/layouts.js';
 import {
   familyOf,
+  typeSection,
   menuSections,
   samplePosition,
   descriptions,
 } from '../src/lib/layout-menu.js';
 
+import { controlsFor, fieldGroup } from '../src/lib/layout-options.js';
+
+test('inspector ownership follows what a control changes, including shared field names', () => {
+  for (const id of typeSection[1]) {
+    for (const key of Object.keys(controlsFor[id]))
+      assert.equal(fieldGroup(id, key), 'type');
+  }
+  for (const [layout, key, group] of [
+    ['ticker', 'textDirection', 'type'],
+    ['ticker', 'speed', 'type'],
+    ['ticker', 'band', 'type'],
+    ['ticker', 'direction', 'motion'],
+    ['chapter', 'pause', 'type'],
+    ['chapter', 'direction', 'motion'],
+    ['bookmark', 'direction', 'arrangement'],
+    ['corner', 'direction', 'arrangement'],
+    ['corner', 'split', 'motion'],
+    ['gate', 'split', 'arrangement'],
+    ['pan', 'zoom', 'arrangement'],
+    ['punch', 'zoom', 'motion'],
+  ]) {
+    assert.ok(Object.hasOwn(controlsFor[layout], key));
+    assert.equal(fieldGroup(layout, key), group);
+  }
+});
 const photos = (n) => ({
   layout: 'full',
   materials: Array.from({ length: n }, (_, i) => ({ assetId: String(i) })),
@@ -15,7 +41,10 @@ const photos = (n) => ({
 const ids = (s, all = false, assets = []) =>
   menuSections(s, assets, all).flatMap(([, ids]) => ids);
 test('every saved layout opens in exactly one family with the original variant selected', () => {
-  const roots = ids(photos(1), true);
+  const media = ids(photos(1), true);
+  const type = typeSection[1];
+  assert.ok(type.every((id) => !media.includes(id)));
+  const roots = [...media, ...type];
   const options = roots.flatMap((id) =>
     Object.keys(familyOf(id).variants || { [id]: 1 }),
   );
@@ -24,11 +53,9 @@ test('every saved layout opens in exactly one family with the original variant s
   for (const layout of all) {
     const slide = { ...photos(5), layout };
     const copy = structuredClone(slide);
-    assert.ok(ids(slide, true).includes(layout));
-    assert.equal(
-      new Set(ids(slide, true).map((id) => familyOf(id).name)).size,
-      66,
-    );
+    const choices = [...ids(slide, true), ...type];
+    assert.ok(choices.includes(layout));
+    assert.equal(new Set(choices.map((id) => familyOf(id).name)).size, 66);
     assert.ok(descriptions[layout]);
     assert.deepEqual(slide, copy);
   }

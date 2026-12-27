@@ -15,7 +15,6 @@
   import Gauge from 'lucide-svelte/icons/gauge';
   import Star from 'lucide-svelte/icons/star';
   import LayoutControls from './LayoutControls.svelte';
-  import { outputType } from '../../lib/frames.js';
   import { ChevronDown } from 'lucide-svelte';
   export let slide,
     publication,
@@ -26,7 +25,6 @@
     onFocusMaterial;
   $: items = slide.materials || [];
   $: count = framesOf(slide).length;
-  $: format = outputType(publication, { ...slide, output: undefined });
   const presets = [
     { name: 'Easy', motion: 'smooth', duration: 10, passes: 1 },
     { name: 'Continuous', motion: 'linear', duration: 12, passes: 1 },
@@ -290,10 +288,15 @@
       </div>
     </details>
   {/if}
-  <LayoutControls movement {slide} {onVariant} {onChange} />
+  {#if !textOnly(slide)}<LayoutControls
+      movement
+      {slide}
+      {onVariant}
+      {onChange}
+    />{/if}
 </div>
 
-{#if looping && shots.length > 1 && slide.motion !== 'freeze' && !(isCarousel(slide) && slide.motion === 'linear')}
+{#if !textOnly(slide) && looping && shots.length > 1 && slide.motion !== 'freeze' && !(isCarousel(slide) && slide.motion === 'linear')}
   {@const chosen = selected.material}
   <details class="advanced">
     <summary>
@@ -347,40 +350,6 @@
     </p>
   </details>
 {/if}
-<div class="output">
-  <label>
-    Export as
-    <select
-      aria-label="Slide output"
-      value={slide.output || 'auto'}
-      on:change={(e) => {
-        if (e.currentTarget.value === 'auto') delete slide.output;
-        else slide.output = e.currentTarget.value;
-        onChange();
-      }}
-    >
-      <option value="auto">Auto ({format.toUpperCase()})</option><option
-        value="png"
-      >
-        PNG
-      </option><option value="mp4">MP4</option>
-    </select>
-  </label>
-  {#if slide.output === 'png' && slide.motion !== 'freeze'}
-    <button
-      class="quiet"
-      on:click={() => {
-        slide.poster = time;
-        onChange();
-      }}
-    >
-      Set frame for batch export
-    </button>
-    <p class="hint">
-      Batch PNG at {(slide.poster || 0).toFixed(1)} s
-    </p>
-  {/if}
-</div>
 
 <style>
   .still input {
@@ -414,16 +383,6 @@
   }
   .presets button :global(svg) {
     float: right;
-  }
-  .output {
-    margin-top: 14px;
-    border-top: 1px solid var(--line);
-    padding-top: 12px;
-  }
-  .advanced + .output,
-  .timing:has(.advanced):not(:has(section)) + .output {
-    border: 0;
-    margin-top: 0;
   }
   .hint {
     margin: 4px 0 10px;

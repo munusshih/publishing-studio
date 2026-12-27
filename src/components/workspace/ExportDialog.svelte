@@ -2,7 +2,8 @@
   import { sizeOf } from '../../lib/size.js';
   import { unavailable } from '../../lib/display-fonts.js';
   import { missingMessage } from '../../lib/font-use.js';
-  export let publication, slide;
+  import BatchOutput from './BatchOutput.svelte';
+  export let publication, slide, onChange;
   let missingFonts = [],
     checking = false,
     request = 0;
@@ -20,8 +21,9 @@
   export let error;
   export let format;
   export let exportTime;
-  let dialog, selected;
-  $: selected = format;
+  let dialog,
+    selected = format;
+
   export function showModal() {
     selected = format;
     dialog.showModal();
@@ -72,6 +74,13 @@
       </span>
     </button>
   </div>
+  <BatchOutput
+    {publication}
+    {slide}
+    time={exportTime}
+    {onChange}
+    disabled={busy}
+  />
   {#if missingFonts.length}<p role="alert">
       {missingMessage(publication, missingFonts)}
     </p>{/if}

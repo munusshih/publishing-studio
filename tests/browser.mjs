@@ -347,7 +347,22 @@ try {
   const clip = await downloadSlide('mp4');
   assert.equal(clip.toString('ascii', 4, 8), 'ftyp');
   assert.deepEqual(await videoSize(clip), [1920, 1080]);
-  await page.getByRole('dialog').locator('select').selectOption('png');
+  await page.getByLabel(/Selected slide format/).selectOption('png');
+  // Batch preferences persist with this slide and do not change a single download.
+  const batch = page
+    .getByRole('dialog')
+    .locator('summary')
+    .filter({ hasText: /in batch/ });
+  await batch.click();
+  await page.getByLabel('Slide output').selectOption('mp4');
+  assert.equal(
+    await page.getByLabel(/Selected slide format/).inputValue(),
+    'png',
+  );
+  await page.getByLabel('Slide output').selectOption('png');
+  await page.getByRole('button', { name: /Use current frame/ }).click();
+  await page.getByLabel('Slide output').selectOption('auto');
+  await batch.click();
   const png = await downloadSlide('png');
   assert.equal(png.readUInt32BE(16), 1920);
   assert.equal(png.readUInt32BE(20), 1080);
@@ -362,7 +377,8 @@ try {
   assert.ok(printCorner[2] > printCorner[0] + 50 && printCorner[3] === 255);
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await clickButton('Solid');
-  await panel('Layout');
+  await panel('Type');
+  await page.getByText('Text-only layouts', { exact: true }).click();
   await page
     .getByRole('button', { name: 'Text template', exact: true })
     .click();
@@ -400,6 +416,12 @@ try {
   assert.equal(await rows.first().locator('strong').innerText(), 'mor.png');
   // Kinetic layouts have no image frames. Export the actual moving text.
   await panel('Layout');
+  assert.equal(
+    await page.getByRole('button', { name: 'Split type', exact: true }).count(),
+    0,
+  );
+  await panel('Type');
+  await page.getByText('Text-only layouts', { exact: true }).click();
   await clickButton('Split type');
   await clickButton('Apply layout');
   await clickButton('Edit card 1');
@@ -415,7 +437,7 @@ try {
     await page.getByLabel('Text stroke color hex').inputValue(),
     '#00FF00',
   );
-  await panel('Motion');
+  await clickButton('Sequence');
   await animation.selectOption('linear');
   await page.getByLabel('Slide duration').selectOption('3');
   await clickButton('Export');
@@ -493,7 +515,7 @@ try {
   await card.fill('Fresh type');
   await card.press('Enter');
   await clickButton('Text outline');
-  await page.getByText('Layout details', { exact: true }).click();
+  await page.getByText('Labels', { exact: true }).click();
   await clickButton('Counter');
   await clickButton('Edit counter');
   await page.getByLabel('Counter on canvas').fill('Fig. 1');
@@ -566,7 +588,7 @@ async function reproduceWordRoll(page, slides, click) {
   await field('Preview time').waitFor();
   const original = await sample();
   await slides.nth(5).click();
-  await click('Text');
+  await click('Type');
   await page.getByText('Text-only layouts', { exact: true }).click();
   await click('Word roll');
   await click('Apply layout');
@@ -605,9 +627,7 @@ async function reproduceWordRoll(page, slides, click) {
       await field('Search fonts').press('Enter');
     }
   }
-  await click('Layout');
-  if (!(await field('Row height value').isVisible()))
-    await click('Adjust layout');
+  await click('Sequence');
   await field('Visible rows').selectOption('2');
   await set('Row height value', '20');
   await click('Backdrop');
