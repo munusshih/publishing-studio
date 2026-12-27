@@ -35,6 +35,8 @@
   export let publication;
   export let slide;
   export let resolveAsset;
+  // Sidebar tiles display at roughly 100 CSS px. Use a double-density
+  // preview for every project size, leaving editor and export untouched.
   export let thumbnail = false;
   export let animateThumb = false;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -528,10 +530,7 @@
       } else restyle(slide);
       return;
     }
-    const defer =
-      thumbnail &&
-      !playThumb &&
-      (publication.slides.length > 20 || loadedSignature !== '');
+    const defer = thumbnail && !playThumb;
     loadedSignature = next;
     cancelThumbnail?.();
     cancelThumbnail = null;
@@ -544,11 +543,7 @@
     } else load();
   }
   onMount(() => {
-    if (
-      !thumbnail ||
-      publication.slides.length <= 20 ||
-      !window.IntersectionObserver
-    ) {
+    if (!thumbnail || !window.IntersectionObserver) {
       ready = true;
       return;
     }
@@ -705,8 +700,8 @@
 
 <div class="media-player" class:thumbnail>
   <canvas
-    width={thumbnail && publication.slides.length > 20 ? 216 : dimensions.width}
-    height={thumbnail && publication.slides.length > 20
+    width={thumbnail ? 216 : dimensions.width}
+    height={thumbnail
       ? Math.round((216 * dimensions.height) / dimensions.width)
       : dimensions.height}
     bind:this={canvas}

@@ -35,6 +35,7 @@
   } from '../../lib/publication.js';
   import {
     read,
+    activateDraft,
     workspaceDraft,
     projectDraft,
     writeDraft,
@@ -97,24 +98,36 @@
     opened = 0,
     checking = false,
     lastCheck = 0,
-    catalogRequest = 0;
+    catalogRequest;
   $: currentRow = library.find((p) => p.id === publication?.id);
   $: newer =
     !!revision &&
     (conflict || (!!currentRow && currentRow.revision !== revision));
   function remember(row) {
-    catalogRequest++;
+    catalogRequest = null;
     library = [row, ...library.filter((p) => p.id !== row.id)];
   }
-  async function catalog(signal) {
-    const seq = ++catalogRequest;
-    const items = await api('catalog', undefined, signal);
-    signal?.throwIfAborted();
-    if (seq === catalogRequest) {
-      library = items;
-      lastCheck = Date.now();
+  // The picker, media library and focus handler share one short-lived read.
+  // Closing a picker must not cancel a request another view still needs.
+  const freshness = 30000;
+  async function catalog(force = false) {
+    if (catalogRequest) return catalogRequest;
+    if (!force && Date.now() - lastCheck < freshness) return library;
+    const pending = api('catalog', undefined, AbortSignal.timeout(15000)).then(
+      (items) => {
+        if (catalogRequest === pending) {
+          library = items;
+          lastCheck = Date.now();
+        }
+        return library;
+      },
+    );
+    catalogRequest = pending;
+    try {
+      return await pending;
+    } finally {
+      if (catalogRequest === pending) catalogRequest = null;
     }
-    return library;
   }
   async function checkTeam(manual = false) {
     if (
@@ -122,12 +135,12 @@
       busy ||
       !publication ||
       checking ||
-      (!manual && (!revision || Date.now() - lastCheck < 30000))
+      (!manual && (!revision || Date.now() - lastCheck < freshness))
     )
       return;
     checking = true;
     try {
-      const rows = await catalog();
+      const rows = await catalog(manual);
       const row = rows.find((p) => p.id === publication?.id);
       if (manual && !row)
         throw Error(
@@ -190,7 +203,8 @@
       if (e.status === 409) {
         conflict = true;
         error = '';
-        await catalog().catch(() => {});
+        catalogRequest = null;
+        await catalog(true).catch(() => {});
       }
       if (e.status === 401 && !draftError) {
         if (draftPending) await flush().catch(() => {});
@@ -215,7 +229,8 @@
   function clearMember() {
     clearTimeout(draftTimer);
     draftId++;
-    catalogRequest++;
+    catalogRequest = null;
+    lastCheck = 0;
     library = history = [];
     user = publication = lastExport = revision = null;
     receipts.clear();
@@ -307,7 +322,7 @@
         linked ||
         library.find((p) => p.id === saved?.publication.id) ||
         [...library].sort((a, b) => a.title.localeCompare(b.title))[0];
-      await loadShared(target);
+      await loadShared(target, undefined, saved);
     } else {
       await open(composeIntroduction(example()), null, true);
       persist();
@@ -393,6 +408,7 @@
       member = user.id;
     draftPending = true;
     function enqueue() {
+      draftTimer = null;
       drafts = drafts
         .catch(() => {})
         .then(async () => {
@@ -706,7 +722,8 @@
       ? 'http://localhost:' + deskPort + '/desk'
       : null;
   async function flush() {
-    persist(true);
+    // A navigation with no edits shouldn't serialize a whole project again.
+    if (draftTimer || draftError || (!draftAt && !draftPending)) persist(true);
     await drafts;
     if (draftError && dirty)
       throw Error(
@@ -751,10 +768,10 @@
     await open(content, null, true);
     await flush();
   }
-  async function listProjects(signal) {
+  async function listProjects(signal, refresh = false) {
     let offline = false;
     const [items, local] = await Promise.all([
-      catalog(signal).catch((e) => {
+      catalog(refresh).catch((e) => {
         if (e.status === 401 || signal?.aborted) throw e;
         offline = true;
         return library;
@@ -772,48 +789,28 @@
           newer: !!team && row.revision !== team.revision,
         });
       }
-    const covers = local.filter(
-      (p) =>
-        p.dirty &&
-        p.cover &&
-        p.cover.source !== 'library' &&
-        !urls.has(p.cover.id),
-    );
-    await localUrls(
-      covers.map((p) => p.cover.id),
-      signal,
-    );
     return { projects: [...byId.values()], offline };
-  }
-  async function localUrls(ids, signal) {
-    const files = await localFiles(ids);
-    signal?.throwIfAborted();
-    for (const [id, blob] of files)
-      if (!urls.has(id)) urls.set(id, URL.createObjectURL(blob));
   }
   async function projectMedia(p, signal) {
     const cached = await projectDraft(user.id, p.id);
     signal?.throwIfAborted();
-    if (cached?.dirty) {
-      await localUrls(
-        cached.publication.assets
-          .filter((a) => a.source !== 'library' && !urls.has(a.id))
-          .map((a) => a.id),
-        signal,
-      );
-      return cached.publication.assets;
-    }
+    if (cached?.dirty) return cached.publication.assets;
     return (await loadDocument(p, signal, cached)).value.assets;
   }
-  async function loadShared(p, signal) {
-    const cached = await projectDraft(user.id, p.id);
+  async function loadShared(p, signal, active) {
+    const cached =
+      active?.publication.id === p.id
+        ? active
+        : await projectDraft(user.id, p.id);
     signal?.throwIfAborted();
     if (cached?.dirty) await openDraft(cached, signal);
     else {
       const data = await loadDocument(p, signal, cached);
       await open(data.value, data.revision, false, signal);
+      if (cached?.revision === data.revision) draftAt = cached.at;
     }
-    await flush();
+    if (!draftAt) await flush();
+    else if (active !== cached) await activateDraft(user.id, p.id);
   }
   async function openLatest() {
     await run(async () => {
@@ -879,6 +876,7 @@
       a.source === 'library'
         ? a.path
         : urls.get(a.id) || fileUrl(p.mediaProject || p.id, a.path),
+    localPreview: (id) => read('files', id),
     recent: library,
     dirty,
     revision,
@@ -911,7 +909,7 @@
 
 <svelte:document
   on:visibilitychange={() => {
-    if (document.hidden && draftPending) persist(true);
+    if (document.hidden && draftTimer) persist(true);
     if (!document.hidden) checkTeam();
   }}
 />

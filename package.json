@@ -12,6 +12,7 @@
     "test:integration": "node tests/integration.mjs",
     "build:desk": "node desktop/build.mjs",
     "test:desk": "node tests/desk.mjs",
+    "test:resources": "node tests/resources.mjs",
     "test:team": "node tests/team.mjs"
   },
   "dependencies": {

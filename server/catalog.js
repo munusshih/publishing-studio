@@ -12,7 +12,11 @@ export function blobId(bytes) {
 export const catalogPath = 'catalog.json';
 export const serialize = (value) => JSON.stringify(value) + '\n';
 
+// Repository snapshots are immutable. Reuse the hash lookup for the
+// preflight and the save, releasing it when the snapshot is discarded.
+const assetIndexes = new WeakMap();
 export function sharedAssets(state) {
+  if (assetIndexes.has(state)) return assetIndexes.get(state);
   const index = new Map();
   for (const e of state.entries) {
     const path = e.path.match(
@@ -20,6 +24,7 @@ export function sharedAssets(state) {
     );
     if (path && e.type === 'blob') index.set(path[1], e.sha);
   }
+  assetIndexes.set(state, index);
   return index;
 }
 
@@ -70,11 +75,11 @@ export async function saveProject(git, state, body, user, upload) {
       return items.find((item) => item.id === id);
     }
     git.checkRevision(state, path, revision);
-    const available = sharedAssets(state);
+
     const files = [];
     for (const name of paths) {
       if (exists.has(base + name)) continue;
-      let hash = available.get(name) || prepared.get(name);
+      let hash = sharedAssets(state).get(name) || prepared.get(name);
       if (!hash) {
         if (!uploaded.has(name))
           invalid(

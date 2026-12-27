@@ -9,7 +9,7 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 - Keep Social in the application repository and editable content in the private repository. Store text and parameters in JSON. Identify files by content hash and check revisions per project. A member's browser draft is personal until Save to Shared or an explicitly shared export.
 - Show the last editor for new shared revisions, provide a project link and let members check for updates. Never replace an active draft on focus. Keep a copy & open latest preserves the local edit as its own project. The team source, published snapshots, and personal drafts have separate lifetimes.
-- Check the compact catalog on project selection and on return, without polling. Use the exact cached revision when available. Keep Firebase limited to sign-in. A draft autosave writes one document plus lightweight metadata and a workspace pointer in one local transaction. Old full workspace records remain readable.
+- Share the compact catalog across project selection, the media library and window focus for 30 seconds. Refresh projects and Check for updates bypass that freshness window. There is no polling. Use the exact cached revision when available. Keep Firebase limited to sign-in. A draft autosave writes one document plus lightweight metadata and a workspace pointer in one local transaction. Old full workspace records remain readable.
 - The two-member browser regression uses 101 project rows, checks requests on startup and cached reload, simulates a stale write, and reopens both the newest team version and the independent recovered draft. Integration checks use an isolated content branch for real saves, media reuse and snapshot preservation.
 
 ## Inspector ownership
@@ -131,7 +131,10 @@ The Mac app can reopen a desk after restarting and reveal its active project usi
 
 ## Editor performance and recovery
 
-- The stage takes priority over the slide list. In large projects only visible thumbnails request media. Skip transient tiles during navigation and prepare at most two queued posters at a time. Hover and the selected slide can start immediately.
+- Avoid fetching every cover and rewriting unedited projects. With 101 project rows at 1280 × 840 in a Chrome test with HTTP caching disabled, one open requested 5 covers instead of 61. Four quick opens after page load made zero extra catalog requests. A clean 91-slide reload read one existing document and wrote none. The tests count requests and document operations, not time, bytes or total memory.
+- A disposable content branch test used three consecutive saves of a 91-slide project with text changes. The same server process made 7, 4 and 4 GitHub requests, previously 7 each. Each save still verified the remote branch. A cold start or another writer can require a new index.
+
+- The stage takes priority over the slide list. In every project, only visible media tiles request previews. The sidebar uses 216-pixel-wide canvases at the selected aspect ratio. Keep the main canvas and downloads at full resolution. Skip transient tiles during navigation and prepare at most two queued posters at a time. Hover and the selected slide can start immediately.
 - Keep decoded sources, the playhead and the paused state when changing crops, filters, borders or layer geometry. Refresh timing or sources when the underlying media or shot sequence changes. The Media panel creates its image and filter controls only when open.
 - Mac drafts keep an independent undo snapshot in memory. Copy changed slides and added assets before staging, and keep the existing synchronous recovery write and revision checks. A named version must preserve the exact prior file in `previous.json`.
 - In an isolated Chrome run with the 91-slide Motion studies project, median time from selection to playback ready across 20 nonconsecutive slide changes went from 141 ms to 113 ms. The slowest of those jumps went from 723 ms to 201 ms. A 32-step zoom edit remained paused. The full MP4 batch decoded successfully at 1080 by 1350 for all 91 slides. These timings describe the test machine and workload.

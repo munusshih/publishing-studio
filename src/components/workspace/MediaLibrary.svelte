@@ -1,4 +1,5 @@
 <script>
+  import { libraryPreview, previewSource } from '../../lib/library-preview.js';
   import { tick, onDestroy } from 'svelte';
   import { lightDismiss } from '../../lib/light-dismiss.js';
   let request;
@@ -184,8 +185,10 @@
     </p>{/if}
   <div class="results">
     {#each entries.slice(0, limit) as { a, p } (a.id)}
-      {@const src =
-        p.id === publication.id ? resolveAsset(a) : library.src(a, p)}
+      {@const preview =
+        p.id === publication.id
+          ? { src: resolveAsset(a) }
+          : previewSource(library, a, p)}
       {@const name = a.originalName || a.name || kind(a)}
       <button
         title={name + ' / ' + p.title}
@@ -194,11 +197,15 @@
         on:click={() => choose(a, p)}
       >
         {#if a.type === 'video/mp4'}<video
-            {src}
+            use:libraryPreview={preview}
             muted
             playsinline
             preload="metadata"
-          ></video>{:else}<img {src} alt="" loading="lazy" />{/if}
+          ></video>{:else}<img
+            use:libraryPreview={preview}
+            alt=""
+            decoding="async"
+          />{/if}
         <strong>
           {#if a.type === 'video/mp4'}<Play size={10} />{/if}
           {name}

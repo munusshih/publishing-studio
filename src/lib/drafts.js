@@ -52,6 +52,10 @@ export async function write(store, key, value) {
 export const projectDraft = (member, id) =>
   read('drafts', member + ':publication:' + id);
 
+export function activateDraft(member, id) {
+  return write('drafts', member + ':workspace', { id });
+}
+
 export async function workspaceDraft(member) {
   const saved = await read('drafts', member + ':workspace');
   return saved?.id ? projectDraft(member, saved.id) : saved;

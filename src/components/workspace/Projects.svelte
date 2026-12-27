@@ -1,6 +1,8 @@
 <script>
+  import { libraryPreview, previewSource } from '../../lib/library-preview.js';
   import { projectCover } from '../../lib/catalog.js';
   import { slideLimit } from '../../lib/publication.js';
+  import RefreshCw from 'lucide-svelte/icons/refresh-cw';
   import Users from 'lucide-svelte/icons/users';
   import ArrowUpRight from 'lucide-svelte/icons/arrow-up-right';
   import { tick, onDestroy } from 'svelte';
@@ -55,7 +57,7 @@
       error = 'This browser cannot save favorites.';
     }
   }
-  async function refresh() {
+  async function refresh(force = false) {
     request?.abort();
     const task = (request = new AbortController());
     loading = true;
@@ -63,7 +65,7 @@
     missing = 0;
     const timeout = setTimeout(() => task.abort(), 15000);
     try {
-      const list = await library.list(task.signal);
+      const list = await library.list(task.signal, force);
       if (request !== task || task.signal.aborted) return;
       projects = list.projects;
       if (list.offline) listError = 'Shared is unavailable.';
@@ -312,16 +314,15 @@
               <span class="cover">
                 {#if asset}
                   {#if asset.type === 'video/mp4'}<video
-                      src={library.src(asset, p)}
+                      use:libraryPreview={previewSource(library, asset, p)}
                       preload="metadata"
                       muted
                       playsinline
                     ></video>
                   {:else}<img
                       alt=""
-                      loading="lazy"
                       decoding="async"
-                      src={library.src(asset, p)}
+                      use:libraryPreview={previewSource(library, asset, p)}
                     />{/if}
                 {:else}<b>
                     {(p.slides?.[0]?.headline || p.title).slice(0, 2)}
@@ -378,7 +379,7 @@
             ? 'Couldn’t update projects.'
             : missing + ' unavailable. Check local files.'}<button
             class="quiet"
-            on:click={refresh}
+            on:click={() => refresh(true)}
           >
             Retry
           </button>
@@ -387,7 +388,16 @@
     </div>
     <footer>
       <span>
-        {#if library.local}<Monitor size={15} />{/if}{library.label}
+        {#if library.local}<Monitor size={15} />{library.label}
+        {:else}<button
+            class="other"
+            disabled={loading || !!pending}
+            on:click={() => refresh(true)}
+            aria-label="Refresh projects"
+            title="Check for new team projects"
+          >
+            <RefreshCw size={14} />Refresh
+          </button>{/if}
       </span>
       {#if library.importFile}<button
           disabled={!!pending}

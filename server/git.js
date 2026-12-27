@@ -1,4 +1,4 @@
-import { blobId } from './catalog.js';
+import { blobId, catalogPath } from './catalog.js';
 import { SignJWT } from 'jose';
 import { createPrivateKey } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -96,7 +96,10 @@ async function rawFile(path) {
 // cache for revision decisions. Hash raw bytes to avoid a second metadata call.
 export async function documentAt(path) {
   const bytes = Buffer.from(await (await rawFile(path)).arrayBuffer());
-  return { value: JSON.parse(bytes.toString()), revision: blobId(bytes) };
+  const revision = blobId(bytes);
+  const content = bytes.toString();
+  if (path === catalogPath) pinnedCatalog = { revision, content };
+  return { value: JSON.parse(content), revision };
 }
 
 // Only immutable assets pass through this bounded cache. Authorize each
@@ -105,7 +108,12 @@ const assets = new Map(),
   loading = new Map();
 let used = 0;
 export async function media(path) {
-  if (assets.has(path)) return assets.get(path);
+  if (assets.has(path)) {
+    const file = assets.get(path);
+    assets.delete(path);
+    assets.set(path, file);
+    return file;
+  }
   if (!loading.has(path)) {
     loading.set(
       path,
@@ -125,20 +133,46 @@ export async function media(path) {
   }
   return loading.get(path);
 }
-let previousHead;
+// Always verify the remote branch. Only reuse an index for the exact
+// commit observed by this request, even across concurrent member saves.
+let previousHead, pinnedCatalog;
+const reading = new Map();
+async function loadIndex(sha) {
+  const commit = await api(`/git/commits/${sha}`);
+  const tree = await api(`/git/trees/${commit.tree.sha}?recursive=1`);
+  if (tree.truncated) throw new Error('Repository listing truncated.');
+  const entries = tree.tree
+    .filter((e) => e.type === 'blob')
+    .map(({ path, sha, type }) => ({ path, sha, type }));
+  return (previousHead = { sha, tree: commit.tree.sha, entries });
+}
 export async function head() {
   const ref = await api(
     `/git/ref/heads/${import.meta.env.CONTENT_BRANCH || 'main'}`,
   );
-  if (previousHead?.sha === ref.object.sha) return previousHead;
-  const commit = await api(`/git/commits/${ref.object.sha}`),
-    tree = await api(`/git/trees/${commit.tree.sha}?recursive=1`);
-  if (tree.truncated) throw new Error('Repository listing truncated.');
-  return (previousHead = {
-    sha: ref.object.sha,
-    tree: commit.tree.sha,
-    entries: tree.tree,
-  });
+  const sha = ref.object.sha;
+  if (previousHead?.sha === sha) return previousHead;
+  if (!reading.has(sha))
+    reading.set(
+      sha,
+      loadIndex(sha).finally(() => reading.delete(sha)),
+    );
+  return reading.get(sha);
+}
+
+// Studio commits only add or replace blobs. Keep the old snapshot intact
+// for any other request that is still working against its parent commit.
+export function updatedIndex(state, entries) {
+  const changed = new Map(
+    entries.map(({ path, sha, content }) => [
+      path,
+      { type: 'blob', path, sha: sha ?? blobId(content) },
+    ]),
+  );
+  return [
+    ...state.entries.filter((e) => !changed.has(e.path)),
+    ...changed.values(),
+  ];
 }
 export async function bytes(sha) {
   const data = await api(`/git/blobs/${sha}`);
@@ -146,12 +180,14 @@ export async function bytes(sha) {
 }
 export async function read(state, path) {
   const entry = state.entries.find((e) => e.path === path);
-  return entry
-    ? {
-        value: JSON.parse((await bytes(entry.sha)).toString()),
-        revision: entry.sha,
-      }
-    : null;
+  if (!entry) return null;
+  const revision = entry.sha;
+  const content =
+    path === catalogPath && pinnedCatalog?.revision === revision
+      ? pinnedCatalog.content
+      : (await bytes(revision)).toString();
+  if (path === catalogPath) pinnedCatalog = { revision, content };
+  return { value: JSON.parse(content), revision };
 }
 export async function blob(data) {
   return (
@@ -193,5 +229,17 @@ export async function commit(state, files, message) {
     'PATCH',
     { sha: commit.sha, force: false },
   );
+  // Only after a successful fast-forward. A failed PATCH never seeds the cache.
+  previousHead = {
+    sha: commit.sha,
+    tree: tree.sha,
+    entries: updatedIndex(state, entries),
+  };
+  const catalog = entries.find((e) => e.path === catalogPath);
+  if (catalog?.content)
+    pinnedCatalog = {
+      revision: blobId(catalog.content),
+      content: catalog.content,
+    };
   return entries;
 }

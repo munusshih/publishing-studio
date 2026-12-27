@@ -125,7 +125,8 @@ try {
   const picker = page.getByRole('dialog', { name: 'Projects', exact: true });
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await picker.locator('[aria-current="page"]').waitFor();
-  await picker.getByText('Shared', { exact: true }).waitFor();
+  await picker.getByRole('button', { name: 'Team', exact: true }).waitFor();
+  await picker.getByRole('button', { name: 'Refresh projects' }).waitFor();
   await picker.getByLabel('Search projects').fill('no match');
   await picker.getByText('No matching projects').waitFor();
   await page.keyboard.press('Escape');

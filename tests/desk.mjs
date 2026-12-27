@@ -929,10 +929,16 @@ try {
     await saved();
     await page.waitForFunction(
       ([w, h]) => {
-        const nodes = document.querySelectorAll('.central canvas,.tile canvas');
+        const main = document.querySelector('.central canvas');
+        const tiles = document.querySelectorAll('.tile canvas');
         return (
-          nodes.length >= 2 &&
-          [...nodes].every((node) => node.width === w && node.height === h)
+          main?.width === w &&
+          main.height === h &&
+          tiles.length > 0 &&
+          [...tiles].every(
+            (node) =>
+              node.width === 216 && node.height === Math.round((216 * h) / w),
+          )
         );
       },
       [width, height],
