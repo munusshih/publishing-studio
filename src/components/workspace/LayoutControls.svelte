@@ -100,9 +100,10 @@
 
 {#if !movement || fields.length || cycle}
   <section aria-label={movement ? 'Layout movement' : 'Layout settings'}>
-    <header>
+    <header class="tool-heading">
       <h3>{movement ? 'Movement' : 'Arrangement'}</h3>
       <button
+        class="tool-action"
         aria-label={movement ? 'Reset movement' : 'Reset layout settings'}
         on:click={reset}
         disabled={!owned.some((key) => values[key] != null) &&
@@ -112,7 +113,7 @@
       </button>
     </header>
     {#if !movement && styles}
-      <label>
+      <label class="tool-field">
         {slide.layout === 'overlay' || slide.layout === 'inset'
           ? 'Layer order'
           : 'Style'}
@@ -144,7 +145,7 @@
     {#each fields as key (key)}
       {@const spec = specs[key]}
       {#if key === 'direction' && crossAxis}
-        <label>
+        <label class="tool-field">
           <span>
             <svelte:component
               this={directions[
@@ -165,7 +166,7 @@
         </label>
       {:else if spec.choices}
         {@const icon = directions[spec.choices[values[key] ?? spec.value]]}
-        <label>
+        <label class="tool-field">
           <span>
             {#if icon}<svelte:component
                 this={icon}
@@ -190,7 +191,7 @@
       {/if}
     {/each}
     {#if !movement && slide.layout === 'overlay'}
-      <label>
+      <label class="tool-field">
         Full-height artwork<input
           type="checkbox"
           checked={!!slide.fullHeight}
@@ -199,7 +200,7 @@
       </label>
     {/if}
     {#if movement && cycle}
-      <label>
+      <label class="tool-field">
         {slide.layout === 'rows'
           ? 'Cycle bottom images'
           : 'Cycle bottom right'}<input
@@ -227,45 +228,5 @@
   }
   section {
     padding: 0 0 2px;
-  }
-  header,
-  label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  header {
-    height: 28px;
-    margin: 0 0 7px;
-  }
-  h3 {
-    font: var(--heading);
-    margin: 0;
-  }
-  button {
-    font: var(--control);
-    padding: 5px 0;
-    border: none;
-    background: none;
-    color: var(--ink);
-  }
-  button:hover {
-    text-decoration: underline;
-  }
-  button:disabled {
-    color: #92958e;
-    text-decoration: none;
-    cursor: default;
-  }
-  label {
-    font: var(--control);
-    min-height: var(--control-height);
-    gap: 8px;
-  }
-  input[type='checkbox'] {
-    margin: 0;
-    width: 16px;
-    height: 16px;
-    accent-color: var(--ink);
   }
 </style>

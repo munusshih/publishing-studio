@@ -78,6 +78,39 @@ try {
   await saved();
   const before = state();
   assert.equal(before.publication.assets.length, 2);
+  // Compare roles across tools so a panel-specific rule cannot silently
+  // replace the shared selected state, action scale or disclosure affordance.
+  const appearance = (locator, ...keys) =>
+    locator.evaluate(
+      (el, props) => {
+        const css = getComputedStyle(el);
+        return props.map((key) => css[key]);
+      },
+      [
+        'fontSize',
+        'fontWeight',
+        'color',
+        'backgroundColor',
+        'boxShadow',
+        ...keys,
+      ],
+    );
+  const disclosure = async (name) => {
+    const row = page
+      .locator('.controls summary')
+      .filter({ hasText: name })
+      .first();
+    assert.ok(await row.locator('svg').isVisible());
+    return appearance(row, 'height');
+  };
+  const addStyle = await appearance(btn('Add material'), 'height');
+  const selectedStyle = await appearance(page.locator('.material.active'));
+  const cropStyle = await appearance(
+    page.locator('.fit [aria-pressed=true]'),
+    'height',
+    'borderColor',
+  );
+  const extraStyle = await disclosure('Fine-tune position');
   await btn('Layout').click();
   const selectLayout = (name, value) =>
     page.getByLabel(name, { exact: true }).selectOption(value);
@@ -187,7 +220,10 @@ try {
   await restorePaper();
   assert.equal(await solid.inputValue(), firstColor);
   await btn('Print background').click();
-  await btn('Adjust inks and crop').click();
+  await page
+    .locator('.controls summary')
+    .filter({ hasText: 'Adjust inks and crop' })
+    .click();
   await setValue('Background zoom', 156);
   const inks = () =>
     Promise.all([1, 2].map((i) => field('Background color ' + i).inputValue()));
@@ -198,7 +234,10 @@ try {
   await restorePaper();
   assert.deepEqual(await inks(), originalInks);
   await btn('Swap colors').click();
-  await btn('Adjust inks and crop').click();
+  await page
+    .locator('.controls summary')
+    .filter({ hasText: 'Adjust inks and crop' })
+    .click();
   await setValue('Background margin', 64);
   await btn('Layout').click();
   await setValue('Angle', 43);
@@ -233,6 +272,16 @@ try {
   await field('Motion title').fill('Opening');
   await field('Motion title').press('Enter');
   await saved();
+  assert.deepEqual(await appearance(btn('Add text'), 'height'), addStyle);
+  assert.deepEqual(
+    await appearance(page.locator('.controls .row.active')),
+    selectedStyle,
+  );
+  assert.deepEqual(
+    await appearance(btn('Text fill'), 'height', 'borderColor'),
+    cropStyle,
+  );
+  assert.deepEqual(await disclosure('Position'), extraStyle);
   assert.equal(state().publication.slides[0].layoutOptions.orbit.titleY, -460);
   await btn('Title at bottom').click();
   await saved();
@@ -735,7 +784,10 @@ try {
     .getByRole('group', { name: 'Print motion' })
     .getByText('Step', { exact: true })
     .click();
-  await btn('Adjust inks and crop').click();
+  await page
+    .locator('.controls summary')
+    .filter({ hasText: 'Adjust inks and crop' })
+    .click();
   await setValue('Background zoom', 162);
   await saved();
   await page.reload();
@@ -745,7 +797,10 @@ try {
     await btn('Print background').getAttribute('aria-pressed'),
     'true',
   );
-  await btn('Adjust inks and crop').click();
+  await page
+    .locator('.controls summary')
+    .filter({ hasText: 'Adjust inks and crop' })
+    .click();
   assert.equal(await field('Background zoom value').inputValue(), '162');
   assert.equal(await field('Screen size value').inputValue(), '19');
   assert.equal(await field('Ink coverage value').inputValue(), '89');
@@ -770,7 +825,10 @@ try {
   assert.equal(await btn('Mono').getAttribute('aria-pressed'), 'true');
   await btn('Gradient background').click();
   await page.getByLabel('Animate background').check();
-  await btn('Adjust colors and motion').click();
+  await page
+    .locator('.controls summary')
+    .filter({ hasText: 'Adjust colors and motion' })
+    .click();
   await setValue('Background cycles', 2);
   const gradient = await inks();
   await shuffle();
@@ -803,7 +861,10 @@ try {
     'true',
   );
   assert.ok(await page.getByLabel('Animate background').isChecked());
-  await btn('Adjust colors and motion').click();
+  await page
+    .locator('.controls summary')
+    .filter({ hasText: 'Adjust colors and motion' })
+    .click();
   assert.deepEqual(await inks(), shuffled);
   await btn('Halo background').click();
   await saved();
@@ -1020,6 +1081,8 @@ try {
   await btn('Media').click();
   await setValue('Corners', 17);
   await setValue('Border', 12);
+  await field('Border color hex').fill('#063DFF');
+  await field('Border color hex').press('Enter');
   await btn('Apply edges to all photos').click();
   await setValue('Rotation', -12);
   await btn('Add layer').click();
@@ -1044,6 +1107,7 @@ try {
   assert.equal(layered.layout, 'layers');
   assert.equal(layered.materials[1].rotation, -12);
   assert.equal(layered.materials[1].border, 12);
+  assert.equal(layered.materials[1].stroke, '#063dff');
   assert.equal(layered.materials[1].radius, 17);
   assert.equal(layered.materials.length, 3);
   assert.ok(layered.materials[0].layerSize < layered.materials[1].layerSize);

@@ -10,6 +10,13 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 - **Backdrop** holds background choices, crop, palettes and background motion. **Export** holds the slide's saved batch format and PNG frame, separate from a single download.
 - The control group also determines what Reset can change. Tests cover field ownership, preview and cancellation, text editing, per-slide output, export and reopening. A separate Chrome check used the four panels on all 91 slides of a project copy. Screenshots cover the desktop layout and phone widths. The shared editor uses mocked member storage during regression checks.
 
+### Inspector interaction rules
+
+- Use the same heading and trailing actions for each tool. Keep recurring actions such as Add, Apply to all and Reset beside the content they affect.
+- Use a segmented control for short exclusive choices, a preview grid for visual choices, and a list with a selection rail and the shared reorder handle for movable items. Show selection with shape or weight as well as color.
+- Use InspectorSection for extra controls that open in place. A right arrow leads to a different tool. Use Ink for editable color values and ValueSlider for numeric adjustments.
+- The hosted and Mac builds share the control states and sizing in `src/styles/inspector.css`. Keep only content-specific geometry in each panel. The desktop tests compare computed control styles across tools and exercise the expanded controls.
+
 ## Finding and reviewing individual studies
 
 - Give each study its own subject and image selection. Keep the existing 81 layout examples and ten reference compositions in their original order. Use a single live coding example. Preserve the previous version and keep all study data, source photos and clips on the Mac.

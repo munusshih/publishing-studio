@@ -33,7 +33,7 @@
   import TextPosition from './TextPosition.svelte';
   import TextList from './TextList.svelte';
   import TypeSequence from './TypeSequence.svelte';
-  import TypeSection from './TypeSection.svelte';
+  import InspectorSection from './InspectorSection.svelte';
   import ValueSlider from './ValueSlider.svelte';
   export let slide,
     publication,
@@ -174,6 +174,7 @@
 </script>
 
 <TextList
+  onAddTitle={standard && active && !hasTitle(slide) ? () => place(0) : null}
   {slide}
   {kinetic}
   {active}
@@ -191,27 +192,27 @@
 />
 
 {#if standard && (active === 'title' || !active)}
-  <div class="placements" role="group" aria-label="Title placement">
+  <div class="placements tool-field">
     <span>{hasTitle(slide) ? 'Title position' : 'Add title'}</span>
-    {#each placements as [label, y, icon]}
-      <button
-        aria-pressed={hasTitle(slide) && (o.titleY || 0) === y && !o.titleX}
-        on:click={() => place(y)}
-        aria-label={'Title at ' + label.toLowerCase()}
-        title={label}
-      >
-        <svelte:component this={icon} size={15} />{label}
-      </button>
-    {/each}
+    <div class="tool-choices" role="group" aria-label="Title placement">
+      {#each placements as [label, y, icon]}
+        <button
+          aria-pressed={hasTitle(slide) && (o.titleY || 0) === y && !o.titleX}
+          on:click={() => place(y)}
+          aria-label={'Title at ' + label.toLowerCase()}
+          title={label}
+        >
+          <svelte:component this={icon} size={15} />{label}
+        </button>
+      {/each}
+    </div>
   </div>
-{:else if standard && !hasTitle(slide)}
-  <button class="extra" on:click={() => place(0)}>+ Add title</button>
 {/if}
 
 {#if active && !mark}
   <section class="format" data-focus="true" aria-label={name + ' formatting'}>
     {#if active === 'caption' && caption}
-      <label>
+      <label class="tool-field">
         Photo
         <select
           aria-label="Photo for caption"
@@ -261,7 +262,7 @@
       </div>
     {/if}
   </section>
-  <TypeSection label="Position">
+  <InspectorSection label="Position">
     <TextPosition
       {name}
       x={free || card ? style.x : o[position + 'X']}
@@ -276,7 +277,7 @@
         onValue={(rotation) => patchStyle({ rotation })}
       />
     {/if}
-  </TypeSection>
+  </InspectorSection>
 {/if}
 
 <MarkControls
@@ -294,41 +295,17 @@
     padding: 12px 0;
     border-top: 1px solid var(--line);
   }
-  .placements,
-  label,
-  .placements button,
+  .placements {
+    container-type: inline-size;
+    margin-bottom: var(--row-gap);
+  }
+  .placements .tool-choices {
+    width: var(--field-width);
+  }
   .links {
     display: flex;
     align-items: center;
   }
-  label {
-    justify-content: space-between;
-    min-height: var(--control-height);
-  }
-  .placements {
-    gap: 3px;
-    margin: 10px 0 16px;
-  }
-
-  .placements span {
-    margin-right: auto;
-  }
-  .placements button {
-    gap: 4px;
-    padding: 0 7px;
-    min-height: 32px;
-    color: var(--ink);
-    font: var(--caption);
-    background: white;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-  .placements button:hover,
-  .placements button[aria-pressed='true'] {
-    background: var(--surface);
-    border-color: var(--ink);
-  }
-  .extra,
   .links button {
     color: var(--muted);
     font: var(--caption);
@@ -336,19 +313,16 @@
     border: 0;
     background: none;
   }
-  .extra {
-    margin-bottom: 10px;
-  }
+
   .links {
     gap: 16px;
     margin-top: 5px;
   }
-  .extra:hover,
   .links button:hover {
     color: var(--ink);
     text-decoration: underline;
   }
-  @media (max-width: 1200px) {
+  @container (max-width: 380px) {
     .placements button :global(svg) {
       display: none;
     }

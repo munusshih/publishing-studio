@@ -21,7 +21,7 @@
   }
 </script>
 
-<div class="screens" role="group" aria-label="Print screen">
+<div class="screens tool-previews" role="group" aria-label="Print screen">
   {#each Object.entries(printStyles) as [screen, name]}
     <button
       aria-pressed={(paper.screen ?? 'dots') === screen}
@@ -47,7 +47,7 @@
   onValue={(density) => edit({ density })}
 />
 {#if paper.animated}
-  <div class="moves" role="group" aria-label="Print motion">
+  <div class="moves tool-choices" role="group" aria-label="Print motion">
     {#each Object.entries(printMovements) as [movement, name]}
       <button
         aria-pressed={(paper.movement ?? 'drift') === movement}
@@ -65,43 +65,13 @@
 {/if}
 
 <style>
-  .screens,
-  .moves {
+  .screens {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px 8px;
     margin: 12px 0;
   }
-  button {
-    padding: 0;
-    border: 0;
-    background: none;
-    font: var(--caption);
-    color: var(--muted);
-  }
-  button:hover,
-  button[aria-pressed='true'] {
-    color: var(--ink);
-  }
-  canvas {
-    width: 100%;
-    display: block;
-    margin-bottom: 5px;
-    border-radius: 2px;
-  }
-  [aria-pressed='true'] canvas {
-    outline: 2px solid var(--ink);
-    outline-offset: 2px;
-  }
   .moves {
-    grid-template-columns: repeat(3, 1fr);
-    background: var(--wash, #eeefed);
-    padding: 3px;
-  }
-  .moves button {
-    padding: 5px;
-  }
-  .moves [aria-pressed='true'] {
-    background: white;
+    margin: 12px 0;
   }
 </style>

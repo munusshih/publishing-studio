@@ -1,4 +1,5 @@
 <script>
+  import InspectorSection from './InspectorSection.svelte';
   import Shuffle from 'lucide-svelte/icons/shuffle';
   import { sizeOf } from '../../lib/size.js';
   import { onDestroy, tick } from 'svelte';
@@ -358,7 +359,7 @@
   }}
   on:drop|preventDefault|stopPropagation={dropFile}
 >
-  <div class="summary" class:standalone>
+  <div class:summary={!standalone} class:tool-heading={standalone}>
     {#if standalone}<h3>Background</h3>{:else}
       <button
         class="toggle"
@@ -398,6 +399,7 @@
     {#if expanded}
       {#if trial}<button
           class="restore"
+          class:tool-action={standalone}
           type="button"
           aria-label="Restore original background"
           title="Restore the background from before shuffling"
@@ -408,6 +410,7 @@
         </button>{/if}
       <button
         class="shuffle"
+        class:tool-action={standalone}
         type="button"
         aria-label="Shuffle background"
         title={kind === 'media'
@@ -449,7 +452,7 @@
   {#if expanded}
     <div class="body">
       <div
-        class="grid"
+        class="grid tool-previews"
         class:composed={mediaLayout(slide) && slide.materials?.some(Boolean)}
       >
         {#each choices as [key, name, option] (key)}
@@ -558,7 +561,11 @@
       {#if busy}<p role="status">Preparing background…</p>{/if}
       {#if error}<p role="alert">{error}</p>{/if}
       {#if kind === 'media'}
-        <div class="effects" role="group" aria-label="Media treatment">
+        <div
+          class="effects tool-choices"
+          role="group"
+          aria-label="Media treatment"
+        >
           {#each effects as effect}
             <button
               aria-pressed={(paper.effect || 'original') ===
@@ -611,19 +618,14 @@
         />
       {/if}
       {#if !solid}
-        <button
-          class="more"
-          aria-expanded={advanced}
-          on:click={() => (advanced = !advanced)}
-        >
-          Adjust {print
-            ? 'inks and crop'
+        <InspectorSection
+          bind:open={advanced}
+          label={print
+            ? 'Adjust inks and crop'
             : media
-              ? 'crop'
-              : 'colors and ' + (moving ? 'motion' : 'angle')}
-          <ChevronDown size={14} />
-        </button>
-        {#if advanced}
+              ? 'Adjust crop'
+              : 'Adjust colors and ' + (moving ? 'motion' : 'angle')}
+        >
           {#if print}
             <button class="plain-photo" on:click={() => setEffect('original')}>
               Use unprinted photo
@@ -685,7 +687,7 @@
               />
             {/if}
           {/if}
-        {/if}
+        </InspectorSection>
       {/if}
     </div>
   {/if}
@@ -720,11 +722,9 @@
   .toggle,
   .stops,
   .stops label,
-  .more,
   .row,
   .label,
-  .pairs,
-  .effects {
+  .pairs {
     display: flex;
     align-items: center;
   }
@@ -732,26 +732,18 @@
     min-height: 50px;
     gap: 6px;
   }
-  .standalone {
-    min-height: 28px;
-    margin-bottom: 8px;
-  }
-  h3 {
-    font: var(--heading);
-    margin: 0 auto 0 0;
-  }
-  .shuffle,
-  .restore {
+  .summary .shuffle,
+  .summary .restore {
     height: 30px;
     flex-shrink: 0;
   }
-  .shuffle {
+  .summary .shuffle {
     border: 1px solid var(--edge);
     gap: 5px;
     font: var(--caption);
     padding: 0 8px;
   }
-  .restore {
+  .summary .restore {
     width: 28px;
   }
   .toggle {
@@ -847,14 +839,6 @@
     max-width: 116px;
     border-radius: 0;
   }
-  .paper-tile:hover {
-    background: none;
-  }
-  .paper-tile {
-    flex-direction: column;
-    gap: 5px;
-    font: var(--caption);
-  }
   .label {
     gap: 4px;
   }
@@ -868,14 +852,11 @@
     border-radius: 3px;
     position: relative;
   }
-  .paper-tile[aria-pressed='true'] .preview,
   .pair[aria-pressed='true'] i {
     outline: 1.5px solid var(--ink);
     outline-offset: 2px;
   }
-  .paper-tile[aria-pressed='true'] .label {
-    font-weight: 650;
-  }
+
   .pairs {
     gap: 8px;
     margin: 0 0 14px;
@@ -903,18 +884,12 @@
     display: inline;
     text-decoration: underline;
   }
-  .more,
   .stops {
     justify-content: space-between;
     width: 100%;
     height: 35px;
   }
-  .more {
-    border-top: 1px solid var(--line);
-    margin-top: 5px;
-    border-radius: 0;
-    font-weight: 500;
-  }
+
   .stops label {
     font:
       11px ui-monospace,
@@ -926,16 +901,6 @@
     height: 28px;
   }
   .effects {
-    gap: 3px;
     margin: 10px 0;
-  }
-  .effects button {
-    font-size: 12px;
-    padding: 6px 0;
-    flex: 1;
-  }
-  .effects button[aria-pressed='true'] {
-    color: white;
-    background: var(--ink);
   }
 </style>

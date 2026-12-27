@@ -169,7 +169,7 @@ const r = await build({
     },
   ],
 });
-const css = ['tokens', 'global']
+const css = ['tokens', 'global', 'inspector']
   .map((n) => fs.readFileSync(dir + '/src/styles/' + n + '.css', 'utf8'))
   .join('\n');
 const render = await build({ ...options, entryPoints: [here + '/render.js'] });

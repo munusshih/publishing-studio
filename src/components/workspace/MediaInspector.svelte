@@ -56,6 +56,7 @@
   export let onFiles;
   export let allowProject = true;
   export let index = 0;
+  import Ink from './Ink.svelte';
   import ValueSlider from './ValueSlider.svelte';
   import LayoutControls from './LayoutControls.svelte';
   import MarkControls from './MarkControls.svelte';
@@ -64,7 +65,7 @@
   import TypeControls from './TypeControls.svelte';
   import PhotoFilters from './PhotoFilters.svelte';
   import { photoFilters, thumbnail } from '../../lib/photo-filters.js';
-  import TypeSection from './TypeSection.svelte';
+  import InspectorSection from './InspectorSection.svelte';
   export let onType = () => {};
   let picker,
     root,
@@ -394,16 +395,16 @@
         </button>
       {:else}
         <div class="current-layout">
-          <h3 title={layoutHint(design)}>
-            <span class="family">
+          <header class="tool-heading">
+            <h3 title={layoutHint(design)}>
               <LayoutGlyph
                 family={familyOf(design.layout).root}
                 size={18}
               />{familyOf(design.layout).name}
-            </span>
+            </h3>
             <span class="layout-actions">
               <button
-                class="adjust"
+                class="tool-action"
                 aria-expanded={adjusting && panel === 'Layout'}
                 aria-label="Adjust layout"
                 on:click={() => {
@@ -416,7 +417,7 @@
                 Adjust
               </button>
               <button
-                class="adjust"
+                class="tool-action"
                 aria-expanded={panel === 'Motion'}
                 on:click={() =>
                   showTab(panel === 'Motion' ? 'Layout' : 'Motion')}
@@ -424,7 +425,7 @@
                 <Motion size={15} />Motion
               </button>
             </span>
-          </h3>
+          </header>
           {#if adjusting && panel === 'Layout'}
             <LayoutControls
               slide={design}
@@ -522,22 +523,24 @@
           </span>
         </h3>
       {:else if textOnly(design)}
-        <h3>
+        <header class="tool-heading">
+          <h3>
+            <button
+              class="tool-action"
+              aria-label="Text-only layouts"
+              aria-expanded={choosingType}
+              on:click={() => {
+                choosingType = !choosingType;
+                sequence = false;
+              }}
+            >
+              <LayoutGlyph family={design.layout} size={17} />{familyOf(
+                design.layout,
+              ).name}<ChevronDown size={14} />
+            </button>
+          </h3>
           <button
-            class="adjust"
-            aria-label="Text-only layouts"
-            aria-expanded={choosingType}
-            on:click={() => {
-              choosingType = !choosingType;
-              sequence = false;
-            }}
-          >
-            <LayoutGlyph family={design.layout} size={17} />{familyOf(
-              design.layout,
-            ).name}<ChevronDown size={14} />
-          </button>
-          <button
-            class="adjust"
+            class="tool-action"
             aria-expanded={sequence}
             on:click={() => {
               sequence = !sequence;
@@ -546,7 +549,7 @@
           >
             <Motion size={15} />Sequence
           </button>
-        </h3>
+        </header>
       {/if}
       {#if textOnly(design) && (choosingType || typePreview)}
         <TypePicker
@@ -578,7 +581,7 @@
           </section>
         {/if}
         {#if framed.length && !textOnly(slide)}
-          <TypeSection
+          <InspectorSection
             label={framed.length === 1 ? 'Frame label' : 'Frame labels'}
             bind:open={frameLabels}
           >
@@ -606,7 +609,7 @@
                   />
                 </label>
                 {#if item.frameLabel != null}<button
-                    class="plain"
+                    class="tool-action"
                     on:click={() => {
                       delete item.frameLabel;
                       update();
@@ -616,7 +619,7 @@
                   </button>{/if}
               </div>
             {/each}
-          </TypeSection>
+          </InspectorSection>
         {/if}
         <TypeControls
           {slide}
@@ -627,7 +630,7 @@
           onChange={update}
         />
         {#if !textOnly(slide)}
-          <TypeSection label="Text-only layouts" bind:open={choosingType}>
+          <InspectorSection label="Text-only layouts" bind:open={choosingType}>
             <TypePicker
               {slide}
               {publication}
@@ -636,32 +639,45 @@
               onPick={pickLayout}
               onPreview={startPreview}
             />
-          </TypeSection>
+          </InspectorSection>
         {/if}
       {/if}
     {/if}
     {#if textOnly(slide) && panel === 'Materials'}
-      <h3>Text only</h3>
-      <button class="words" on:click={() => showTab('Type')}>
-        <Type size={16} />Edit text cards
-      </button>
+      <h3 class="tool-heading">Text only</h3>
       <p class="hint">
-        Choose a photo layout to show media. Your existing media stays on this
-        slide.
+        Choose a photo layout to show media. Existing media stays on this slide.
       </p>
-      <button class="quiet words" on:click={() => showTab('Layout')}>
-        <LayoutGrid size={16} />Change layout
+      <button
+        class="route"
+        aria-label="Edit text cards"
+        on:click={() => showTab('Type')}
+      >
+        <Type size={16} />Edit text cards<span>Type</span><ArrowRight
+          size={15}
+        />
+      </button>
+      <button
+        class="route"
+        aria-label="Change layout"
+        on:click={() => showTab('Layout')}
+      >
+        <LayoutGrid size={16} />Change layout<span>Layout</span><ArrowRight
+          size={15}
+        />
       </button>
     {:else}
       <div class="section material-section" hidden={panel !== 'Materials'}>
-        <h3>
-          <span>{slide.layout === 'layers' ? 'Layers' : 'Media'}</span>
-          <small>
-            {filled} / {count}
-          </small>
+        <header class="tool-heading">
+          <h3>
+            <span>{slide.layout === 'layers' ? 'Layers' : 'Media'}</span>
+            <small>
+              {filled} / {count}
+            </small>
+          </h3>
           {#if (slide.layout === 'layers' || cycleStart(slide) >= 0) && items.length < 20 && index < items.length}
             <button
-              class="append"
+              class="tool-action"
               aria-label={slide.layout === 'layers'
                 ? 'Add layer'
                 : 'Add material'}
@@ -671,7 +687,7 @@
               {slide.layout === 'layers' ? 'Add layer' : 'Add'}
             </button>
           {/if}
-        </h3>
+        </header>
         {#if slide.layout === 'layers'}<p class="hint">
             Drag on the canvas to move. New layers start centered in front.
           </p>{/if}
@@ -695,7 +711,7 @@
             )}
             {#if i < count || asset || i === index}
               <div
-                class="material"
+                class="material tool-item"
                 data-row={i}
                 role="listitem"
                 draggable={!!asset}
@@ -778,7 +794,7 @@
         </div>
         <span class="sr-only" aria-live="polite">{announcement}</span>
 
-        <h3 class="material-title">
+        <h3 class="tool-heading subgroup">
           {site
             ? 'Website recording'
             : current
@@ -891,11 +907,11 @@
               </label>{/if}
           {/if}
           {#if slide.layout === 'layers'}
-            <h3 class="material-title">
-              Layer {index + 1}
+            <header class="tool-heading subgroup">
+              <h3>Layer {index + 1}</h3>
               {#if items.length < 20}
                 <button
-                  class="append"
+                  class="tool-action"
                   aria-label="Duplicate layer"
                   on:click={() => {
                     duplicateLayer(slide, index);
@@ -907,12 +923,12 @@
                 </button>
               {/if}
               <button
-                class="append"
+                class="tool-action"
                 on:click={() => edit({ layerX: 0, layerY: 0 })}
               >
                 Center
               </button>
-            </h3>
+            </header>
             <div class="position">
               <ValueSlider
                 spec={{ label: 'Layer size', min: 5, max: 160, unit: '%' }}
@@ -924,8 +940,7 @@
                 value={chosen.rotation ?? 0}
                 onValue={(rotation) => edit({ rotation })}
               />
-              <details class="fine">
-                <summary>Layer position</summary>
+              <InspectorSection label="Layer position">
                 {#each ['layerX', 'layerY'] as key}
                   <ValueSlider
                     spec={{
@@ -938,21 +953,24 @@
                     onValue={(v) => edit({ [key]: v })}
                   />
                 {/each}
-              </details>
+              </InspectorSection>
             </div>
           {/if}
-          <h3 class="material-title">
-            <span class="family"><Crop size={15} />Crop</span>
-            {#if (chosen.x ?? 0.5) !== 0.5 || (chosen.y ?? 0.5) !== 0.5 || (chosen.zoom ?? 1) !== 1}
-              <button
-                class="append"
-                on:click={() => edit({ x: 0.5, y: 0.5, zoom: 1 })}
-              >
-                Reset crop
-              </button>
-            {/if}
-          </h3>
-          <div class="fit segments">
+          <header class="tool-heading subgroup">
+            <h3>Crop</h3>
+            <button
+              aria-label="Reset crop"
+              title="Reset position and zoom"
+              disabled={(chosen.x ?? 0.5) === 0.5 &&
+                (chosen.y ?? 0.5) === 0.5 &&
+                (chosen.zoom ?? 1) === 1}
+              class="tool-action"
+              on:click={() => edit({ x: 0.5, y: 0.5, zoom: 1 })}
+            >
+              Reset
+            </button>
+          </header>
+          <div class="fit tool-choices" role="group" aria-label="Crop mode">
             {#each [[undefined, 'Auto'], ['contain', 'Fit'], ['cover', 'Fill']] as [fit, label]}
               <button
                 aria-pressed={chosen.fit === fit}
@@ -984,8 +1002,7 @@
               value={Math.round((chosen.zoom ?? 1) * 100)}
               onValue={(v) => edit({ zoom: v / 100 })}
             />
-            <details class="fine">
-              <summary>Fine-tune position<ChevronDown size={15} /></summary>
+            <InspectorSection label="Fine-tune position">
               {#each ['x', 'y'] as key}
                 <ValueSlider
                   spec={{
@@ -998,7 +1015,7 @@
                   onValue={(v) => edit({ [key]: v / 100 })}
                 />
               {/each}
-            </details>
+            </InspectorSection>
           </div>
           {#if photos.includes(chosen)}
             <PhotoFilters
@@ -1008,28 +1025,41 @@
               change={applyFilter}
             />
           {/if}
-          <h3 class="material-title">
-            <span class="family">
-              <span
-                class="edge-sample"
-                style:border-radius={Math.min(chosen.radius || 0, 50) + '%'}
-                style:border-color={chosen.stroke || '#222'}
-              ></span>Corners & border
-            </span>
-            {#if chosen.radius || chosen.border}
-              <button
-                class="append"
-                on:click={() =>
-                  edit({ radius: 0, border: 0, stroke: undefined })}
+          <header class="tool-heading subgroup">
+            <h3>Edges</h3>
+            <button
+              class="tool-action"
+              aria-label="Reset edges"
+              disabled={!chosen.radius && !chosen.border}
+              on:click={() => edit({ radius: 0, border: 0, stroke: undefined })}
+            >
+              Reset
+            </button>
+            {#if filled > 1}<button
+                class="tool-action"
+                aria-label="Apply edges to all photos"
+                title="Apply edges to all photos on this slide"
+                on:click={() => {
+                  for (const m of items)
+                    if (m)
+                      Object.assign(m, {
+                        radius: chosen.radius || 0,
+                        border: chosen.border || 0,
+                        stroke: chosen.stroke || '#ffffff',
+                      });
+                  update();
+                }}
               >
-                Reset edges
-              </button>
-            {/if}
-          </h3>
-          <div class="edges" role="group" aria-label="Edge presets">
+                Apply to all
+              </button>{/if}
+          </header>
+          <div
+            class="edges tool-choices"
+            role="group"
+            aria-label="Edge presets"
+          >
             {#each [[0, 0, 'Square'], [8, 0, 'Soft'], [24, 0, 'Round'], [6, 10, 'Outline']] as [radius, border, name]}
               <button
-                class="quiet"
                 aria-pressed={(chosen.radius || 0) === radius &&
                   (chosen.border || 0) === border}
                 on:click={() =>
@@ -1056,30 +1086,14 @@
                 edit({ border, stroke: chosen.stroke || '#171913' })}
             />
             {#if chosen.border}
-              <label>
-                Border color<input
-                  type="color"
-                  aria-label="Border color"
+              <div class="tool-field">
+                Border color <Ink
+                  name="Border color"
                   value={chosen.stroke || '#ffffff'}
-                  on:input={(e) => edit({ stroke: e.currentTarget.value })}
+                  onValue={(stroke) => edit({ stroke })}
                 />
-              </label>
+              </div>
             {/if}
-            {#if filled > 1}<button
-                class="quiet"
-                on:click={() => {
-                  for (const m of items)
-                    if (m)
-                      Object.assign(m, {
-                        radius: chosen.radius || 0,
-                        border: chosen.border || 0,
-                        stroke: chosen.stroke || '#ffffff',
-                      });
-                  update();
-                }}
-              >
-                Apply edges to all photos
-              </button>{/if}
           </div>
         {/if}
       </div>
@@ -1093,9 +1107,8 @@
     margin-bottom: 12px;
     border-bottom: 1px solid var(--line);
   }
-  .current-layout h3 {
+  .current-layout .tool-heading {
     margin: 0;
-    min-height: 32px;
   }
   .layout-actions {
     display: flex;
@@ -1131,48 +1144,10 @@
   .card-sequence {
     margin: 12px 0 18px;
   }
-  .frame-label button.plain {
-    font: var(--control);
-    border: 0;
-    background: none;
-    color: var(--ink);
-    padding: 6px;
-  }
-  .frame-label button.plain:hover {
-    text-decoration: underline;
-  }
   .frame-label + .frame-label {
     margin-top: 8px;
   }
 
-  .words {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    width: 100%;
-    height: 34px;
-    margin-top: 10px;
-    font: var(--control);
-  }
-  .adjust[aria-expanded='true'] {
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-  .adjust {
-    border-radius: 4px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: none;
-    border: 0;
-    color: var(--ink);
-    font: var(--control);
-    padding: 7px 4px;
-  }
-  .adjust:hover {
-    background: var(--surface);
-  }
   .current-layout :global(section) {
     margin-top: 10px;
   }
@@ -1198,30 +1173,16 @@
   }
   .inspector {
     scroll-margin-top: calc(var(--bar) + var(--alert-height));
-    --control: 400 13px/18px var(--font);
-    --heading: 600 14px/22px var(--font);
-    --caption: 400 12px/17px var(--font);
-    --field-width: 60%;
-    --field-height: 34px;
-    --control-height: 46px;
-    --selected: var(--ink);
-    --tint: var(--surface);
-    font: var(--control);
   }
   .section {
     padding: 0 0 10px;
   }
-  h3 {
+  .section > h3:not(.tool-heading) {
     margin: 0 0 11px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     font: var(--heading);
-  }
-  small {
-    color: #6c7069;
-    font: var(--caption);
-    font-weight: 400;
   }
   .text-layout {
     border: 0;
@@ -1243,29 +1204,7 @@
   .source:hover {
     background: var(--tint);
   }
-  .inspector :global(select:not(:where(dialog *))) {
-    appearance: none;
-    width: var(--field-width);
-    height: var(--field-height);
-    flex: none;
-    border: 1px solid var(--line);
-    background: var(--paper)
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23575b54' stroke-width='1.5' d='m4 6 4 4 4-4'/%3E%3C/svg%3E")
-      no-repeat right 9px center;
-    font: var(--control);
-    color: var(--ink);
-    border-radius: var(--radius);
-    padding: 0 28px 0 10px;
-    min-width: 0;
-    text-overflow: ellipsis;
-  }
-  .inspector :global(select:not(:where(dialog *)):hover) {
-    border-color: #adb1a9;
-  }
-  .inspector :global(.segments button) {
-    font: var(--control);
-    height: var(--field-height);
-  }
+
   .frame-label,
   .frame-label label {
     display: flex;
@@ -1305,13 +1244,7 @@
   }
 
   .material {
-    display: flex;
-    align-items: center;
-    border-radius: var(--radius);
-    border: 1px solid var(--edge);
     overflow: hidden;
-    padding-right: 4px;
-    min-width: 0;
   }
   .material.unused:not(.active) {
     color: #757873;
@@ -1356,9 +1289,7 @@
   }
   .family,
   .site-source,
-  .record,
-  .fit button,
-  .fine summary {
+  .record {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1377,19 +1308,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .fine summary {
-    font: var(--control);
-    color: var(--muted);
-    min-height: 38px;
-    justify-content: space-between;
-    cursor: pointer;
-  }
-  .fine summary::before {
-    display: none;
-  }
-  .fine[open] summary :global(svg) {
-    transform: rotate(180deg);
   }
   .actions {
     display: flex;
@@ -1496,28 +1414,12 @@
     padding: 0;
     margin-bottom: 5px;
   }
-  .material-title {
-    border-top: 1px solid var(--line);
-    margin-top: 18px;
-    padding-top: 16px;
-  }
+
   .material {
     user-select: none;
     cursor: grab;
     position: relative;
     border-color: transparent;
-  }
-  .material:hover {
-    background: var(--surface);
-  }
-  .material.active {
-    background: var(--surface);
-    border-color: transparent;
-    border-radius: 3px;
-  }
-  .material:focus-within {
-    outline: 1px solid #6d8370;
-    outline-offset: 0;
   }
   .material .source {
     padding-left: 1px;
@@ -1535,45 +1437,12 @@
   .material > button:last-child {
     color: #696e64;
   }
-  .material-section h3 {
-    justify-content: flex-start;
-    gap: 9px;
-    margin-bottom: 8px;
-    min-height: 28px;
-  }
-  .append {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 5px 0 5px 7px;
-    color: var(--ink);
-    background: none;
-    font: var(--control);
-    border: 0;
-  }
-  .append:hover {
-    text-decoration: underline;
-  }
   .edges {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-    margin: 0 0 10px;
+    margin-bottom: 10px;
   }
-  .edges button {
-    display: grid;
-    gap: 6px;
-    justify-items: center;
-    padding: 8px 0;
-    font: var(--caption);
-    min-width: 0;
-    border: 1px solid var(--line);
-    color: var(--ink);
-  }
-  .edges button[aria-pressed='true'] {
-    border-color: var(--ink);
-    background: var(--surface);
+  .edges button[aria-pressed] {
+    flex-direction: column;
+    padding: 6px 0;
   }
   .edge-icon {
     width: 23px;
@@ -1584,22 +1453,7 @@
     background: none;
     border: 2px solid currentColor;
   }
-  .edge-sample {
-    width: 17px;
-    height: 15px;
-    border: 2px solid;
-    outline: 1px solid var(--line);
-  }
   .fit {
-    grid-template-columns: repeat(3, 1fr);
     margin: 0 0 10px;
-  }
-
-  input[type='checkbox'] {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--selected);
-    cursor: pointer;
-    margin: 0;
   }
 </style>

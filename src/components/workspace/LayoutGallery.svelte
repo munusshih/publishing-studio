@@ -271,15 +271,19 @@
 </script>
 
 {#if show}
-  {#if !lettering}<div class="bar">
-      <strong>
+  {#if !lettering}<header class="tool-heading">
+      <h3>
         {all ? 'Layouts' : count ? 'Suggested layouts' : 'Choose a layout'}
-      </strong>
-      <button aria-expanded={all} on:click={() => (all = !all)}>
+      </h3>
+      <button
+        class="tool-action"
+        aria-expanded={all}
+        on:click={() => (all = !all)}
+      >
         {all ? 'Show fewer' : 'All layouts'}
         <ChevronDown size={15} />
       </button>
-    </div>
+    </header>
   {/if}
   {#if all && !lettering}
     <select class="category" aria-label="Layout category" bind:value={category}>
@@ -291,7 +295,7 @@
   {#each groups.filter(([name]) => lettering || !all || !category || category === name) as [name, ids] (name)}
     {#if name && !lettering && (!all || !category)}<h4>{name}</h4>{/if}
     <div
-      class="grid"
+      class="grid tool-previews"
       class:single={count === 1}
       class:words={name === typeSection[0]}
     >
@@ -362,42 +366,12 @@
     font: var(--control);
     margin: 0 0 16px;
   }
-  .bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin: 10px 0;
-  }
-  .bar strong {
-    font: var(--heading);
-  }
-  .bar button {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: #545750;
-    background: white;
-    border: 0;
-    padding: 8px 2px;
-    font: var(--control);
-  }
-  .bar button[aria-expanded='true'] :global(svg) {
-    transform: rotate(180deg);
-  }
-  .card :is(canvas, .icon) {
-    outline: 1px solid var(--preview-edge);
-    outline-offset: -1px;
-  }
-  .bar button:hover {
-    color: var(--ink);
-    text-decoration: underline;
-  }
   .icon {
     height: 55px;
     display: grid;
     place-items: center;
     background: var(--surface);
-    margin-bottom: 6px;
+    width: 100%;
   }
   .single .icon {
     height: auto;
@@ -427,16 +401,7 @@
     gap: 4px;
     white-space: nowrap;
   }
-  .card {
-    border: none;
-    align-self: start;
-    padding: 0;
-    font: var(--caption);
-    background: #fff;
-    color: var(--ink);
-    border-radius: 0;
-    min-width: 0;
-  }
+
   .label {
     display: flex;
     justify-content: center;
@@ -447,24 +412,6 @@
   }
   .label :global(svg) {
     flex: none;
-  }
-  .card:hover :is(canvas, .icon) {
-    outline: 1px solid #555;
-    outline-offset: 1px;
-  }
-  .card[aria-pressed='true'] :is(canvas, .icon) {
-    outline: 2px solid var(--ink);
-    outline-offset: 1px;
-  }
-  .card[aria-pressed='true'] span {
-    font-weight: 600;
-  }
-  canvas {
-    display: block;
-    margin-bottom: 6px;
-    width: 100%;
-    height: auto;
-    border-radius: 0;
   }
   canvas:not(.ready) {
     background: #eff0ec;

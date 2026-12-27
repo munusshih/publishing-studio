@@ -15,7 +15,7 @@
   import Gauge from 'lucide-svelte/icons/gauge';
   import Star from 'lucide-svelte/icons/star';
   import LayoutControls from './LayoutControls.svelte';
-  import { ChevronDown } from 'lucide-svelte';
+  import InspectorSection from './InspectorSection.svelte';
   export let slide,
     publication,
     time,
@@ -90,9 +90,9 @@
 </script>
 
 <div class="timing">
-  <h3>Playback</h3>
+  <h3 class="tool-heading">Playback</h3>
   {#if looping && !textOnly(slide) && hasCurve}
-    <label>
+    <label class="tool-field">
       Hold each pose
       <input
         type="checkbox"
@@ -126,7 +126,7 @@
     />
   {/if}
   {#if motionReady}
-    <label>
+    <label class="tool-field">
       <span class="axis">
         <Curve
           shape={!hasCurve &&
@@ -158,7 +158,7 @@
     </p>
   {/if}
   {#if slide.motion === 'freeze'}
-    <label class="still">
+    <label class="still tool-field">
       Frame
       <input
         type="range"
@@ -175,7 +175,7 @@
       <output>{(slide.poster ?? 0).toFixed(2)} s</output>
     </label>
   {:else}
-    <label>
+    <label class="tool-field">
       <span class="axis"><Timer size={16} />Duration</span><select
         aria-label="Slide duration"
         value={durationOf(slide)}
@@ -194,7 +194,7 @@
   {/if}
   {#if motionReady}
     {#if slide.motion !== 'freeze'}
-      <label>
+      <label class="tool-field">
         <span class="axis"><Gauge size={16} />Speed</span>
         <select
           aria-label="Animation speed"
@@ -216,7 +216,7 @@
         </p>{/if}
     {/if}
     {#if slide.motion === 'steps'}
-      <label>
+      <label class="tool-field">
         Frame rate
         <select
           aria-label="Frame rate"
@@ -232,10 +232,9 @@
         </select>
       </label>
     {/if}
-    <details class="advanced">
-      <summary>More timing options <ChevronDown size={15} /></summary>
+    <InspectorSection label="More timing options">
       {#if canTimeTransition}
-        <label>
+        <label class="tool-field">
           Transition
           <select
             aria-label="Transition time"
@@ -255,7 +254,7 @@
         </label>
       {/if}
       {#if looping && slide.motion !== 'freeze'}
-        <label>
+        <label class="tool-field">
           Repeats
           <select
             aria-label="Sequence repeats"
@@ -286,7 +285,7 @@
           </button>
         {/each}
       </div>
-    </details>
+    </InspectorSection>
   {/if}
   {#if !textOnly(slide)}<LayoutControls
       movement
@@ -298,14 +297,12 @@
 
 {#if !textOnly(slide) && looping && shots.length > 1 && slide.motion !== 'freeze' && !(isCarousel(slide) && slide.motion === 'linear')}
   {@const chosen = selected.material}
-  <details class="advanced">
-    <summary>
-      Shot timing <span>
-        {chosen.hero ? 'Hero / ' : ''}{(chosen.hold || 1) *
-          (chosen.hero ? 2 : 1)}×
-      </span><ChevronDown size={15} />
-    </summary>
-    <label>
+  <InspectorSection label="Shot timing">
+    <span slot="detail">
+      {chosen.hero ? 'Hero / ' : ''}{(chosen.hold || 1) *
+        (chosen.hero ? 2 : 1)}×
+    </span>
+    <label class="tool-field">
       Media
       <select
         aria-label="Shot"
@@ -325,7 +322,7 @@
         {/each}
       </select>
     </label>
-    <label>
+    <label class="tool-field">
       Hold time
       <select
         value={chosen.hold || 1}
@@ -336,7 +333,7 @@
           </option>{/each}
       </select>
     </label>
-    <label>
+    <label class="tool-field">
       <span class="axis"><Star size={15} />Hero shot</span><input
         type="checkbox"
         checked={!!chosen.hero}
@@ -348,7 +345,7 @@
         ? 'Hero doubles the hold time and brings the photo forward.'
         : 'Hero doubles the hold time for this shot.'}
     </p>
-  </details>
+  </InspectorSection>
 {/if}
 
 <style>
@@ -361,21 +358,12 @@
     font: var(--caption);
     font-variant-numeric: tabular-nums;
   }
-  h3 {
-    font: var(--heading);
-    line-height: 28px;
-    margin: 0 0 7px;
-  }
+
   h4 {
     font: var(--heading);
     margin: 12px 0 8px;
   }
-  label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: var(--control-height);
-  }
+
   .axis {
     display: inline-flex;
     align-items: center;
@@ -389,45 +377,9 @@
     font: var(--caption);
     color: #595c55;
   }
-  .advanced {
-    margin: 8px 0 0;
-    border-block: 1px solid var(--line);
-  }
-  .advanced summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .timing:has(.advanced) :global(section) {
-    border-top: 0;
-    padding-top: 0;
-  }
   .timing :global(section) {
-    margin-top: 14px;
-    padding-top: 14px;
-    border-top: 1px solid var(--line);
+    margin: var(--group-gap) 0;
   }
-  .timing:has(.advanced):not(:has(section)) + .advanced {
-    margin-top: 0;
-    border-top: 0;
-  }
-  .advanced summary span {
-    margin-left: auto;
-    margin-right: 8px;
-  }
-  input[type='checkbox'] {
-    accent-color: var(--ink);
-    width: 16px;
-    height: 16px;
-    margin: 0;
-  }
-  .advanced summary::before {
-    display: none;
-  }
-  .advanced[open] summary :global(svg) {
-    transform: rotate(180deg);
-  }
-
   .presets {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -444,12 +396,5 @@
     display: block;
     margin-top: 4px;
     font: var(--caption);
-  }
-  .advanced summary {
-    cursor: pointer;
-    font: var(--control);
-    padding: 0 2px 0 0;
-    min-height: var(--control-height);
-    color: var(--muted);
   }
 </style>

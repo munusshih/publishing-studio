@@ -27,7 +27,7 @@
     onPick={(typeface) => onPatch({ typeface })}
   />
   <slot />
-  <div class="stroke">
+  <div class="tool-field">
     Color
     <Ink
       name={name + ' color'}
@@ -35,10 +35,9 @@
       onValue={(ink) => onPatch({ ink })}
     />
   </div>
-  <div class="modes" role="group" aria-label={name + ' treatment'}>
+  <div class="modes tool-choices" role="group" aria-label={name + ' treatment'}>
     {#each choices as [id, label]}
       <button
-        class:active={mode === id}
         aria-pressed={mode === id}
         aria-label={name + ' ' + label.toLowerCase()}
         title={id === 'alternate'
@@ -63,7 +62,7 @@
       onValue={(weight) => onPatch({ weight })}
     />
     {#if mode === 'both'}
-      <div class="stroke">
+      <div class="tool-field">
         Stroke color <Ink
           name={name + ' stroke color'}
           value={stroke}
@@ -71,7 +70,7 @@
         />
       </div>
     {:else if mode === 'alternate'}
-      <div class="stroke">
+      <div class="tool-field">
         Outline color <Ink
           name={name + ' outline color'}
           value={value.edge || value.ink}
@@ -80,7 +79,7 @@
       </div>
       {#if value.weight || value.edge}
         <button
-          class="restore"
+          class="tool-action"
           on:click={() => onPatch({ weight: undefined, edge: undefined })}
         >
           Reset mixed style
@@ -95,44 +94,9 @@
     container-type: inline-size;
     font: var(--control);
   }
-  .stroke,
-  .modes,
-  button {
-    display: flex;
-    align-items: center;
-  }
-  .stroke {
-    min-height: var(--control-height);
-    justify-content: space-between;
-  }
 
   .modes {
-    gap: 2px;
     margin: 5px 0 4px;
-    background: var(--surface);
-    padding: 3px;
-    min-height: 36px;
-    border-radius: var(--radius);
-  }
-  button {
-    font: var(--caption);
-    border-radius: var(--radius);
-    border: 1px solid transparent;
-    background: none;
-    color: var(--ink);
-    gap: 5px;
-    padding: 0 3px;
-    min-width: 0;
-    height: 30px;
-    flex: 1;
-    justify-content: center;
-  }
-  button.active {
-    border-color: var(--edge);
-    background: var(--paper);
-  }
-  button:hover {
-    background: var(--paper);
   }
   button span:first-child {
     font:
@@ -151,15 +115,6 @@
   .both {
     -webkit-text-stroke: 1px var(--ink);
     color: #898989;
-  }
-  .restore {
-    margin-top: 5px;
-    color: var(--muted);
-    padding: 0;
-    height: 24px;
-  }
-  .restore:hover {
-    text-decoration: underline;
   }
   @container (max-width:285px) {
     .modes button span {

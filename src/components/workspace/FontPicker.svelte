@@ -306,10 +306,10 @@
 </script>
 
 <svelte:window on:resize={position} />
-<div class="face">
+<div class="tool-field">
   <span>{template && target === 'font' ? 'Typeface' : 'Font'}</span>
   <button
-    class="trigger"
+    class="trigger tool-select"
     class:missing
     bind:this={trigger}
     aria-label={name}
@@ -318,7 +318,7 @@
     aria-haspopup="dialog"
     on:click={reveal}
   >
-    <span>{fontName(value, template)}</span><ChevronDown size={14} />
+    <span>{fontName(value, template)}</span>
   </button>
 </div>
 {#if missing}<p class="warning" role="alert">
@@ -496,7 +496,6 @@
 </div>
 
 <style>
-  .face,
   .trigger,
   .picker button,
   .search,
@@ -505,12 +504,6 @@
     display: flex;
     align-items: center;
   }
-  .face {
-    justify-content: space-between;
-    min-height: var(--control-height);
-    font: var(--control);
-  }
-  .trigger,
   .picker button {
     background: none;
     color: inherit;
@@ -521,18 +514,9 @@
     min-width: 0;
   }
   .trigger {
-    font: var(--control);
-    border-radius: var(--radius);
-    gap: 6px;
-    justify-content: space-between;
-    width: var(--field-width);
-    height: 34px;
+    cursor: pointer;
     text-align: left;
-    padding: 0 9px;
-    background: var(--surface);
-    color: var(--ink);
   }
-  .trigger:hover,
   .picker .icon:hover,
   .picker .connect:hover {
     background: var(--edge);
@@ -543,7 +527,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .trigger :global(svg),
   .search :global(svg) {
     flex-shrink: 0;
   }

@@ -1,4 +1,5 @@
 <script>
+  import Ink from './Ink.svelte';
   import Eye from 'lucide-svelte/icons/eye';
   import EyeOff from 'lucide-svelte/icons/eye-off';
   import {
@@ -15,7 +16,7 @@
     setOptions,
   } from '../../lib/layout-options.js';
   import ValueSlider from './ValueSlider.svelte';
-  import TypeSection from './TypeSection.svelte';
+  import InspectorSection from './InspectorSection.svelte';
   import Lettering from './Lettering.svelte';
   import TypeMotion from './TypeMotion.svelte';
   import TextPosition from './TextPosition.svelte';
@@ -45,7 +46,7 @@
 </script>
 
 {#if keys.length}
-  <TypeSection
+  <InspectorSection
     label={group}
     bind:open
     onClose={() => {
@@ -55,7 +56,7 @@
     <section aria-label={group} data-focus={!!selection}>
       {#if shape}
         {@const shown = visibleMark(o, key, source, index)}
-        <label>
+        <label class="tool-field">
           Show {name.toLowerCase()}
           <input
             type="checkbox"
@@ -95,14 +96,13 @@
         {#if shapes.includes(key)}
           {@const color =
             key === 'band' ? slide.lettering?.band?.ink || base : style.ink}
-          <label>
-            {name} color<input
-              type="color"
-              aria-label={name + ' color'}
+          <div class="tool-field">
+            {name} color<Ink
+              name={name + ' color'}
               value={color}
-              on:input={(e) => patch({ ink: e.currentTarget.value })}
+              onValue={(ink) => patch({ ink })}
             />
-          </label>
+          </div>
           {#if key === 'band'}
             {@const spec = controlsFor.ticker.band}
             <ValueSlider
@@ -121,7 +121,9 @@
               onValue={(titleY) => set({ titleY })}
             />
           {:else if key === 'rule'}
-            {#if ['poster', 'splitType'].includes(slide.layout)}<label>
+            {#if ['poster', 'splitType'].includes(slide.layout)}<label
+                class="tool-field"
+              >
                 Progress indicator<input
                   type="checkbox"
                   checked={!o.indicator}
@@ -177,13 +179,12 @@
           />{/if}
       {/if}
     </section>
-  </TypeSection>
+  </InspectorSection>
 {/if}
 
 <style>
   .marks,
   .marks div,
-  label,
   .edit,
   button {
     display: flex;
@@ -227,9 +228,5 @@
     text-overflow: ellipsis;
     padding: 0 6px;
     display: block;
-  }
-  label {
-    font: var(--control);
-    justify-content: space-between;
   }
 </style>

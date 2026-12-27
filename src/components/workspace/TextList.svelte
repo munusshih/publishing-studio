@@ -13,6 +13,7 @@
   import { hasTitle } from '../../lib/choreography.js';
   import { optionsOf } from '../../lib/layout-options.js';
   import { cardLimit, layerLimit } from '../../lib/kinetic.js';
+  export let onAddTitle = null;
   export let slide,
     active,
     onChange,
@@ -152,11 +153,16 @@
   }
 </script>
 
-<header>
+<header class="tool-heading">
   <h3>Text</h3>
+  {#if onAddTitle}
+    <button class="tool-action" aria-label="Add title" on:click={onAddTitle}>
+      <Plus size={14} />Title
+    </button>
+  {/if}
   {#if kinetic}
     <button
-      class="quiet"
+      class="tool-action"
       aria-label="Add card"
       disabled={cards.length >= cardLimit}
       on:click={() => add(true)}
@@ -165,13 +171,13 @@
     </button>
   {/if}
   <button
-    class="quiet"
+    class="tool-action"
     aria-label="Add text"
     title="Add a separate text layer"
     disabled={layers.length >= layerLimit}
     on:click={() => add(false)}
   >
-    <Plus size={14} />{kinetic ? 'Layer' : 'Add text'}
+    <Plus size={14} />{kinetic || onAddTitle ? 'Layer' : 'Add text'}
   </button>
 </header>
 {#if rows.length}
@@ -185,7 +191,7 @@
     {#each rows as row (row.key)}
       {@const count = row.kind === 'card' ? cards.length : layers.length}
       <div
-        class="row"
+        class="row tool-item"
         data-item={row.key}
         data-reorder={row.kind}
         data-row={row.kind ? row.i : undefined}
@@ -250,28 +256,11 @@
 {/if}
 
 <style>
-  header,
-  .row,
-  button,
+  .row button,
   .tools,
   .icon {
     display: flex;
     align-items: center;
-  }
-  header {
-    gap: 7px;
-    margin: 0 0 12px;
-  }
-  h3 {
-    font: var(--heading);
-    margin: 0 auto 0 0;
-  }
-  header button {
-    font: var(--control);
-    gap: 5px;
-    height: 32px;
-    padding: 0 9px;
-    border-radius: var(--radius);
   }
   .list {
     position: relative;
@@ -285,23 +274,15 @@
     scroll-padding-top: 36px;
   }
   .row {
-    border-radius: var(--radius);
-    padding: 0 3px;
     min-height: 36px;
   }
   .row[data-item='cards'] {
     position: sticky;
     z-index: 1;
     top: 0;
+  }
+  .row[data-item='cards']:not(.active, :hover) {
     background: var(--paper);
-  }
-  .row[data-item='cards']:is(:hover, .active),
-  .row:hover,
-  .active {
-    background: var(--surface);
-  }
-  .active {
-    box-shadow: inset 2px 0 var(--ink);
   }
   .row button {
     font: var(--control);

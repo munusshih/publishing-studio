@@ -17,20 +17,20 @@
     change;
 </script>
 
-<div class="heading">
+<header class="tool-heading subgroup">
   <h3>Filter</h3>
   {#if multiple}
     <button
-      class="apply"
+      class="tool-action"
       aria-label="Apply filter to all photos on this slide"
       title="Apply filter to all photos on this slide"
       on:click={() => change(look, true)}
     >
-      Apply all
+      Apply to all
     </button>
   {/if}
-</div>
-<div class="looks" role="group" aria-label="Photo filter">
+</header>
+<div class="looks tool-previews" role="group" aria-label="Photo filter">
   {#each Object.entries(photoFilters) as [key, [name, filter]]}
     <button
       aria-label={name}
@@ -81,33 +81,6 @@
 </div>
 
 <style>
-  .heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin: 16px 0 8px;
-  }
-  h3 {
-    margin: 0;
-    font: var(--heading);
-  }
-  button {
-    background: none;
-    border: 0;
-    color: var(--muted);
-    font: var(--caption);
-    white-space: nowrap;
-    padding: 0;
-  }
-  button:hover,
-  .looks button[aria-pressed='true'] {
-    color: var(--ink);
-  }
-  .apply {
-    padding: 4px 0;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
   .looks {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -119,11 +92,6 @@
     width: 100%;
     aspect-ratio: 1.12;
     object-fit: cover;
-    margin: 0 0 7px;
-    border-radius: 2px;
-  }
-  .looks button[aria-pressed='true'] :is(img, canvas, svg) {
-    outline: 2px solid var(--ink);
-    outline-offset: 2px;
+    height: auto;
   }
 </style>

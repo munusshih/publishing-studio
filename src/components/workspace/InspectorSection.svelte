@@ -11,7 +11,9 @@
     if (!e.currentTarget.open) onClose();
   }}
 >
-  <summary>{label}<ChevronDown size={15} /></summary>
+  <summary>
+    {label}<span><slot name="detail" /></span><ChevronDown size={15} />
+  </summary>
   {#if open}
     <div><slot /></div>
   {/if}
@@ -27,7 +29,15 @@
     color: var(--ink);
     min-height: 44px;
     padding: 0;
-    font: var(--control);
+    font: var(--control, 400 13px/18px var(--font));
+  }
+  summary:hover {
+    background: var(--surface);
+  }
+  summary span {
+    margin-left: auto;
+    color: var(--muted);
+    font: var(--caption, inherit);
   }
   summary:before {
     display: none;
@@ -39,6 +49,6 @@
     transform: rotate(180deg);
   }
   div {
-    padding-bottom: 14px;
+    padding-bottom: 12px;
   }
 </style>
