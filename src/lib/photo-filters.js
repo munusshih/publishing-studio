@@ -3,6 +3,7 @@
 export const photoFilters = {
   original: ['Original', 'none'],
   mono: ['B&W', 'grayscale(1)'],
+  shade: ['Shade', 'brightness(.48)'],
   ink: ['Ink', 'grayscale(1) contrast(1.35)'],
   soft: ['Soft', 'saturate(.55) contrast(.93)'],
   warm: ['Warm', 'sepia(.48)'],
@@ -122,6 +123,10 @@ export function tint(data, look, width = data.length / 4) {
       data[i] = c[0];
       data[i + 1] = c[1];
       data[i + 2] = c[2];
+    } else if (look === 'shade') {
+      data[i] = r * 0.48;
+      data[i + 1] = g * 0.48;
+      data[i + 2] = b * 0.48;
     } else if (copy) {
       const x = (i / 4) % width;
       data[i] = copy[i - 4 * Math.min(x, offset)];

@@ -1082,7 +1082,10 @@ try {
   await btn('Create').click();
   await page.locator('.tile').nth(80).waitFor();
   await saved();
-  await page.getByLabel('Jump to slide').selectOption('80');
+  await btn('Jump to slide').click();
+  const findSlide = page.getByRole('searchbox', { name: 'Search slides' });
+  await findSlide.fill('81');
+  await findSlide.press('Enter');
   await page.waitForURL(/#81$/);
   await page.reload();
   await saved();
@@ -1102,7 +1105,12 @@ try {
   await saved();
   await page.reload();
   await saved();
-  assert.equal(await page.getByLabel('Jump to slide').inputValue(), '79');
+  assert.equal((await btn('Jump to slide').innerText()).trim(), '80');
+  await btn('Jump to slide').click();
+  await findSlide.fill('zzzzzzz');
+  await page.getByText('No matching slides').waitFor();
+  await findSlide.press('Escape');
+  await findSlide.waitFor({ state: 'hidden' });
   await page.waitForFunction(
     () =>
       document

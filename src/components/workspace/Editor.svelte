@@ -1,4 +1,5 @@
 <script>
+  import SlideFinder from './SlideFinder.svelte';
   import CanvasSize from './CanvasSize.svelte';
   import { formats, sizeOf, sameSize } from '../../lib/size.js';
   import SaveMenu from './SaveMenu.svelte';
@@ -310,7 +311,7 @@
   $: if (rail && !hideLeft && windowWidth) revealSlide(rail, selected);
   async function revealSlide(parent, index) {
     await tick();
-    if (parent !== rail || selected !== index || hideLeft) return;
+    if (!parent || parent !== rail || selected !== index || hideLeft) return;
     const row = parent.querySelector('[data-slide="' + index + '"]');
     if (!row) return;
     const r = row.getBoundingClientRect(),
@@ -588,27 +589,13 @@
         >
           <div class="rail-title">
             {#if publication.slides.length > 20 && !all}
-              <select
-                class="jump"
-                aria-label="Jump to slide"
-                title="Jump to slide"
-                value={selected}
-                on:change={(event) => {
-                  go(Number(event.currentTarget.value));
-                  event.currentTarget.blur();
-                }}
-              >
-                {#each publication.slides as item, i}
-                  <option value={i}>
-                    {two(i + 1)}{i === selected && windowWidth <= 1150
-                      ? ''
-                      : ' ' +
-                        (layouts[item.layout]?.name ||
-                          item.headline ||
-                          'Slide')}
-                  </option>
-                {/each}
-              </select>
+              <SlideFinder
+                slides={publication.slides}
+                on:close={() => revealSlide(rail, selected)}
+                {selected}
+                {go}
+                {pause}
+              />
             {:else}
               <b>Slides</b>
             {/if}
@@ -1055,30 +1042,6 @@
     height: 60px;
     padding: 0 1px 0 32px;
   }
-  .jump {
-    flex: 1;
-    min-width: 0;
-    background: white;
-    border: 0;
-    color: inherit;
-    font: inherit;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-    text-overflow: ellipsis;
-    height: 30px;
-    margin-right: 5px;
-    padding: 0;
-  }
-  @media (max-width: 1150px) {
-    .rail-title .jump {
-      width: 44px;
-      flex: none;
-      margin: 0;
-      font-size: 12px;
-      text-overflow: clip;
-    }
-  }
   .rail-title b {
     font-weight: 600;
   }
@@ -1271,8 +1234,11 @@
     }
     .stage {
       order: 1;
-      height: min(63dvh, calc((100vw - 24px) / var(--ratio) + 64px));
+      height: min(48dvh, calc((100vw - 24px) / var(--ratio) + 64px));
       padding: 14px 12px 0;
+    }
+    main.hideRight .stage {
+      height: min(68dvh, calc((100vw - 24px) / var(--ratio) + 64px));
     }
     .central {
       width: min(100cqw, calc((100cqh - 50px) * var(--ratio)));

@@ -2,6 +2,14 @@
 
 The [original brief](project-brief.md) is preserved verbatim and defines the product scope. This document records subsequent user decisions and the actual implementation status. A small prototype does not fulfill the original initial-version requirements.
 
+## Finding and reviewing individual studies
+
+- Give each study its own subject and image selection. Keep the existing 81 layout examples and ten reference compositions in their original order. Use a single live coding example. Preserve the previous version and keep all study data, source photos and clips on the Mac.
+- For projects over 20 slides, open search from the slide number. Match slide numbers, subjects, layout names, editable text and captions without loading any media. Enter opens the first match. Escape returns to the current slide. Keep the selected thumbnail in view after dismissal or a jump.
+- On phones, leave room for the active tool below the stage. Hide the inspector for a larger preview. Show crop and fit before filters and edges. Shade darkens an image for light text and keeps its original colours and alpha channel available.
+- A 91-slide rehearsal with source credits exceeded the shared editor’s 200,000-character limit. Allow up to 1,000,000 characters of publication data in Mac projects. The shared limit and the limits on file uploads are unchanged.
+- Verified search, reordering, dismissal, reload and publication size checks in the Mac and unit regressions. Reviewed the editor at widths of 390, 895, 1050 and 1440 pixels. The Mac review movie has 91 labelled chapters of ten seconds each.
+
 ## Stationary lettering and shared controls
 
 - Media and Text use the same grip. Drag a row or focus its grip and press Up or Down. Inserting a layer or a card at a new position carries its styling and selects the moved item. Fixed fields and card order stay separate from free layers.
@@ -64,7 +72,7 @@ The second edit of Motion studies keeps 20 favorites, changes the styling on eig
 
 Review each selectable layout in the existing local project, one editable ten-second slide per layout, including the styles inside each group. The picker now contains 66 groups with 81 distinct choices. The legacy project text template is separate. Twenty new choices cover five image and type compositions, five paths, five graphic cuts and five moving grids. The Grid group includes the moving variant. Photo edit is the default for new sequences. Cuts and Pan remain available. Reveal uses a rectangular window and Gatefold. The stepped wipe advances across aligned photographs. Drum uses a continuous projected arc with depth testing.
 
-The Mac editor supports up to 100 slides. Shared projects retain their 20-slide limit. For longer projects, the slide column shows the layout name and a jump menu. Small thumbnails render near the viewport and sample the transition. Navigation keeps the selected slide visible on reload. A short URL continues to require the same Mac session. Keep review media and saved projects outside the code repository and production builds. Use saved versions for the original and reviewed slides.
+The Mac editor supports up to 100 slides. Shared projects retain their 20-slide limit. For longer projects, the slide column shows the layout name and a searchable slide list. Small thumbnails render near the viewport and sample the transition. Navigation keeps the selected slide visible on reload. A short URL continues to require the same Mac session. Keep review media and saved projects outside the code repository and production builds. Use saved versions for the original and reviewed slides.
 
 The Text panel uses one searchable font menu for templates, layers, titles, captions, details and text cards. Search by family or style, expand a family for styles, and filter by project, favorites, recent choices, open-source families or installed fonts. Hover or use arrow keys to preview the active text without editing the project or its history. Enter or click to apply. Escape cancels. Favorites and the last eight selections stay in this browser. The collection filter lasts for the editor session.
 

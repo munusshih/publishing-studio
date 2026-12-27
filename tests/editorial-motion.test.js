@@ -76,6 +76,12 @@ test('Revised motion patterns can be switched back, rendered in any ratio and fr
     }
   }
 });
+test('Shade preserves colour and alpha while keeping white type legible', () => {
+  const rgba = new Uint8ClampedArray([255, 150, 100, 187]);
+  tint(rgba, 'shade');
+  assert.deepEqual([...rgba], [122, 72, 48, 187]);
+});
+
 test('B&W preserves alpha and the filter stays with the photo slot', () => {
   const rgba = new Uint8ClampedArray([210, 71, 38, 167]);
   tint(rgba, 'mono');

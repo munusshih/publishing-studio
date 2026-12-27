@@ -19,6 +19,24 @@ import {
   layouts,
 } from '../src/lib/layouts.js';
 import { materialAt } from '../src/lib/canvas-edit.js';
+test('Mac projects can retain source credits for a large photo library', () => {
+  const doc = socialProject('Photo studies', 20);
+  doc.assets = Array.from({ length: 500 }, (_, i) => {
+    const id = i.toString(16).padStart(64, '0');
+    return {
+      id,
+      path: 'assets/' + id + '.jpg',
+      type: 'image/jpeg',
+      originalName: 'Island.jpg',
+      attribution: 'a'.repeat(240),
+    };
+  });
+  validateDesk(doc);
+  assert.throws(() => validate(doc), /too large/);
+  doc.assets[0].attribution = 'a'.repeat(1_000_000);
+  assert.throws(() => validateDesk(doc), /too large/);
+});
+
 const photos = (n) =>
   Array.from({ length: n }, (_, i) => ({ assetId: String(i), fit: 'cover' }));
 

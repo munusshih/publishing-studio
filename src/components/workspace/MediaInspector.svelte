@@ -539,6 +539,7 @@
                 />
                 <button
                   class="source"
+                  title={asset?.originalName || asset?.name}
                   aria-label={'Select material ' + (i + 1)}
                   aria-pressed={i === index}
                   on:click={() => select(i)}
@@ -784,6 +785,65 @@
               </details>
             </div>
           {/if}
+          <h3 class="material-title">
+            <span class="family"><Crop size={15} />Crop</span>
+            {#if (chosen.x ?? 0.5) !== 0.5 || (chosen.y ?? 0.5) !== 0.5 || (chosen.zoom ?? 1) !== 1}
+              <button
+                class="append"
+                on:click={() => edit({ x: 0.5, y: 0.5, zoom: 1 })}
+              >
+                Reset crop
+              </button>
+            {/if}
+          </h3>
+          <div class="fit segments">
+            {#each [[undefined, 'Auto'], ['contain', 'Fit'], ['cover', 'Fill']] as [fit, label]}
+              <button
+                aria-pressed={chosen.fit === fit}
+                on:click={() => edit({ fit })}
+              >
+                {#if !fit}<Crop size={15} />{:else if fit === 'contain'}<Scan
+                    size={15}
+                  />{:else}<Maximize size={15} />{/if}
+                {label}
+              </button>
+            {/each}
+          </div>
+
+          <div class="position">
+            {#if chosen.fit === 'contain'}<label>
+                Extend edges<input
+                  type="checkbox"
+                  checked={chosen.extend || false}
+                  on:change={(e) => edit({ extend: e.currentTarget.checked })}
+                />
+              </label>{/if}
+            <PositionPicker
+              x={(chosen.x ?? 0.5) * 100}
+              y={(chosen.y ?? 0.5) * 100}
+              onChange={(x, y) => edit({ x: x / 100, y: y / 100 })}
+            />
+            <ValueSlider
+              spec={{ label: 'Zoom', min: 100, max: 200, unit: '%' }}
+              value={Math.round((chosen.zoom ?? 1) * 100)}
+              onValue={(v) => edit({ zoom: v / 100 })}
+            />
+            <details class="fine">
+              <summary>Fine-tune position<ChevronDown size={15} /></summary>
+              {#each ['x', 'y'] as key}
+                <ValueSlider
+                  spec={{
+                    label: key === 'x' ? 'Horizontal' : 'Vertical',
+                    min: 0,
+                    max: 100,
+                    unit: '%',
+                  }}
+                  value={Math.round((chosen[key] ?? 0.5) * 100)}
+                  onValue={(v) => edit({ [key]: v / 100 })}
+                />
+              {/each}
+            </details>
+          </div>
           {#if photos.includes(chosen)}
             <PhotoFilters
               src={resolveAsset(current)}
@@ -864,65 +924,6 @@
               >
                 Apply edges to all photos
               </button>{/if}
-          </div>
-          <h3 class="material-title">
-            <span class="family"><Crop size={15} />Crop</span>
-            {#if (chosen.x ?? 0.5) !== 0.5 || (chosen.y ?? 0.5) !== 0.5 || (chosen.zoom ?? 1) !== 1}
-              <button
-                class="append"
-                on:click={() => edit({ x: 0.5, y: 0.5, zoom: 1 })}
-              >
-                Reset crop
-              </button>
-            {/if}
-          </h3>
-          <div class="fit segments">
-            {#each [[undefined, 'Auto'], ['contain', 'Fit'], ['cover', 'Fill']] as [fit, label]}
-              <button
-                aria-pressed={chosen.fit === fit}
-                on:click={() => edit({ fit })}
-              >
-                {#if !fit}<Crop size={15} />{:else if fit === 'contain'}<Scan
-                    size={15}
-                  />{:else}<Maximize size={15} />{/if}
-                {label}
-              </button>
-            {/each}
-          </div>
-
-          <div class="position">
-            {#if chosen.fit === 'contain'}<label>
-                Extend edges<input
-                  type="checkbox"
-                  checked={chosen.extend || false}
-                  on:change={(e) => edit({ extend: e.currentTarget.checked })}
-                />
-              </label>{/if}
-            <PositionPicker
-              x={(chosen.x ?? 0.5) * 100}
-              y={(chosen.y ?? 0.5) * 100}
-              onChange={(x, y) => edit({ x: x / 100, y: y / 100 })}
-            />
-            <ValueSlider
-              spec={{ label: 'Zoom', min: 100, max: 200, unit: '%' }}
-              value={Math.round((chosen.zoom ?? 1) * 100)}
-              onValue={(v) => edit({ zoom: v / 100 })}
-            />
-            <details class="fine">
-              <summary>Fine-tune position<ChevronDown size={15} /></summary>
-              {#each ['x', 'y'] as key}
-                <ValueSlider
-                  spec={{
-                    label: key === 'x' ? 'Horizontal' : 'Vertical',
-                    min: 0,
-                    max: 100,
-                    unit: '%',
-                  }}
-                  value={Math.round((chosen[key] ?? 0.5) * 100)}
-                  onValue={(v) => edit({ [key]: v / 100 })}
-                />
-              {/each}
-            </details>
           </div>
         {/if}
       </div>

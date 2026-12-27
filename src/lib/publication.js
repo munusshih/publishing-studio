@@ -160,7 +160,9 @@ export function validate(p, maxSlides = 20) {
     p.slides.length > maxSlides
   )
     throw new Error('Use between 1 and ' + maxSlides + ' slides.');
-  if (!Array.isArray(p.assets) || JSON.stringify(p).length > 200000)
+  // Keep the per-slide allowance for larger, photo-heavy Mac projects.
+  const maxChars = maxSlides === deskLimit ? 1_000_000 : 200_000;
+  if (!Array.isArray(p.assets) || JSON.stringify(p).length > maxChars)
     throw new Error('Publication is too large.');
   for (const a of p.assets) {
     if (a.website) {
