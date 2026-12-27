@@ -246,8 +246,9 @@
         {:else if !connected}Waiting for the project to open.
         {:else if local}Every edit saves automatically. Save a version to come
           back to this point later.
-        {:else if library.newer}Open the latest version to see the team’s
-          changes. Any local edits will stay in a separate draft.
+        {:else if library.newer}{library.dirty
+            ? 'Review changes to combine edits in your browser, or keep a separate copy.'
+            : 'Open the latest version to see the team’s changes.'}
         {:else if shared}Signed-in team members can edit this project. The link
           opens the current slide.
         {:else if library.revision}Your edits autosave in this browser. Save to

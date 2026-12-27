@@ -4,6 +4,10 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 ## Asynchronous team editing
 
+- Support [reviewing overlapping edits](collaboration.md) without opening a separate editor. Compare the local draft and current Shared project with their exact common revision. Combine independent object properties and ordering by stable IDs. Ask about competing text, deletion versus editing and incompatible orders. Keep a recovered browser copy when resolving conflicts. Save to Shared remains explicit.
+- Store one baseline with the first unsent edit per shared revision. Check the lightweight local draft row before writing so another tab can keep its own version. Applying a review is one guarded IndexedDB transaction. A further team save still requires another review. Legacy drafts without a baseline keep the copy-and-open path.
+- The merge tests cover identity, insertions, deletion, independent typography and media changes, declined uploads, validation limits and successive reviews. Browser coverage includes rollback when storage fills, cancellation, a late third write, reload, simultaneous tabs and request counts.
+
 - Let any authorized member start a post, upload materials and hand it to another member for further edits. Share stays beside the save status. Save to Shared keeps Copy link in reach. Projects filters Team and My drafts locally. A shared post with pending edits belongs in both lists, with a label explaining the difference.
 - A two-member check with separate signed test sessions and a disposable private content branch exercised two uploads, a link to the current slide, reordering, one additional upload and reopening the latest revision. The second save sent just the new file. No Firebase traffic was observed during these authenticated steps. The Google sign-in popup is outside this test.
 

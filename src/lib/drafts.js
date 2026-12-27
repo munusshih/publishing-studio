@@ -73,20 +73,42 @@ function storeDraft(store, member, value, active = true) {
   if (active) store.put({ id }, member + ':workspace');
 }
 
-// One structured clone of the document, a small picker row, and a pointer.
-// No version upgrade required for existing databases or unsent legacy drafts.
-export async function writeDraft(member, value) {
+// The baseline is written once per shared revision, atomically with its
+// first edit. Reading a draft or listing projects never reads the baseline.
+const baseKey = (member, id) => member + ':base:' + id;
+export async function draftBase(member, id, revision) {
+  const saved = await read('drafts', baseKey(member, id));
+  return saved?.revision === revision ? JSON.parse(saved.json) : null;
+}
+
+export class DraftConflict extends Error {}
+export async function writeDraft(member, value, base, expectedAt) {
   const db = await database();
+  const id = value.publication.id;
   return new Promise((resolve, reject) => {
     const tx = db.transaction('drafts', 'readwrite');
+    const store = tx.objectStore('drafts');
     tx.oncomplete = resolve;
     tx.onabort = () => reject(tx.error);
-    try {
-      storeDraft(tx.objectStore('drafts'), member, value);
-    } catch (error) {
-      tx.abort();
-      reject(error);
-    }
+    // Check only the tiny row. A stale tab must not replace another tab's
+    // unsent edits, including when updating its own clean cache after a save.
+    const row = store.get(member + ':row:' + id);
+    row.onsuccess = () => {
+      const current = row.result;
+      if (current?.dirty && current.at !== expectedAt) {
+        reject(new DraftConflict('Another tab changed this draft.'));
+        return;
+      }
+      try {
+        storeDraft(store, member, value);
+        if (!value.dirty) store.delete(baseKey(member, id));
+        else if (base && base.revision === value.revision)
+          store.put(base, baseKey(member, id));
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    };
   });
 }
 
@@ -137,11 +159,16 @@ export async function recoverLegacyDraft(member, old, latest) {
   return forkDraft(member, old, latest);
 }
 
-// Save a conflicting edit separately and switch to the latest shared copy
-// in one transaction. A later local edit cancels both operations.
-export async function forkDraft(member, old, latest) {
+// Switch to Shared or rebase a reviewed draft. The backup, replacement and
+// new baseline either all commit or all remain unchanged.
+export async function forkDraft(member, old, latest, merge) {
   const original = old.publication;
-  if (!old.dirty || original.id !== latest.id) return false;
+  if (
+    !old.dirty ||
+    original.id !== latest.id ||
+    (merge && merge.publication.id !== original.id)
+  )
+    return false;
   const db = await database();
   const prefix = member + ':publication:',
     project = prefix + original.id,
@@ -152,7 +179,12 @@ export async function forkDraft(member, old, latest) {
     title: original.title.slice(0, 65) + ' (recovered)',
   };
   const { revision, ...publication } = latest;
-  const clean = { publication, revision, at: Date.now(), dirty: false };
+  const replacement = {
+    publication: merge?.publication ?? publication,
+    revision,
+    at: Math.max(Date.now(), (old.at || 0) + 1),
+    dirty: merge?.dirty ?? false,
+  };
   return new Promise((resolve, reject) => {
     const tx = db.transaction('drafts', 'readwrite'),
       store = tx.objectStore('drafts');
@@ -171,30 +203,42 @@ export async function forkDraft(member, old, latest) {
       )
         return;
       try {
+        if (!merge || merge.backup)
+          storeDraft(
+            store,
+            member,
+            {
+              ...old,
+              publication: copy,
+              revision: null,
+              mediaProject: old.mediaProject || original.id,
+            },
+            false,
+          );
         storeDraft(
           store,
           member,
-          {
-            ...old,
-            publication: copy,
-            revision: null,
-            mediaProject: old.mediaProject || original.id,
-          },
-          false,
-        );
-        storeDraft(
-          store,
-          member,
-          clean,
+          replacement,
           !!current || active.result?.id === original.id,
         );
-      } catch {
+        const key = baseKey(member, original.id);
+        if (replacement.dirty)
+          store.put({ revision, json: JSON.stringify(publication) }, key);
+        else store.delete(key);
+      } catch (error) {
+        reject(error);
         tx.abort();
         return;
       }
       kept = true;
     };
-    tx.oncomplete = () => resolve(kept);
-    tx.onabort = () => reject(tx.error);
+    tx.oncomplete = () => resolve(kept && replacement.at);
+    tx.onabort = () =>
+      reject(
+        tx.error ||
+          Error(
+            'The browser could not save the draft. Your previous edits are still here.',
+          ),
+      );
   });
 }

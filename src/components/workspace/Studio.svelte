@@ -18,6 +18,7 @@
   import { applyAppearance, applyTheme } from '../../lib/appearance.js';
   import ExportDialog from './ExportDialog.svelte';
   import Dialog from './Dialog.svelte';
+  import MergeDialog from './MergeDialog.svelte';
   import Carousel from './Carousel.svelte';
   import AssetLibrary from './AssetLibrary.svelte';
   import ArtworkInspector from './ArtworkInspector.svelte';
@@ -39,6 +40,8 @@
     workspaceDraft,
     projectDraft,
     writeDraft,
+    draftBase,
+    DraftConflict,
     forkDraft,
     write,
     localFiles,
@@ -92,6 +95,9 @@
     draftPending = false,
     draftAt = null,
     draftId = 0,
+    baseline,
+    review,
+    otherTab = false,
     sharing = false;
   let mediaProject,
     draftTimer,
@@ -233,7 +239,7 @@
     catalogRequest = null;
     lastCheck = 0;
     library = history = [];
-    user = publication = lastExport = revision = null;
+    user = publication = lastExport = revision = baseline = review = null;
     receipts.clear();
     for (const url of urls.values()) URL.revokeObjectURL(url);
     urls.clear();
@@ -310,6 +316,7 @@
         undefined,
         saved.mediaProject,
       );
+      draftAt = saved.at;
       error =
         'Shared is unavailable. Showing your browser copy. Check for updates before sharing.';
       return;
@@ -377,13 +384,19 @@
     slot = 0;
     artworkId = null;
     const requested =
-      publication?.id === content.id
-        ? selected + 1
+      publication &&
+      (publication.id === content.id || publication.id === originId)
+        ? content.slides.findIndex(
+            (s) => s.id === publication.slides[selected]?.id,
+          ) + 1
         : publication
           ? 0
           : Number(location.hash.slice(1));
     publication = content;
     revision = rev;
+    baseline =
+      rev && !isDirty ? { revision: rev, json: JSON.stringify(content) } : null;
+    otherTab = false;
     selected =
       Number.isInteger(requested) &&
       requested > 0 &&
@@ -414,20 +427,33 @@
         .catch(() => {})
         .then(async () => {
           if (id !== draftId) return;
-          const at = Date.now();
-          await writeDraft(member, {
-            publication,
-            revision,
-            dirty,
-            at,
-            mediaProject,
-          });
-          if (id !== draftId) return;
+          const at = Math.max(Date.now(), (draftAt || 0) + 1),
+            session = opened,
+            first = dirty && baseline;
+          await writeDraft(
+            member,
+            {
+              publication,
+              revision,
+              dirty,
+              at,
+              mediaProject,
+            },
+            first,
+            draftAt,
+          );
+          if (session !== opened) return;
           draftAt = at;
+          if (first && first === baseline) baseline = null;
+          if (id !== draftId) return;
+          otherTab = false;
           draftError = false;
         })
-        .catch(() => {
-          if (id === draftId) draftError = true;
+        .catch((e) => {
+          if (id === draftId) {
+            otherTab = e instanceof DraftConflict;
+            draftError = true;
+          }
         })
         .finally(() => {
           if (id === draftId) draftPending = false;
@@ -563,7 +589,8 @@
     mediaProject = source.id;
     remember(result.project || summary(source, revision, user.name));
     projectAddress(source.id, revision, selected);
-    dirty = JSON.stringify(source) !== JSON.stringify(publication);
+    baseline = { revision, json: JSON.stringify(source) };
+    dirty = baseline.json !== JSON.stringify(publication);
     persist(true);
     await drafts;
   }
@@ -813,39 +840,113 @@
     if (!draftAt) await flush();
     else if (active !== cached) await activateDraft(user.id, p.id);
   }
-  async function openLatest() {
+  const staleDraft =
+    'Another tab changed this draft. Your edits are still open.';
+  async function saveTabCopy() {
     await run(async () => {
-      const id = publication.id;
-      await flush();
-      const data = await api('load&id=' + id);
-      validate(normalizePublication(data.value));
-      if (data.revision === revision) {
-        conflict = false;
-        remember(summary(data.value, data.revision));
-        return;
-      }
-      const keep = dirty;
-      if (
-        keep &&
-        !(await forkDraft(
-          user.id,
-          { publication, revision, at: draftAt, dirty, mediaProject },
-          { ...data.value, revision: data.revision },
-        ))
-      )
-        throw Error(
-          'Another tab changed this draft. Your edits are still open.',
-        );
-      if (currentRow?.revision !== data.revision)
-        remember(summary(data.value, data.revision));
-      await open(data.value, data.revision);
-      await flush();
-      if (keep)
-        notice = 'Your previous edits are in Projects as a recovered draft.';
+      const copy = structuredClone(publication);
+      copy.id = crypto.randomUUID();
+      copy.title = copy.title.slice(0, 65) + ' (recovered)';
+      const saved = {
+        publication: copy,
+        revision: null,
+        at: Date.now(),
+        dirty: true,
+        mediaProject,
+      };
+      const before = tick;
+      await writeDraft(user.id, saved);
+      if (before !== tick)
+        throw Error('You edited while saving. Save your latest changes again.');
+      await openDraft(saved);
+      notice = 'Saved as a separate draft in this browser.';
     });
   }
+
+  async function openLatest(compare = false) {
+    if (busy) return;
+    await run(async () => {
+      const id = publication.id,
+        before = tick;
+      await flush();
+      const base =
+        compare && dirty ? await draftBase(user.id, id, revision) : null;
+      if (compare && !base)
+        throw Error(
+          'This draft has no matching starting version. Keep a copy and open the latest version to compare manually.',
+        );
+      const data = await api('load&id=' + id);
+      if (before !== tick)
+        throw Error(
+          'You edited while loading. Try again with your latest changes.',
+        );
+      const team = normalizePublication(data.value);
+      validate(team);
+      if (team.id !== id || !data.revision)
+        throw Error('Could not verify the shared version.');
+      if (currentRow?.revision !== data.revision)
+        remember(summary(team, data.revision));
+      if (data.revision === revision) {
+        conflict = false;
+        return;
+      }
+      const old = { publication, revision, at: draftAt, dirty, mediaProject };
+      const latest = { ...team, revision: data.revision };
+      if (compare) {
+        const { reviewChanges } = await import('../../lib/merge.js');
+        if (before !== tick) throw Error('The draft changed. Review again.');
+        review = {
+          plan: reviewChanges(base, publication, team),
+          old,
+          latest,
+          before,
+        };
+        return;
+      }
+      const at = dirty ? await forkDraft(user.id, old, latest) : null;
+      if (dirty && !at) {
+        draftError = otherTab = true;
+        throw Error(staleDraft);
+      }
+      await open(team, data.revision);
+      if (at) {
+        draftAt = at;
+        notice = 'Your previous edits are in Projects as a recovered draft.';
+      } else await flush();
+    });
+  }
+
+  async function applyReview(choices) {
+    const { plan, old, latest, before } = review;
+    if (before !== tick || draftAt !== old.at)
+      throw Error('The draft changed. Close and review again.');
+    const merge = plan.resolve(choices);
+    merge.backup = plan.conflicts.length > 0;
+    busy = true;
+    try {
+      const at = await forkDraft(user.id, old, latest, merge);
+      if (!at) {
+        draftError = otherTab = true;
+        throw Error(
+          'Another tab changed the draft. Close this window to save your own copy.',
+        );
+      }
+      await open(merge.publication, latest.revision, merge.dirty);
+      draftAt = at;
+      savedPaths = new Set(latest.assets.map((a) => a.path));
+      notice = merge.dirty
+        ? 'Changes combined. Save to Shared when ready.'
+        : 'Your draft matches Shared.';
+      if (merge.backup) notice += ' Your previous draft is in Projects.';
+      review = null;
+    } finally {
+      busy = false;
+    }
+  }
+
   async function saveShared() {
-    if (newer || busy) return false;
+    if (busy) return false;
+    if (newer) return dirty && !otherTab ? openLatest(true) : false;
     sharing = true;
     try {
       await run(save);
@@ -865,7 +966,9 @@
           : 'Draft in browser';
   $: saveError =
     dirty && draftError
-      ? 'This browser couldn’t save your edits. Keep the tab open and retry, or save to Shared.'
+      ? otherTab
+        ? 'Another tab has edits. Save this tab as a separate draft.'
+        : 'This browser couldn’t save your edits. Keep the tab open and retry, or save to Shared.'
       : '';
   $: projectLibrary = {
     label: 'Shared',
@@ -1005,12 +1108,24 @@
           {/if}
         </svelte:fragment>
         <svelte:fragment slot="recovery">
-          {#if newer}
-            <button class="quiet" disabled={busy} on:click={openLatest}>
+          {#if otherTab && dirty}
+            <button disabled={busy} on:click={saveTabCopy}>Save my copy</button>
+          {:else if newer}
+            {#if dirty}<button
+                disabled={busy || draftError}
+                on:click={() => openLatest(true)}
+              >
+                Review changes
+              </button>{/if}
+            <button
+              class="quiet"
+              disabled={busy || (dirty && draftError)}
+              on:click={() => openLatest()}
+            >
               {dirty ? 'Keep a copy & open latest' : 'Open latest'}
             </button>
           {/if}
-          {#if draftError && dirty}
+          {#if draftError && dirty && !otherTab}
             <button
               class="quiet"
               disabled={busy || draftPending}
@@ -1096,6 +1211,13 @@
         </svelte:fragment>
       </Editor>
     {/key}
+    {#if review}
+      <MergeDialog
+        plan={review.plan}
+        onApply={applyReview}
+        onClose={() => (review = null)}
+      />
+    {/if}
     <WebsiteDialog
       automatic={import.meta.env.DEV}
       bind:this={websiteDialog}
