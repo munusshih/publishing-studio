@@ -20,6 +20,7 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 ## Finding and reviewing individual studies
 
 - A complete collection should open as one editable project online. Keep subjects, layout names, fonts, credits, slide order and search. A direct link must open the specified shared study after sign-in and must leave drafts for other projects intact.
+- A browser bookmark resolves to the signed-in member's local copy. Mount the export dialog only once the project is available, including after first login and a library retry.
 - Browser regression covers a 91-slide collection, reloading a selected study and retaining an unrelated recovered draft. Unit tests cover compressed and uncompressed imports, damaged or missing media, video seeking and access paths through slide 100. The tests use isolated storage and no real publication writes.
 
 - Give each study its own subject and image selection. Keep the existing 81 layout examples and ten reference compositions in their original order. Use a single live coding example. Preserve the previous version and keep all study data, source photos and clips on the Mac.

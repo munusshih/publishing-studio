@@ -64,7 +64,26 @@ try {
     name: 'Test member',
     email: 'fixture@example.invalid',
   };
+  // A valid account can arrive before its project. Don't mount controls
+  // that need a slide while the library is missing or still retrying.
+  await page.route(
+    '**/api/studio?action=list',
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: 'Library temporarily unavailable.' },
+      }),
+    { times: 1 },
+  );
   await page.reload();
+  await page
+    .getByText('Library temporarily unavailable.', { exact: true })
+    .waitFor();
+  assert.equal(
+    await page.getByRole('button', { name: 'Export', exact: true }).count(),
+    0,
+  );
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await page.locator('.preview-viewport .template-together').waitFor();
   assert.equal(await page.locator('.tile').count(), 5);
   await page.locator('.tile .template-together').nth(4).waitFor();
@@ -550,6 +569,8 @@ try {
     'Slide 4: Made together.',
   );
   await saves.getByText('Draft in browser').waitFor();
+  const recoveredLink = page.url();
+  assert.ok(new URL(recoveredLink).searchParams.has('draft'));
   // A link to an unrelated collection must leave the previous browser draft
   // available. Reload the final slide, then check the draft in Projects.
   const studies = socialProject('Large collection', 91);
@@ -573,6 +594,14 @@ try {
     .getByText(/\(recovered\)/)
     .first()
     .waitFor();
+  await page.keyboard.press('Escape');
+  await page.goto(recoveredLink);
+  await saves.getByText('Draft in browser').waitFor();
+  assert.equal(await slides.count(), 5);
+  assert.equal(
+    await slides.nth(3).getAttribute('aria-label'),
+    'Slide 4: Made together.',
+  );
   assert.deepEqual(errors, []);
   console.log(
     'Mocked UI regression: auth gate, actual thumbnails, direct text, scoped appearance, carousel operations, artwork insertion/removal, five-slide export, material swaps, stepped MP4 and PNG.',

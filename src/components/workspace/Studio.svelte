@@ -166,9 +166,19 @@
       api('list'),
     ]);
     library = projects.sort((a, b) => a.title.localeCompare(b.title));
-    const key = new URLSearchParams(location.search).get('project');
-    const matches =
-      key && library.filter((p) => p.id === key || p.id.slice(0, 8) === key);
+    const address = new URLSearchParams(location.search);
+    const draftHint = address.get('draft');
+    const key = draftHint || address.get('project');
+    const match = (id) => id === key || id.slice(0, 8) === key;
+    if (draftHint) {
+      // A browser bookmark only searches this member's drafts. A later
+      // Save to Shared may have moved the same ID into the team library.
+      const local = (await memberDrafts(user.id)).filter(
+        (d) => d.dirty && match(d.publication.id),
+      );
+      if (local.length === 1) return openDraft(local[0]);
+    }
+    const matches = key && library.filter((p) => match(p.id));
     const linked = matches?.length === 1 ? matches[0] : null;
     if (saved?.dirty && (!linked || linked.id === saved.publication.id)) {
       await openDraft(saved);
@@ -190,18 +200,21 @@
       persist();
     }
     if (key && !linked)
-      error =
-        'This link is unavailable. Choose a project from the project menu.';
+      error = draftHint
+        ? 'This draft is unavailable here. Open it in the original browser and account.'
+        : 'This link is unavailable. Choose a project from the project menu.';
   }
   function projectAddress(id, shared, index) {
     const url = new URL(location.href);
     const short = id.slice(0, 8);
+    url.searchParams.delete('draft');
+    url.searchParams.delete('project');
     if (shared) {
       const collision = library.some(
         (p) => p.id !== id && p.id.startsWith(short),
       );
       url.searchParams.set('project', collision ? id : short);
-    } else url.searchParams.delete('project');
+    } else url.searchParams.set('draft', short);
     url.hash = String(index + 1).padStart(2, '0');
     window.history.replaceState(null, '', url);
   }
@@ -311,6 +324,7 @@
       await flush();
       const { readCarousel } = await import('../../lib/import.js');
       try {
+        importProgress = 'Opening project…';
         const project = await readCarousel(file, (value) => {
           importProgress =
             value < 100 ? 'Opening project… ' + value + '%' : 'Checking media…';
@@ -664,7 +678,7 @@
   }}
 />
 
-{#if loading || !user}<SignIn
+{#if loading || !user || (!publication && busy)}<SignIn
     {deskUrl}
     {loading}
     {busy}
@@ -827,6 +841,46 @@
         </svelte:fragment>
       </Editor>
     {/key}
+    <WebsiteDialog
+      automatic={import.meta.env.DEV}
+      bind:this={websiteDialog}
+      onCapture={recordWebsite}
+    />
+    <ExportDialog
+      onChange={changed}
+      {publication}
+      {slide}
+      {error}
+      format={slide ? outputType(publication, slide) : 'jpg'}
+      {exportTime}
+      bind:this={exportDialog}
+      {busy}
+      {lastExport}
+      {progress}
+      {percent}
+      onDownload={downloadSlide}
+      onExport={exportCarousel}
+      onPublish={publish}
+      onHistory={showHistory}
+    />
+    <Dialog bind:this={historyDialog} title="Published snapshots">
+      {#if !history.length}<p class="subtle">
+          No publications recorded yet.
+        </p>{/if}{#each history as record}<article class="snapshot-item">
+          <h3>{record.title}</h3>
+          <p class="subtle">
+            {new Date(record.publishedAt).toLocaleString()} / {record
+              .publishedBy.name}
+          </p>
+          {#each record.files as file, i}<a
+              href={fileUrl(record.publicationId, file.path)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Slide {i + 1}
+            </a>{/each}
+        </article>{/each}
+    </Dialog>
   {:else}<main>
       {#if error}<p role="alert">{error}</p>{/if}<button
         on:click={() => run(openWorkspace)}
@@ -834,46 +888,6 @@
         Retry
       </button>{#if deskUrl}<a href={deskUrl}>This Mac</a>{/if}
     </main>{/if}
-  <WebsiteDialog
-    automatic={import.meta.env.DEV}
-    bind:this={websiteDialog}
-    onCapture={recordWebsite}
-  />
-  <ExportDialog
-    onChange={changed}
-    {publication}
-    {slide}
-    {error}
-    format={slide ? outputType(publication, slide) : 'jpg'}
-    {exportTime}
-    bind:this={exportDialog}
-    {busy}
-    {lastExport}
-    {progress}
-    {percent}
-    onDownload={downloadSlide}
-    onExport={exportCarousel}
-    onPublish={publish}
-    onHistory={showHistory}
-  />
-  <Dialog bind:this={historyDialog} title="Published snapshots">
-    {#if !history.length}<p class="subtle">
-        No publications recorded yet.
-      </p>{/if}{#each history as record}<article class="snapshot-item">
-        <h3>{record.title}</h3>
-        <p class="subtle">
-          {new Date(record.publishedAt).toLocaleString()} / {record.publishedBy
-            .name}
-        </p>
-        {#each record.files as file, i}<a
-            href={fileUrl(record.publicationId, file.path)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Slide {i + 1}
-          </a>{/each}
-      </article>{/each}
-  </Dialog>
 {/if}
 
 <style>
