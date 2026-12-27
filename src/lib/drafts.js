@@ -1,3 +1,4 @@
+import { summary } from './catalog.js';
 let connection;
 function database() {
   return (connection ||= new Promise((resolve, reject) => {
@@ -48,16 +49,66 @@ export async function write(store, key, value) {
   });
 }
 
-export async function memberDrafts(id) {
+export const projectDraft = (member, id) =>
+  read('drafts', member + ':publication:' + id);
+
+export async function workspaceDraft(member) {
+  const saved = await read('drafts', member + ':workspace');
+  return saved?.id ? projectDraft(member, saved.id) : saved;
+}
+
+function draftRow(value) {
+  const { publication, dirty, at, revision, mediaProject } = value;
+  return { ...summary(publication, revision), dirty, at, mediaProject };
+}
+
+function storeDraft(store, member, value, active = true) {
+  const id = value.publication.id;
+  store.put(value, member + ':publication:' + id);
+  store.put(draftRow(value), member + ':row:' + id);
+  if (active) store.put({ id }, member + ':workspace');
+}
+
+// One structured clone of the document, a small picker row, and a pointer.
+// No version upgrade required for existing databases or unsent legacy drafts.
+export async function writeDraft(member, value) {
   const db = await database();
-  const prefix = id + ':publication:';
   return new Promise((resolve, reject) => {
-    const request = db
-      .transaction('drafts')
-      .objectStore('drafts')
-      .getAll(IDBKeyRange.bound(prefix, prefix + '\uffff'));
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    const tx = db.transaction('drafts', 'readwrite');
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error);
+    try {
+      storeDraft(tx.objectStore('drafts'), member, value);
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
+export async function memberDrafts(member) {
+  const db = await database();
+  const prefix = member + ':publication:';
+  const range = (key) => IDBKeyRange.bound(key, key + '\uffff');
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('drafts', 'readonly');
+    const store = tx.objectStore('drafts');
+    const rows = store.getAll(range(member + ':row:'));
+    const keys = store.getAllKeys(range(prefix));
+    const found = [];
+    keys.onsuccess = () => {
+      const byId = new Map(rows.result.map((r) => [r.id, r]));
+      for (const key of keys.result) {
+        const row = byId.get(key.slice(prefix.length));
+        if (row) found.push(row);
+        else {
+          const old = store.get(key);
+          old.onsuccess = () => found.push(draftRow(old.result));
+        }
+      }
+    };
+    tx.oncomplete = () => resolve(found);
+    tx.onabort = () => reject(tx.error);
   });
 }
 
@@ -79,6 +130,14 @@ export async function recoverLegacyDraft(member, old, latest) {
   for (const a of original.assets)
     if (a.source !== 'library' && !(await read('files', a.id))) return false;
 
+  return forkDraft(member, old, latest);
+}
+
+// Save a conflicting edit separately and switch to the latest shared copy
+// in one transaction. A later local edit cancels both operations.
+export async function forkDraft(member, old, latest) {
+  const original = old.publication;
+  if (!old.dirty || original.id !== latest.id) return false;
   const db = await database();
   const prefix = member + ':publication:',
     project = prefix + original.id,
@@ -98,7 +157,7 @@ export async function recoverLegacyDraft(member, old, latest) {
     let kept = false;
     active.onsuccess = () => {
       const current =
-        active.result?.publication.id === original.id ? active.result : null;
+        active.result?.publication?.id === original.id ? active.result : null;
       const matches = (d) =>
         d?.dirty && d.at === old.at && d.revision === old.revision;
       if (
@@ -107,12 +166,28 @@ export async function recoverLegacyDraft(member, old, latest) {
         (!cached.result && !current)
       )
         return;
-      store.add(
-        { ...old, publication: copy, revision: null },
-        prefix + copy.id,
-      );
-      store.put(clean, project);
-      if (current) store.put(clean, workspace);
+      try {
+        storeDraft(
+          store,
+          member,
+          {
+            ...old,
+            publication: copy,
+            revision: null,
+            mediaProject: old.mediaProject || original.id,
+          },
+          false,
+        );
+        storeDraft(
+          store,
+          member,
+          clean,
+          !!current || active.result?.id === original.id,
+        );
+      } catch {
+        tx.abort();
+        return;
+      }
       kept = true;
     };
     tx.oncomplete = () => resolve(kept);

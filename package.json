@@ -11,7 +11,8 @@
     "test:browser": "node tests/browser.mjs",
     "test:integration": "node tests/integration.mjs",
     "build:desk": "node desktop/build.mjs",
-    "test:desk": "node tests/desk.mjs"
+    "test:desk": "node tests/desk.mjs",
+    "test:team": "node tests/team.mjs"
   },
   "dependencies": {
     "@astrojs/svelte": "^9.1.6",

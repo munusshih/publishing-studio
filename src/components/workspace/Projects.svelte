@@ -1,4 +1,5 @@
 <script>
+  import { projectCover } from '../../lib/catalog.js';
   import { slideLimit } from '../../lib/publication.js';
   import ArrowUpRight from 'lucide-svelte/icons/arrow-up-right';
   import { tick, onDestroy } from 'svelte';
@@ -52,15 +53,6 @@
       error = 'This browser cannot save favorites.';
     }
   }
-  function cover(p) {
-    const s = p.slides[0];
-    const id =
-      s?.materials?.find(Boolean)?.assetId ||
-      s?.backdrop?.assetId ||
-      s?.assetId ||
-      s?.artwork?.[0]?.assetId;
-    return p.assets.find((a) => a.id === id) || p.assets[0];
-  }
   async function refresh() {
     request?.abort();
     const task = (request = new AbortController());
@@ -72,6 +64,7 @@
       const list = await library.list(task.signal);
       if (request !== task || task.signal.aborted) return;
       projects = list.projects;
+      if (list.offline) listError = 'Shared is unavailable.';
       missing = list.unavailable?.length || 0;
     } catch (e) {
       if (request === task) listError = e.message;
@@ -270,7 +263,11 @@
     <div class="list" aria-busy={loading}>
       {#if opened}
         {#each visible as p (p.id)}
-          {@const asset = cover(p)}
+          {@const asset = projectCover(p)}
+          {@const count = p.slideCount ?? p.slides?.length}
+          {@const draft = p.id === current?.id ? library.dirty : p.dirty}
+          {@const editor =
+            p.id === current?.id ? library.updatedBy : p.updatedBy}
           {@const active = p.id === current?.id}
           <div class="row" class:active>
             <button
@@ -294,13 +291,19 @@
                       src={library.src(asset, p)}
                     />{/if}
                 {:else}<b>
-                    {(p.slides[0]?.headline || p.title).slice(0, 2)}
+                    {(p.slides?.[0]?.headline || p.title).slice(0, 2)}
                   </b>{/if}
               </span>
               <span class="name">
                 <strong>{p.title}</strong><small>
-                  {p.slides.length}
-                  {p.slides.length === 1 ? 'slide' : 'slides'}{!active && p.at
+                  {count}
+                  {count === 1 ? 'slide' : 'slides'}{!library.local
+                    ? draft
+                      ? ' / Browser draft'
+                      : editor
+                        ? ' / ' + editor
+                        : ' / Shared'
+                    : ''}{!active && p.at
                     ? ' / ' + date.format(new Date(p.at))
                     : ''}
                 </small>
@@ -606,6 +609,7 @@
     height: 60px;
   }
   .name {
+    min-width: 0;
     flex: 1;
   }
   .active .name {
@@ -613,6 +617,9 @@
   }
   .name strong,
   .name small {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     display: block;
   }
   strong {

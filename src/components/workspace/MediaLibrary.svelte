@@ -20,7 +20,8 @@
     generation = 0;
   export async function open(photos = false) {
     photosOnly = photos === true;
-    query = project = type = error = '';
+    query = type = error = '';
+    project = library.projectMedia ? publication.id : '';
     if (photosOnly) type = 'Photo';
     limit = 30;
     pending = false;
@@ -52,6 +53,30 @@
       if (seq === generation) loading = false;
     }
   }
+  // Shared opens on this project. Load other documents only when selected,
+  // including an explicit All projects search. Mac already has the full list.
+  async function selectProject(id) {
+    project = id;
+    if (!library.projectMedia) return;
+    request?.abort();
+    const task = (request = new AbortController());
+    error = '';
+    loading = true;
+    try {
+      for (const p of projects) {
+        if ((id && p.id !== id) || p.assets) continue;
+        const assets = await library.projectMedia(p, task.signal);
+        task.signal.throwIfAborted();
+        projects = projects.map((row) =>
+          row.id === p.id ? { ...row, assets } : row,
+        );
+      }
+    } catch (e) {
+      if (!task.signal.aborted) error = e.message;
+    } finally {
+      if (request === task) loading = false;
+    }
+  }
   function kind(a) {
     return a.website ? 'Website' : a.type === 'video/mp4' ? 'Video' : 'Photo';
   }
@@ -59,7 +84,7 @@
     const results = new Map();
     for (const p of items) {
       if (project && p.id !== project) continue;
-      for (const a of p.assets) {
+      for (const a of p.assets || []) {
         if (
           (a.type === 'image/svg+xml' && a.source !== 'library') ||
           (type && kind(a) !== type)
@@ -133,7 +158,12 @@
       placeholder="Search files or projects"
       bind:value={query}
     />
-    <select bind:value={project} aria-label="Filter projects">
+    <select
+      value={project}
+      on:change={(e) => selectProject(e.currentTarget.value)}
+      aria-label="Filter projects"
+      disabled={projects.length === 1 && loading}
+    >
       <option value="">All projects</option>{#each projects as p}<option
           value={p.id}
         >

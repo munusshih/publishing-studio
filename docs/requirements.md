@@ -2,6 +2,13 @@
 
 The [original brief](project-brief.md) is preserved verbatim and defines the product scope. This document records subsequent user decisions and the actual implementation status. A small prototype does not fulfill the original initial-version requirements.
 
+## Asynchronous team editing
+
+- Keep Social in the application repository and editable content in the private repository. Store text and parameters in JSON. Identify files by content hash and check revisions per project. A member's browser draft is personal until Save to Shared or an explicitly shared export.
+- Show the last editor for new shared revisions, provide a project link and let members check for updates. Never replace an active draft on focus. Keep a copy & open latest preserves the local edit as its own project. The team source, published snapshots, and personal drafts have separate lifetimes.
+- Check the compact catalog on project selection and on return, without polling. Use the exact cached revision when available. Keep Firebase limited to sign-in. A draft autosave writes one document plus lightweight metadata and a workspace pointer in one local transaction. Old full workspace records remain readable.
+- The two-member browser regression uses 101 project rows, checks requests on startup and cached reload, simulates a stale write, and reopens both the newest team version and the independent recovered draft. Integration checks use an isolated content branch for real saves, media reuse and snapshot preservation.
+
 ## Inspector ownership
 
 - **Media** holds materials, recordings, crops, filters, edges and the browser frame switch. Edit frame label opens the corresponding input in Type. The URL stays with the recording.
@@ -215,7 +222,7 @@ Verified in desktop Chrome with mocked publication storage and a separate check 
 
 The local Mac workspace keeps its original project URL. The title opens a searchable project list with New, Duplicate and Rename. The original document stays at its existing path. Each additional project has a UUID, its own JSON document, revision, undo history and named versions. Media files are shared on disk by content hash. Duplicating a project starts a fresh history without copying media. Slide count can change from 1 to 20. Opening another project waits for the pending save. A stale save is rejected. A previous document copy in the same folder is local recovery only.
 
-The authenticated workspace and the Mac editor use separate storage. Saving on the Mac does not send files to the private content repository. The shared Publications list currently fetches the full source for every entry. For larger libraries, use a small index, open documents on demand and provide explicit shared-save and conflict-resolution actions. Keep published snapshots independent. The local launch scripts still depend on this Mac's checkout.
+The authenticated workspace and the Mac editor use separate storage. Saving on the Mac does not send files to the private content repository. The shared project list uses an index and loads documents on demand. Keep published snapshots independent. The local launch scripts still depend on this Mac's checkout.
 
 The Kinetic group adds Fan, Helix, Echo and Shutters. All four use the existing slide timeline, crop and frame renderer. An isolated Chrome test created, duplicated, edited and reopened local projects and checked a rejected stale save. The four studies exported to silent 1080 × 1350 H.264, each ten seconds long. No project data or test images belong in this repository.
 

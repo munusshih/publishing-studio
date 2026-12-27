@@ -110,6 +110,7 @@
     saving = '',
     savedAt = null,
     saveError = '',
+    update = '',
     confirmation = '',
     resolveAsset,
     change,
@@ -459,7 +460,7 @@
 />
 <div
   class="editor"
-  style:--alert-height={(saveError || error ? alertHeight : 0) + 'px'}
+  style:--alert-height={(saveError || error || update ? alertHeight : 0) + 'px'}
 >
   <header>
     <SocialMark />
@@ -561,17 +562,20 @@
       <Download size={15} /><span>Export</span>
     </button>
   </header>
-  {#if saveError || error}<div
-      role="alert"
+  {#if saveError || error || update}<div
+      role={error || saveError ? 'alert' : 'status'}
+      class:team={update && !saveError && !error}
       class="error"
       bind:offsetHeight={alertHeight}
     >
       <span>
-        {saveError || error}{#if saveError && error && error !== saveError}
+        {saveError ||
+          error ||
+          update}{#if saveError && error && error !== saveError}
           {error}{/if}
       </span>
       <slot name="recovery" />
-      {#if !saveError}
+      {#if !saveError && error}
         <button
           class="icon-button"
           aria-label="Dismiss"
@@ -1019,6 +1023,11 @@
     font-size: 13px;
     line-height: 1.5;
     overflow-wrap: anywhere;
+  }
+  .error.team {
+    background: #eaf2eb;
+    color: #234631;
+    border-color: #dce8dd;
   }
   .error :global(button) {
     flex: none;

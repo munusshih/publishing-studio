@@ -1,4 +1,6 @@
 // UI regression against mocked shared storage. Never creates real publications.
+import { summary } from '../src/lib/catalog.js';
+const baseUrl = process.env.STUDIO_TEST_URL || 'http://localhost:4321';
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -28,7 +30,9 @@ await page.route('**/api/studio?**', async (route) => {
   else if (!user) {
     status = 401;
     result = { error: 'Sign in required.' };
-  } else if (action === 'list') result = [{ ...source, revision }];
+  } else if (action === 'catalog')
+    result = [summary(source, revision, user.name)];
+  else if (action === 'missing') result = { paths: body.paths };
   else if (action === 'load') result = { value: source, revision };
   else if (action === 'save') {
     if (body.revision !== revision) {
@@ -56,7 +60,7 @@ await page.route('**/api/studio?**', async (route) => {
   });
 });
 try {
-  await page.goto('http://localhost:4321');
+  await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Sign in with Google' }).waitFor();
   assert.equal(await page.locator('.tile').count(), 0);
   user = {
@@ -67,7 +71,7 @@ try {
   // A valid account can arrive before its project. Don't mount controls
   // that need a slide while the library is missing or still retrying.
   await page.route(
-    '**/api/studio?action=list',
+    '**/api/studio?action=catalog',
     (route) =>
       route.fulfill({
         status: 503,
@@ -260,11 +264,21 @@ try {
     before,
   );
   await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const privateRevision = revision;
+  const localDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Entire carousel/ }).click();
+  const filesOnly = unzipSync(
+    await readFile(await (await localDownload).path()),
+  );
+  assert.equal('manifest.json' in filesOnly, false);
+  assert.equal(revision, privateRevision);
+  await page.getByLabel('Save project and carousel files to Shared').check();
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: /Entire carousel/ }).click();
   const files = unzipSync(await readFile(await (await downloading).path()));
   assert.equal(Object.keys(files).filter((p) => p.endsWith('.jpg')).length, 5);
   assert.equal('caption.txt' in files, false);
+  assert.ok('manifest.json' in files);
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await mkdir('test-results', { recursive: true });
   await page.screenshot({
@@ -576,9 +590,7 @@ try {
   const studies = socialProject('Large collection', 91);
   studies.slides[90].alt = 'A moving sequence';
   source = studies;
-  await page.goto(
-    'http://localhost:4321/?project=' + studies.id.slice(0, 8) + '#91',
-  );
+  await page.goto(baseUrl + '/?project=' + studies.id.slice(0, 8) + '#91');
   await saves.getByText('Saved to Shared').waitFor();
   await page
     .getByRole('button', { name: 'Slide 91: A moving sequence', exact: true })

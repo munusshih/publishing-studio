@@ -10,7 +10,9 @@
   $: size = sizeOf(publication);
   import Dialog from './Dialog.svelte';
   import { Download, Check } from 'lucide-svelte';
-  export let busy = false;
+  export let busy = false,
+    newer = false;
+  let archive = false;
   export let lastExport = null;
   export let progress = '';
   export let percent = 0;
@@ -26,6 +28,7 @@
 
   export function showModal() {
     selected = format;
+    archive = false;
     dialog.showModal();
     const id = ++request;
     missingFonts = [];
@@ -67,13 +70,21 @@
     </button><button
       class="quiet export-choice"
       disabled={busy || checking || !!missingFonts.length}
-      on:click={onExport}
+      on:click={() => onExport(archive && !newer)}
     >
       <Download size={18} /><span>
-        Entire carousel<small>Ordered files using each slide’s output</small>
+        Entire carousel<small>
+          {archive && !newer ? 'Download and save to Shared' : 'Download only'}
+        </small>
       </span>
     </button>
   </div>
+  {#if !newer}
+    <label class="archive">
+      <input type="checkbox" bind:checked={archive} disabled={busy} />Save
+      project and carousel files to Shared
+    </label>
+  {/if}
   <BatchOutput
     {publication}
     {slide}
@@ -105,6 +116,19 @@
 </Dialog>
 
 <style>
+  .archive {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    margin: 8px 0 14px;
+  }
+  .archive input {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--ink);
+    margin: 0;
+  }
   progress {
     display: block;
     width: 100%;

@@ -1,3 +1,4 @@
+import { blobId } from './catalog.js';
 import { SignJWT } from 'jose';
 import { createPrivateKey } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -11,7 +12,12 @@ export class Conflict extends Error {
     this.status = 409;
   }
 }
-let cached;
+let cached, pendingToken;
+function accessToken() {
+  return (pendingToken ||= token().finally(() => {
+    pendingToken = null;
+  }));
+}
 async function token() {
   if (import.meta.env.DEV && import.meta.env.LOCAL_GITHUB_CLI === 'true')
     return (await run('gh', ['auth', 'token'])).stdout.trim();
@@ -50,7 +56,7 @@ async function api(path, method = 'GET', body, raw = false) {
     {
       method,
       headers: {
-        Authorization: `Bearer ${await token()}`,
+        Authorization: `Bearer ${await accessToken()}`,
         Accept: raw
           ? 'application/vnd.github.raw'
           : 'application/vnd.github+json',
@@ -65,24 +71,74 @@ async function api(path, method = 'GET', body, raw = false) {
       throw Object.assign(new Error('File not found.'), { status: 404 });
     if (method === 'PATCH' && [409, 422].includes(response.status))
       throw new Conflict();
+    if (
+      response.status === 429 ||
+      (response.status === 403 &&
+        (response.headers.get('x-ratelimit-remaining') === '0' ||
+          response.headers.has('retry-after')))
+    ) {
+      throw Object.assign(
+        Error('Shared is busy. Keep this tab open and retry in a few minutes.'),
+        { status: 429 },
+      );
+    }
     throw new Error(`Repository request failed (${response.status}).`);
   }
   return raw ? response.blob() : response.json();
 }
 // Asset hashes and archived export paths are immutable. A read does not
 // need to fetch the branch head, commit and recursive tree for each tile.
-export function media(path) {
+async function rawFile(path) {
   const branch = encodeURIComponent(import.meta.env.CONTENT_BRANCH || 'main');
   return api(`/contents/${path}?ref=${branch}`, 'GET', undefined, true);
 }
+// A mutable document always reads the current branch. Never trust a process
+// cache for revision decisions. Hash raw bytes to avoid a second metadata call.
+export async function documentAt(path) {
+  const bytes = Buffer.from(await (await rawFile(path)).arrayBuffer());
+  return { value: JSON.parse(bytes.toString()), revision: blobId(bytes) };
+}
+
+// Only immutable assets pass through this bounded cache. Authorize each
+// request before entry, and share in-flight reads across video range probes.
+const assets = new Map(),
+  loading = new Map();
+let used = 0;
+export async function media(path) {
+  if (assets.has(path)) return assets.get(path);
+  if (!loading.has(path)) {
+    loading.set(
+      path,
+      rawFile(path)
+        .then((file) => {
+          assets.set(path, file);
+          used += file.size;
+          while (used > 32 * 1024 * 1024 || assets.size > 128) {
+            const first = assets.keys().next().value;
+            used -= assets.get(first).size;
+            assets.delete(first);
+          }
+          return file;
+        })
+        .finally(() => loading.delete(path)),
+    );
+  }
+  return loading.get(path);
+}
+let previousHead;
 export async function head() {
   const ref = await api(
-      `/git/ref/heads/${import.meta.env.CONTENT_BRANCH || 'main'}`,
-    ),
-    commit = await api(`/git/commits/${ref.object.sha}`),
+    `/git/ref/heads/${import.meta.env.CONTENT_BRANCH || 'main'}`,
+  );
+  if (previousHead?.sha === ref.object.sha) return previousHead;
+  const commit = await api(`/git/commits/${ref.object.sha}`),
     tree = await api(`/git/trees/${commit.tree.sha}?recursive=1`);
   if (tree.truncated) throw new Error('Repository listing truncated.');
-  return { sha: ref.object.sha, tree: commit.tree.sha, entries: tree.tree };
+  return (previousHead = {
+    sha: ref.object.sha,
+    tree: commit.tree.sha,
+    entries: tree.tree,
+  });
 }
 export async function bytes(sha) {
   const data = await api(`/git/blobs/${sha}`);
@@ -113,16 +169,16 @@ export function checkRevision(state, path, expected) {
     throw new Conflict();
 }
 export async function commit(state, files, message) {
-  const entries = [];
-  for (const file of files)
-    entries.push({
-      path: file.path,
-      mode: '100644',
-      type: 'blob',
-      sha:
-        file.sha ||
-        (await blob(Buffer.from(JSON.stringify(file.value, null, 2) + '\n'))),
-    });
+  const entries = files.map((file) => ({
+    path: file.path,
+    mode: '100644',
+    type: 'blob',
+    ...(file.sha
+      ? { sha: file.sha }
+      : {
+          content: file.content ?? JSON.stringify(file.value, null, 2) + '\n',
+        }),
+  }));
   const tree = await api('/git/trees', 'POST', {
     base_tree: state.tree,
     tree: entries,

@@ -83,3 +83,34 @@ test('An unfinished upload cannot be saved, used for another file or continued b
   );
   await assert.rejects(stage(end, id, owner)); // The reassembled hash does not match.
 });
+
+test('Retrying a failed batch reuses only finished receipts for this project, in order', async (t) => {
+  const receipts = new Map(),
+    calls = [];
+  const files = Array.from({ length: 12 }, (_, i) => ({
+    path: 'assets/' + String(i).padStart(64, '0') + '.jpg',
+    blob: new Blob(['test']),
+  }));
+  let fail = true;
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const { path } = JSON.parse(options.body);
+    calls.push(path);
+    if (fail && path === files[6].path)
+      return Response.json({ error: 'Busy' }, { status: 429 });
+    return Response.json({ receipt: path });
+  });
+  await assert.rejects(uploadBatch(id, files, { receipts }), { status: 429 });
+  const received = receipts.size;
+  assert.ok(received > 0);
+  calls.length = 0;
+  fail = false;
+  const finished = await uploadBatch(id, files, { receipts });
+  assert.equal(calls.length, files.length - received);
+  assert.deepEqual(
+    finished.map((f) => f.receipt),
+    files.map((f) => f.path),
+  );
+  calls.length = 0;
+  await uploadBatch(randomUUID(), files, { receipts });
+  assert.equal(calls.length, files.length);
+});

@@ -1,5 +1,6 @@
 <script>
   import { Check, ChevronDown } from 'lucide-svelte';
+  import RefreshCw from 'lucide-svelte/icons/refresh-cw';
   import AlertCircle from 'lucide-svelte/icons/circle-alert';
   import LoaderCircle from 'lucide-svelte/icons/loader-circle';
   import HardDrive from 'lucide-svelte/icons/hard-drive';
@@ -45,6 +46,9 @@
     restore = null,
     error = '';
   $: local = library.local;
+  // Close the action menu as soon as a team save begins. The header shows
+  // progress and the update banner stays actionable on narrow screens.
+  $: if (!local && panel && busy) panel.open = false;
   $: shared = saving === 'Saved to Shared';
   $: saved = local ? saving === 'Saved on Mac' : shared;
   $: pending = saving === 'Saving…';
@@ -199,6 +203,24 @@
         </div>
         {#if finderError}<p role="alert" class="failed">{finderError}</p>{/if}
       {/if}
+      {#if !local && library.revision}
+        <div class="file">
+          <span>
+            {library.updatedBy
+              ? 'Last shared by ' + library.updatedBy
+              : 'Team project'}
+          </span>
+          <button
+            class="finder"
+            disabled={!!busy || library.checking}
+            on:click={() => library.checkTeam(true)}
+          >
+            <RefreshCw size={13} />{library.checking
+              ? 'Checking…'
+              : 'Check for updates'}
+          </button>
+        </div>
+      {/if}
       {#if !local && confirmation}<p role="status">{confirmation}</p>{/if}
       <p>
         {#if saveError}{saveError}
@@ -207,6 +229,8 @@
         {:else if !connected}Waiting for the project to open.
         {:else if local}Every edit saves automatically. Save a version to come
           back to this point later.
+        {:else if library.newer}Open the latest version to see the team’s
+          changes. Any local edits will stay in a separate draft.
         {:else if shared}Your team can see this version. New edits autosave in
           this browser.
         {:else}Edits autosave in this browser. Save to Shared when you want your
@@ -444,7 +468,12 @@
     border-bottom: 1px solid var(--line);
     padding-bottom: 18px;
   }
+  .actions :global(button) {
+    font-size: 13px;
+    padding: 9px 10px;
+  }
   .actions {
+    flex-wrap: wrap;
     justify-content: flex-end;
   }
   .confirm .actions {

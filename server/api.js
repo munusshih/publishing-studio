@@ -1,5 +1,11 @@
 import { filePrefix } from '../src/lib/size.js';
 import { templates } from '../src/templates/index.js';
+import {
+  catalogPath,
+  reconcile,
+  sharedAssets,
+  saveProject,
+} from './catalog.js';
 import * as git from './git.js';
 import { member, signIn, cookie, firebaseConfig } from './auth.js';
 import { validate } from '../src/lib/publication.js';
@@ -95,8 +101,25 @@ export async function handle(request) {
       const media = await git.media(`publications/${id}/${path}`);
       return mediaResponse(media, path, request.headers.get('range'));
     }
-    const state = await git.head();
+    if (action === 'catalog' && request.method === 'GET') {
+      try {
+        const { value, revision } = await git.documentAt(catalogPath);
+        const headers = {
+          ETag: '"' + revision + '"',
+          'Cache-Control': 'private, no-cache',
+          Vary: 'Cookie',
+        };
+        if (request.headers.get('if-none-match') === headers.ETag)
+          return new Response(null, { status: 304, headers });
+        return json(value, 200, headers);
+      } catch (error) {
+        if (error.status !== 404) throw error;
+        return json(await reconcile(await git.head(), git.read));
+      }
+    }
+    // Keep already-open tabs working through the transition to the catalog.
     if (action === 'list') {
+      const state = await git.head();
       const paths = state.entries.filter((e) =>
         /^publications\/[^/]+\/source.json$/.test(e.path),
       );
@@ -116,10 +139,11 @@ export async function handle(request) {
     if (!idPattern.test(body.id)) fail('Invalid publication ID.');
     const base = `publications/${body.id}`;
     if (action === 'load') {
-      const data = await git.read(state, `${base}/source.json`);
-      if (!data) fail('Publication not found.', 404);
-      return json(data);
+      return json(await git.documentAt(`${base}/source.json`));
     }
+    if (!['history', 'missing', 'save', 'export', 'publish'].includes(action))
+      fail('Unknown action.', 404);
+    const state = await git.head();
     if (action === 'history') {
       return json(
         await Promise.all(
@@ -134,6 +158,21 @@ export async function handle(request) {
       );
     }
     if (request.method !== 'POST') fail('Method not allowed.', 405);
+    if (action === 'missing') {
+      if (
+        !Array.isArray(body.paths) ||
+        body.paths.some(
+          (p) =>
+            typeof p !== 'string' ||
+            !p.startsWith('assets/') ||
+            !allowedMedia(p),
+        )
+      )
+        fail('Invalid asset paths.');
+      git.checkRevision(state, `${base}/source.json`, body.revision);
+      const existing = sharedAssets(state);
+      return json({ paths: body.paths.filter((p) => !existing.has(p)) });
+    }
     if (action === 'save') {
       try {
         validate(body.publication);
@@ -141,35 +180,8 @@ export async function handle(request) {
         fail(e.message);
       }
       if (body.publication.id !== body.id) fail('Mismatched ID.');
-      git.checkRevision(state, `${base}/source.json`, body.revision);
-      const files = [];
-      for (const file of body.assets || []) {
-        if (
-          !file.path ||
-          !body.publication.assets.some(
-            (a) => a.path === file.path && a.source !== 'library',
-          )
-        )
-          fail('Invalid asset path.');
-        if (!state.entries.some((e) => e.path === base + '/' + file.path))
-          files.push({
-            path: base + '/' + file.path,
-            sha: await upload(file, body.id, user),
-          });
-      }
-      for (const asset of body.publication.assets)
-        if (
-          asset.source !== 'library' &&
-          !state.entries.some((e) => e.path === `${base}/${asset.path}`) &&
-          !files.some((e) => e.path === `${base}/${asset.path}`)
-        )
-          fail('Missing asset upload.');
-      const result = await git.commit(
-        state,
-        [...files, { path: `${base}/source.json`, value: body.publication }],
-        `Save ${body.publication.title}`,
-      );
-      return json({ revision: result.at(-1).sha });
+      const project = await saveProject(git, state, body, user, upload);
+      return json({ revision: project.revision, project });
     }
     if (action === 'export') {
       git.checkRevision(state, `${base}/source.json`, body.revision);
