@@ -8,6 +8,8 @@
     isMoving,
     motions,
   } from '../../lib/layouts.js';
+  import { typeMotions, hasPosterText } from '../../lib/poster-motion.js';
+  import ValueSlider from './ValueSlider.svelte';
   import { textOnly } from '../../lib/kinetic.js';
   import Curve from './Curve.svelte';
   import Timer from 'lucide-svelte/icons/timer';
@@ -37,6 +39,7 @@
     slide.duration = p.duration;
     slide.passes = p.passes;
     slide.speed = 1;
+    delete slide.cutPose;
     slide.transition = undefined;
     if (p.rate) slide.rate = p.rate;
     onChange();
@@ -91,6 +94,62 @@
 
 <div class="timing">
   <h3>Playback</h3>
+  {#if hasPosterText(slide)}
+    <label>
+      Type motion
+      <select
+        aria-label="Type motion"
+        value={slide.typeMotion || ''}
+        on:change={(e) => {
+          slide.typeMotion = e.currentTarget.value || undefined;
+          if (slide.typeMotion && slide.motion === 'freeze')
+            changeMotion(slide, 'smooth');
+          onChange();
+        }}
+      >
+        <option value="">Layout only</option>
+        {#each Object.entries(typeMotions) as [mode, name]}
+          {#if mode === slide.typeMotion || ((mode !== 'belt' || slide.textLayers?.length) && (mode !== 'pivot' || slide.textLayers?.some((l) => l.rotation)))}
+            <option value={mode}>{name}</option>
+          {/if}
+        {/each}
+      </select>
+    </label>
+  {/if}
+  {#if looping && !textOnly(slide) && hasCurve}
+    <label>
+      Hold each pose
+      <input
+        type="checkbox"
+        checked={slide.cutPose != null}
+        on:change={(e) => {
+          slide.cutPose = e.currentTarget.checked ? 0 : undefined;
+          onChange();
+        }}
+      />
+    </label>
+    {#if slide.cutPose != null}
+      <ValueSlider
+        spec={{ label: 'Pose', min: 0, max: 99, unit: '%' }}
+        value={slide.cutPose}
+        onValue={(v) => {
+          slide.cutPose = v;
+          onChange();
+        }}
+      />
+    {/if}
+  {/if}
+  {#if items.some(Boolean) && !textOnly(slide) && !looping}
+    <ValueSlider
+      spec={{ label: 'Detail zoom', min: 0, max: 80, unit: '%' }}
+      value={slide.detailZoom || 0}
+      onValue={(v) => {
+        slide.detailZoom = v || undefined;
+        if (v && slide.motion === 'freeze') changeMotion(slide, 'smooth');
+        onChange();
+      }}
+    />
+  {/if}
   {#if motionReady}
     <label>
       <span class="axis">

@@ -1,3 +1,4 @@
+import { rotatePoint } from './poster-motion.js';
 // Only the active editor asks for caret geometry. Measure at the point
 // the renderer paints each line, including its font, tracking and transform.
 // Source offsets are UTF-16 offsets, just like textarea.selectionStart.
@@ -10,10 +11,17 @@ export function textMap(key, source) {
   const flat = source.replaceAll('\n', ' ');
   let offset = 0;
   const advances = new Map();
-  function record(ctx, text, x, y, clip, index) {
-    const { a, d, e, f } = ctx.getTransform();
+  function record(ctx, text, x, y, clip, index, rotation) {
+    let { a, b, c, d, e, f } = ctx.getTransform();
     const sx = 1080 / ctx.canvas.width,
       sy = 1350 / ctx.canvas.height;
+    if (rotation) {
+      const [u, v] = rotatePoint(e * sx, f * sy, rotation, true);
+      e = u / sx;
+      f = v / sy;
+      a = Math.hypot(a, b);
+      d = Math.hypot(c, d);
+    }
     const m = ctx.measureText(text);
     const width = m.width * a * sx;
     const left =

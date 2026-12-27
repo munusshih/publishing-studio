@@ -231,6 +231,10 @@ try {
   assert.equal(state().publication.slides[0].layoutOptions.orbit.titleY, 460);
   if (!(await btn('Motion').isVisible())) await btn('Layout').click();
   await btn('Motion').click();
+  await field('Type motion').selectOption('rise');
+  await saved();
+  assert.equal(state().publication.slides[0].typeMotion, 'rise');
+  await field('Type motion').selectOption('');
   assert.equal(await field('Rotation').inputValue(), '1');
   await btn('Reset movement').click();
   await saved();
@@ -618,6 +622,16 @@ try {
   await btn('Backdrop').click();
   await btn('Print background').click();
   await btn('Paper palette').click();
+  const screens = page.getByRole('group', { name: 'Print screen' });
+  assert.equal(await screens.getByRole('button').count(), 13);
+  await screens.getByRole('button', { name: 'Engrave' }).click();
+  await setValue('Screen size', 19);
+  await setValue('Ink coverage', 89);
+  await page.getByLabel('Animate background').check();
+  await page
+    .getByRole('group', { name: 'Print motion' })
+    .getByText('Step', { exact: true })
+    .click();
   await btn('Adjust inks and crop').click();
   await setValue('Background zoom', 162);
   await saved();
@@ -630,6 +644,21 @@ try {
   );
   await btn('Adjust inks and crop').click();
   assert.equal(await field('Background zoom value').inputValue(), '162');
+  assert.equal(await field('Screen size value').inputValue(), '19');
+  assert.equal(await field('Ink coverage value').inputValue(), '89');
+  assert.equal(
+    await screens
+      .getByRole('button', { name: 'Engrave' })
+      .getAttribute('aria-pressed'),
+    'true',
+  );
+  assert.equal(
+    await page
+      .getByRole('group', { name: 'Print motion' })
+      .getByText('Step', { exact: true })
+      .getAttribute('aria-pressed'),
+    'true',
+  );
   await btn('Use unprinted photo').click();
   await btn('Mono').click();
   await shuffle();
@@ -917,6 +946,17 @@ try {
   assert.ok(layered.materials[0].layerSize < layered.materials[1].layerSize);
   await btn('Media').click();
   const filters = page.getByRole('group', { name: 'Photo filter' });
+  for (const [name, key] of [
+    ['Blueprint', 'cyan'],
+    ['Risograph', 'press'],
+  ]) {
+    await filters.getByRole('button', { name, exact: true }).click();
+    await saved();
+    assert.equal(
+      (await readSlide()).materials.filter((m) => m.filter === key).length,
+      1,
+    );
+  }
   await filters.getByRole('button', { name: 'B&W' }).click();
   await saved();
   const onePhoto = (await readSlide()).materials;

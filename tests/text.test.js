@@ -178,7 +178,7 @@ test('Word roll and Type loop can reproduce their default or use a member style'
     const { ctx, marks } = surface();
     const draw = () => drawKinetic(ctx, slide, '#ff6035', 0, formats.feed);
     const before = draw();
-    assert.ok(before.some((b) => b.outline) && before.some((b) => !b.outline));
+    assert.ok(before.length && before.every((b) => !b.weight));
     assert.ok(before.every((b) => b.h > 0));
     setLetters(slide, 'cards', { mode: 'fill' });
     assert.ok(draw().every((b) => !b.weight));

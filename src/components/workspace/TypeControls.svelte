@@ -246,6 +246,14 @@
       y={free || card ? style.y : o[position + 'Y']}
       onMove={move}
     />
+    {#if free}
+      <ValueSlider
+        name="Text rotation"
+        spec={{ label: 'Rotation', min: -180, max: 180, unit: '°' }}
+        value={style.rotation ?? 0}
+        onValue={(rotation) => patchStyle({ rotation })}
+      />
+    {/if}
   </TypeSection>
 {/if}
 

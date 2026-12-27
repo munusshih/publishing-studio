@@ -581,7 +581,7 @@ async function reproduceWordRoll(page, slides, click) {
   await click('All cards');
   // Release the widths inherited from the original project title.
   await click('Auto-fit all cards');
-  await click('Text mixed');
+  await click('Text fill');
   await set('Text color hex', '#191912');
   await set('Text size value', '93');
   const position = page

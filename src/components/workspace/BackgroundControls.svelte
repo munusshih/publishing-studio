@@ -33,6 +33,7 @@
   import { mediaLayout } from '../../lib/layouts.js';
   import MediaLibrary from './MediaLibrary.svelte';
   import PositionPicker from './PositionPicker.svelte';
+  import PrintControls from './PrintControls.svelte';
   import ValueSlider from './ValueSlider.svelte';
   import BackgroundTile from './BackgroundTile.svelte';
   export let publication, slide, resolveAsset, library, base, onApply;
@@ -251,7 +252,16 @@
     });
   }
   function setEffect(effect) {
-    const { colors, ...rest } = paper;
+    const {
+      colors,
+      screen,
+      animated,
+      density,
+      pitch,
+      movement,
+      cycles,
+      ...rest
+    } = paper;
     apply({ ...rest, effect });
   }
   function useMedia(asset) {
@@ -262,7 +272,7 @@
         style: 'media',
         assetId: asset.id,
         effect: keepPrint ? 'print' : tone,
-        ...(keepPrint ? { colors: paper.colors } : {}),
+        ...(keepPrint ? { ...paper, assetId: asset.id } : {}),
         margin: newMargin,
       },
       undefined,
@@ -528,7 +538,7 @@
         </div>
       {/if}
       {#if !solid}
-        {#if !media}
+        {#if !media || print}
           <label class="animate">
             Animate background<input
               type="checkbox"
@@ -537,6 +547,11 @@
             />
           </label>
         {/if}
+        {#if print}<PrintControls
+            {paper}
+            photo={stills?.get(firstPhoto?.id) || photo}
+            {edit}
+          />{/if}
         {#if moving && (slide.motion === 'freeze' || (slide.output && slide.output !== 'mp4'))}<p
             role="status"
           >

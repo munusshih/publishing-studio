@@ -1,11 +1,19 @@
-// Text styles are independent of the string. Old files use the original
-// outline rhythm until a member chooses another treatment.
+// Stroke effects are opt-in, including on repeated cards.
 import { validFace } from './fonts.js';
 export { validFace };
 // Tight display faces need less negative tracking than the system fonts.
 // Keep the same spacing for measurement, drawing and on-canvas editing.
 export function tracking(face, fallback) {
   switch (face) {
+    case 'bacasime':
+    case 'bodoni':
+    case 'bodoniBlack':
+    case 'zilla':
+      return -0.05;
+    case 'italiana':
+      return -0.036;
+    case 'anton':
+      return -0.016;
     case 'barlow':
       return -0.009;
     case 'instrument':
@@ -63,7 +71,7 @@ export function letters(slide, key, background) {
   const style = {
     typeface: slide.typeface || 'sans',
     ink: slide.ink || typeColor(background),
-    mode: mix ? 'alternate' : 'fill',
+    mode: 'fill',
     ...(card ? defaults.cards : null),
     ...defaults[key],
   };

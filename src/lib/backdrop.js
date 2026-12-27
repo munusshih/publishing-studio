@@ -1,5 +1,5 @@
 import { formats } from './size.js';
-import { drawGrain, drawPrint } from './print.js';
+import { drawGrain, drawPrint, printStyles, printMovements } from './print.js';
 
 // Keep the solid paper color as the fallback for every slide. These treatments
 // have no timeline of their own. Canvas, previews and exports share the slide clock.
@@ -202,7 +202,24 @@ export function validatePaper(paper, assets) {
     : { angle: [0, 360], cycles: [1, 4] };
   bounds.margin = [0, 200];
   const fields = media ? ['style', 'assetId', 'effect'] : ['style', 'colors'];
-  if (print) fields.push('colors');
+  if (print) {
+    fields.push('colors');
+    Object.assign(bounds, {
+      pitch: [6, 56],
+      density: [10, 180],
+      cycles: [1, 4],
+    });
+    if (
+      typeof paper.screen === 'string' &&
+      Object.hasOwn(printStyles, paper.screen)
+    )
+      fields.push('screen');
+    if (
+      typeof paper.movement === 'string' &&
+      Object.hasOwn(printMovements, paper.movement)
+    )
+      fields.push('movement');
+  }
   if (
     (!media || print) &&
     (!Array.isArray(paper.colors) ||
@@ -214,7 +231,8 @@ export function validatePaper(paper, assets) {
     bad();
   for (const [name, v] of Object.entries(paper)) {
     if (fields.includes(name)) continue;
-    if (!media && name === 'animated' && typeof v === 'boolean') continue;
+    if ((!media || print) && name === 'animated' && typeof v === 'boolean')
+      continue;
     if (
       !Object.hasOwn(bounds, name) ||
       !Number.isInteger(v) ||
@@ -329,7 +347,7 @@ export function drawPaper(
   const x = (travelX * (paper.x ?? 50)) / 100 - pad;
   const y = (travelY * (paper.y ?? 50)) / 100 - pad;
   if (paper.effect === 'print')
-    return drawPrint(ctx, paper, source, x, y, width, height, size);
+    return drawPrint(ctx, paper, source, x, y, width, height, size, phase);
   ctx.save();
   if (paper.effect === 'mono') ctx.filter = 'grayscale(1)';
   if (paper.effect === 'dark') ctx.filter = 'brightness(0.4)';

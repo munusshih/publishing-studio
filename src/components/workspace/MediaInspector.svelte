@@ -58,7 +58,7 @@
   import LayoutControls from './LayoutControls.svelte';
   import TypeControls from './TypeControls.svelte';
   import PhotoFilters from './PhotoFilters.svelte';
-  import { photoFilters } from '../../lib/photo-filters.js';
+  import { photoFilters, thumbnail } from '../../lib/photo-filters.js';
   import TypeSection from './TypeSection.svelte';
   export let onType = () => {};
   let picker,
@@ -620,14 +620,22 @@
                         preload="metadata"
                         src={resolveAsset(asset)}
                       ></video>
-                    {:else}<img
+                    {:else if photoFilters[items[i]?.filter || 'original'][1]}<img
+                        alt=""
+                        draggable="false"
+                        src={resolveAsset(asset)}
                         style:filter={photoFilters[
                           items[i]?.filter || 'original'
                         ][1]}
-                        src={resolveAsset(asset)}
-                        alt=""
-                        draggable="false"
-                      />{/if}
+                      />{:else}<canvas
+                        width="132"
+                        height="114"
+                        aria-hidden="true"
+                        use:thumbnail={{
+                          src: resolveAsset(asset),
+                          look: items[i]?.filter,
+                        }}
+                      ></canvas>{/if}
                   {:else}<span class="placeholder">
                       <Plus size={14} />
                     </span>{/if}
@@ -1207,6 +1215,7 @@
     text-overflow: ellipsis;
   }
   img,
+  canvas,
   video,
   .placeholder {
     width: 44px;
@@ -1425,6 +1434,7 @@
     cursor: grabbing;
   }
   .material img,
+  .material canvas,
   .material video {
     pointer-events: none;
   }

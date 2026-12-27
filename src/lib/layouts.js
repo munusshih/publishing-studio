@@ -1,3 +1,9 @@
+import {
+  captionProgress,
+  validatePoster,
+  posterFrame,
+  hasPosterText,
+} from './poster-motion.js';
 import { filteredPhoto, photoFilters } from './photo-filters.js';
 import { templateFields, validTextFit } from './lettering.js';
 import { formats, fitShot, axes } from './size.js';
@@ -329,6 +335,11 @@ export function isMoving(content, slide) {
   return (
     slide.motion !== 'freeze' &&
     (textOnly(slide) ||
+      (mediaLayout(slide) &&
+        Boolean(
+          (slide.typeMotion && hasPosterText(slide)) ||
+          (slide.detailZoom && slide.materials?.some(Boolean)),
+        )) ||
       movingPaper(content, slide.backdrop) ||
       (mediaLayout(slide) &&
         (beatsOf(slide).length > 1 ||
@@ -348,6 +359,7 @@ export function setLayout(slide, layout, title) {
   const changed = slide.layout !== layout;
   if (changed && slide.motion === 'freeze')
     changeMotion(slide, slide.stillMotion || 'smooth');
+  if (changed) delete slide.cutPose;
   slide.layout = layout;
   if (changed && !slide.layoutOptions?.[layout]) {
     const initial = {};
@@ -409,6 +421,7 @@ export function putMaterial(slide, index, asset) {
 }
 export function validateLayout(slide, assets) {
   validateText(slide);
+  validatePoster(slide);
   validateOptions(slide.layoutOptions);
   validatePaper(slide.backdrop, assets);
   for (const key of ['brand', 'runningTitle', 'tagline', 'folio']) {
@@ -685,7 +698,10 @@ function compose(slide, t, o, canvas) {
   const k = beats.findIndex((b) => t < b.end);
   const current = k < 0 ? n - 1 : k;
   const { i, start, end } = beats[current];
-  const phase = Math.min(1, Math.max(0, (t - start) / (end - start)));
+  const phase =
+    slide.cutPose != null
+      ? slide.cutPose / 100
+      : Math.min(1, Math.max(0, (t - start) / (end - start)));
   const at = (offset) => beats[(((current + offset) % n) + n) % n].i;
   const beatSeconds = (end - start) * durationOf(slide);
   const hero = slide.materials[i].hero;
@@ -882,6 +898,7 @@ export function drawLayout(
 ) {
   slide = sourceCurve(slide);
   const t = Math.min(1, Math.max(0, seconds / durationOf(slide)));
+  slide = posterFrame(slide, t);
   drawPaper(ctx, slide.backdrop, background, t, paperSource, size);
   if (!mediaLayout(slide)) return [];
   if (textOnly(slide))
@@ -897,6 +914,20 @@ export function drawLayout(
     k: 0,
     n: 1,
   };
+  if (
+    slide.typeMotion &&
+    slide.layout !== 'chapter' &&
+    slide.materials[typeBeat.i]?.label
+  ) {
+    const beats = beatsOf(slide);
+    const j = beats.findIndex((b) => b.start <= t && t < b.end);
+    if (j >= 0 && beats.length > 1) {
+      const b = beats[j],
+        next = beats[(j + 1) % beats.length];
+      typeBeat.nextLabel = slide.materials[next.i]?.label;
+      typeBeat.progress = captionProgress(t, b, durationOf(slide));
+    }
+  }
   const chapter = slide.layout === 'chapter' || slide.layout === 'broadside';
   const boxes = chapter ? drawType(ctx, slide, background, typeBeat, size) : [];
   const inset = marginOf(slide);

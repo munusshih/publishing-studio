@@ -2,6 +2,15 @@
 
 The [original brief](project-brief.md) is preserved verbatim and defines the product scope. This document records subsequent user decisions and the actual implementation status. A small prototype does not fulfill the original initial-version requirements.
 
+## Motion studies, lettering and print
+
+- Keep the user's 91 studies in their existing project with their order, assets and editable text. Keep review labels outside the artwork. Study videos run for ten seconds. Duration and speed stay adjustable.
+- Use solid type as the default for moving word cards. Keep explicit stroke choices. Seven additional bundled faces use the existing on-demand font queue. Installed fonts still require a matching local face.
+- In Layout / Motion, give text a separate movement choice. On supported layouts the next caption travels into the outgoing caption's space before the cut. Reserve at least half the beat for reading. Angle belongs to the text layer. Hold each pose lets an image sequence advance on cuts. Detail zoom works on individual compositions.
+- Media / Filter includes ten additional treatments. Five ink maps use SVG component transfer in the swatches and the same color stops in the canvas renderer. The remaining print and offset effects use pixels. Filters keep the original photo intact.
+- Backdrop / Print adds twelve screens alongside halftone. Choose a still, set the ink pair, size and coverage, then optionally loop the plate with drift, zoom or stepped movement. Older prints keep their original stationary dots.
+- Checked in Chrome with the Mac project save and reopen test and the hosted editor's mocked storage test. Checked a private review render of 91 ten-second posts at 30 fps, with 91 chapter markers and visible changes in every clip. The production app bundle excludes local projects, installed font files and reference boards.
+
 ## Confirmed changes to the original brief
 
 - Use Astro for project setup and page structure.

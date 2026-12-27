@@ -1,5 +1,6 @@
 <script>
   import { samplePosition } from '../../lib/layout-menu.js';
+  import { rotatePoint } from '../../lib/poster-motion.js';
   import { offsetAt, selectionRects } from '../../lib/canvas-text.js';
   import {
     getTextFit,
@@ -60,17 +61,17 @@
     const covered =
       ['chapter', 'broadside'].includes(slide.layout) &&
       materialAt(slide, time, x, y, frames.source, dimensions);
-    return [...boxes]
-      .reverse()
-      .find(
-        (b) =>
-          b.h > 0 &&
-          (!covered || b.key.startsWith('layer')) &&
-          x >= b.x - 6 &&
-          x <= b.x + b.w + 6 &&
-          y >= b.y - 8 &&
-          y <= b.y + b.h + 8,
+    return [...boxes].reverse().find((b) => {
+      const [px, py] = rotatePoint(x, y, b.rotation, true);
+      return (
+        b.h > 0 &&
+        (!covered || b.key.startsWith('layer')) &&
+        px >= b.x - 6 &&
+        px <= b.x + b.w + 6 &&
+        py >= b.y - 8 &&
+        py <= b.y + b.h + 8
       );
+    });
   }
   function hoverType(e) {
     if (gesture || !onType || editor) return;
@@ -196,7 +197,7 @@
   }
   function placeCaret(e, dragging = false) {
     if (!input || !editor) return false;
-    const [x, y] = point(e);
+    const [x, y] = rotatePoint(...point(e), hot?.rotation, true);
     const offset = offsetAt(lines, x, y, dragging);
     if (offset === null) return false;
     e.preventDefault();
@@ -443,6 +444,9 @@
     }),
     optionsOf(slide).order,
     slide.motion,
+    slide.typeMotion,
+    slide.detailZoom,
+    slide.cutPose,
     slide.rate,
     slide.cuts,
     slide.passes,
@@ -690,6 +694,9 @@
   {#if hot && onType && !running && !editor}
     <div
       class="type-bounds"
+      style:transform={hot.rotation
+        ? 'rotate(' + hot.rotation.deg + 'deg)'
+        : null}
       style:left={hot.x / 10.8 + '%'}
       style:top={hot.y / 13.5 + '%'}
       style:width={hot.w / 10.8 + '%'}
@@ -698,12 +705,20 @@
   {/if}
   {#if editor && onType}
     {#each selection as rect}
+      {@const center = rotatePoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+        hot?.rotation,
+      )}
       <div
         class="text-selection"
+        style:transform={hot?.rotation
+          ? 'rotate(' + hot.rotation.deg + 'deg)'
+          : null}
         class:caret={!rect.width}
         aria-hidden="true"
-        style:left={rect.left / 10.8 + '%'}
-        style:top={rect.top / 13.5 + '%'}
+        style:left={(center[0] - rect.width / 2) / 10.8 + '%'}
+        style:top={(center[1] - rect.height / 2) / 13.5 + '%'}
         style:width={rect.width / 10.8 + '%'}
         style:height={rect.height / 13.5 + '%'}
       ></div>

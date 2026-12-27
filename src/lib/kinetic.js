@@ -60,6 +60,8 @@ export function validateText(slide) {
           !validTextFit(l.fit) ||
           !validFace(l.typeface) ||
           !/^#[0-9a-f]{6}$/i.test(l.ink) ||
+          (l.rotation !== undefined &&
+            (!Number.isInteger(l.rotation) || Math.abs(l.rotation) > 180)) ||
           !Number.isInteger(l.size) ||
           l.size < 20 ||
           l.size > 220 ||
@@ -74,6 +76,7 @@ export function validateText(slide) {
 
 // Layers keep their own position and style when the layout changes.
 export function drawLayers(ctx, slide, paper, size) {
+  const { sx, sy } = axes(size);
   return (slide.textLayers || []).flatMap((layer, i) => {
     const key = 'layer' + i;
     const copy = {
@@ -81,6 +84,14 @@ export function drawLayers(ctx, slide, paper, size) {
       materials: [],
       motionText: layer.text,
       isLayer: true,
+      typeOrder: i,
+      typeTime: slide.typeTime,
+      typeMotion:
+        slide.typeMotion === 'pivot'
+          ? layer.rotation
+            ? null
+            : 'glide'
+          : slide.typeMotion,
       ink: layer.ink,
       typeface: layer.typeface,
       lettering: { title: layer },
@@ -97,10 +108,32 @@ export function drawLayers(ctx, slide, paper, size) {
         },
       },
     };
-    return drawType(ctx, copy, paper, { i }, size).map((box) => ({
-      ...box,
-      key,
-    }));
+    const offsets = slide.typeMotion === 'belt' ? [0, -1080, 1080] : [0];
+    return offsets.flatMap((offset) => {
+      const x = layer.x + offset;
+      if (Math.abs(x) > 1080 && offset) return [];
+      copy.layoutOptions.full.titleX = x;
+      const rotation = layer.rotation
+        ? {
+            cx: 540 + x,
+            cy: 675 + layer.y,
+            deg: layer.rotation,
+            ratio: sy / sx,
+          }
+        : null;
+      if (rotation) {
+        ctx.save();
+        ctx.translate(rotation.cx * sx, rotation.cy * sy);
+        ctx.rotate((rotation.deg * Math.PI) / 180);
+        ctx.translate(-rotation.cx * sx, -rotation.cy * sy);
+        if (copy.edit) copy.edit.turn = rotation;
+      }
+      const boxes = drawType(ctx, copy, paper, { i }, size);
+      if (rotation) ctx.restore();
+      return boxes
+        .filter((b) => b.x + b.w > 0 && b.x < 1080)
+        .map((b) => ({ ...b, key, rotation }));
+    });
   });
 }
 

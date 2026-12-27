@@ -1,3 +1,4 @@
+import { posterFrame } from './poster-motion.js';
 import { axes, fitShot, formats, galleryFrame } from './size.js';
 import {
   placements,
@@ -75,6 +76,7 @@ export function materialAt(slide, time, x, y, sourceAt, size = formats.feed) {
   const { sx, sy } = axes(size),
     px = x * sx,
     py = y * sy;
+  if (slide.detailZoom) slide = posterFrame(slide, t);
   const candidates = placements(slide, t, size).reverse();
   if (candidates[0]?.quad || candidates[0]?.offset !== undefined) {
     let depth = -Infinity,

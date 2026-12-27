@@ -5,6 +5,16 @@ const bundled = {
   barlow: () => import('../fonts/barlow-condensed.woff2?inline'),
   instrument: () => import('../fonts/instrument-serif.woff2?inline'),
   space: () => import('../fonts/space-grotesk.woff2?inline'),
+  bodoni: () => import('../fonts/bodoni-moda-latin-400-normal.woff2?inline'),
+  bodoniBlack: () =>
+    import('../fonts/bodoni-moda-latin-900-normal.woff2?inline'),
+  zilla: () => import('../fonts/zilla-slab-latin-300-normal.woff2?inline'),
+  anton: () => import('../fonts/anton-latin-400-normal.woff2?inline'),
+  bacasime: () =>
+    import('../fonts/bacasime-antique-latin-400-normal.woff2?inline'),
+  italiana: () => import('../fonts/italiana-latin-400-normal.woff2?inline'),
+  hand: () =>
+    import('../fonts/nothing-you-could-do-latin-400-normal.woff2?inline'),
   archivo: () => import('../fonts/archivo-black-latin-400-normal.woff2?inline'),
   dm: () => import('../fonts/dm-sans-latin-400-normal.woff2?inline'),
   dmBold: () => import('../fonts/dm-sans-latin-700-normal.woff2?inline'),

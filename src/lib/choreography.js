@@ -1,3 +1,4 @@
+import { lineTravel, lineOffset } from './poster-motion.js';
 import { fitLimit, letters, pen, drawLetters, tracking } from './lettering.js';
 import { labelMark, ruleMark, fontStyle, visibleMark } from './marks.js';
 export { typeColor } from './lettering.js';
@@ -340,7 +341,13 @@ export function titleOf(slide) {
   );
 }
 // Return the same measured boxes for hit testing that the renderer used to print the type.
-export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
+export function drawType(
+  ctx,
+  slide,
+  background,
+  { i, p, k, n, nextLabel, progress },
+  canvasSize,
+) {
   const { sx, sy, unit } = axes(canvasSize);
   const kx = unit / sx,
     ky = unit / sy;
@@ -362,17 +369,43 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
   ctx.scale(sx, sy);
   ctx.fillStyle = color;
   ctx.textBaseline = 'middle';
+  let row = slide.typeOrder || 0;
   function printText(key, text, x, y, paint = pen(heading)) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(kx, ky);
-    drawLetters(ctx, text, 0, 0, paint);
+    const exchange = key === 'caption' && nextLabel && !slide.edit;
+    const shift = exchange
+      ? progress
+      : lineTravel(slide.typeMotion, slide.typeTime ?? 0, row++);
+    const incoming = exchange ? nextLabel : text;
+    if (shift > 0 && shift < 1) {
+      const m = ctx.measureText(text);
+      const q = ctx.measureText(incoming);
+      const top =
+        Math.max(m.actualBoundingBoxAscent, q.actualBoundingBoxAscent) + 2;
+      const h =
+        top +
+        Math.max(m.actualBoundingBoxDescent, q.actualBoundingBoxDescent) +
+        2;
+      const travel = h * 1.22;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-5000, -top, 10000, h);
+      ctx.clip();
+      drawLetters(ctx, text, 0, -shift * travel, paint);
+      drawLetters(ctx, incoming, 0, (1 - shift) * travel, paint);
+      ctx.restore();
+    } else drawLetters(ctx, shift === 1 ? incoming : text, 0, 0, paint);
     if (slide.edit?.key === key)
       slide.edit.record(
         ctx,
         slide.layout === 'ticker' ? text.trimEnd() : text,
         0,
         0,
+        undefined,
+        undefined,
+        slide.edit.turn,
       );
     ctx.restore();
   }
@@ -400,7 +433,18 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
     const saved = key === 'caption' ? slide.materials[i]?.labelFit : style.fit;
     const base = Math.min(
       max,
-      (max * width) / Math.max(1, ctx.measureText(text).width * kx),
+      (max * width) /
+        Math.max(
+          1,
+          ctx.measureText(text).width * kx,
+          key === 'caption' && nextLabel
+            ? Math.max(
+                ...slide.materials.map(
+                  (m) => ctx.measureText(m?.label || '').width * kx,
+                ),
+              )
+            : 0,
+        ),
       fitLimit(saved, slide.layout, fit.sizes.length),
     );
     fit.sizes.push(base);
@@ -408,9 +452,29 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
     ctx.font = fontStyle(style.typeface, size);
     const letterSpace = em === null ? spacing * scale : em * size;
     ctx.letterSpacing = letterSpace + 'px';
-    const w = ctx.measureText(text).width * kx;
+    let w = ctx.measureText(text).width * kx;
     x += shift(key, 'X');
     y += shift(key, 'Y');
+    const startX = center ? x - w / 2 : x;
+    const movement =
+      slide.typeMotion === 'tighten' && size < 60 && !nextLabel
+        ? 'rise'
+        : slide.typeMotion;
+    const [dx, dy, factor] = lineOffset(
+      movement,
+      slide.typeTime ?? 0,
+      row,
+      startX,
+      startX + w,
+      y,
+    );
+    x += dx;
+    y += dy;
+    if (factor !== 1) {
+      ctx.font = fontStyle(style.typeface, size * factor);
+      ctx.letterSpacing = letterSpace * factor + 'px';
+      w = ctx.measureText(text).width * kx;
+    }
     printText(key, text, x, y, paint);
     const start = center ? x - w / 2 : x;
     const previous =
@@ -435,8 +499,8 @@ export function drawType(ctx, slide, background, { i, p, k, n }, canvasSize) {
       w: right - left,
       h: bottom - top,
       fit: displayFit ?? (base < max || previous?.fit ? fit : undefined),
-      size: Math.min(size * kx, previous?.size ?? Infinity),
-      spacing: letterSpace * kx,
+      size: Math.min(size * factor * kx, previous?.size ?? Infinity),
+      spacing: letterSpace * factor * kx,
       center,
       ...paint,
       weight: paint.weight * kx,
