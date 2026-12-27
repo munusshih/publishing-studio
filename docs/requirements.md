@@ -131,7 +131,7 @@ The Mac app can reopen a desk after restarting and reveal its active project usi
 
 ## Editor performance and recovery
 
-- Avoid fetching every cover and rewriting unedited projects. With 101 project rows at 1280 × 840 in a Chrome test with HTTP caching disabled, one open requested 5 covers instead of 61. Four quick opens after page load made zero extra catalog requests. A clean 91-slide reload read one existing document and wrote none. The tests count requests and document operations, not time, bytes or total memory.
+- Avoid fetching every cover and rewriting unedited projects. With 101 project rows at 1280 × 840 in a Chrome test with HTTP caching disabled, one open requested 5 covers instead of 61. Two projects using the same uploaded image share one cover request. Four quick opens after page load made zero extra catalog requests. A clean 91-slide reload read one existing document and wrote none. The tests count requests and document operations, not time, bytes or total memory.
 - A disposable content branch test used three consecutive saves of a 91-slide project with text changes. The same server process made 7, 4 and 4 GitHub requests, previously 7 each. Each save still verified the remote branch. A cold start or another writer can require a new index.
 
 - The stage takes priority over the slide list. In every project, only visible media tiles request previews. The sidebar uses 216-pixel-wide canvases at the selected aspect ratio. Keep the main canvas and downloads at full resolution. Skip transient tiles during navigation and prepare at most two queued posters at a time. Hover and the selected slide can start immediately.

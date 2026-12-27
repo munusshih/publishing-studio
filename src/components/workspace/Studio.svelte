@@ -45,7 +45,7 @@
     memberDrafts,
     recoverLegacyDraft,
   } from '../../lib/drafts.js';
-  import { summary } from '../../lib/catalog.js';
+  import { coverOwners, summary } from '../../lib/catalog.js';
   import { api, login, uploadBatch, fileUrl } from '../../lib/shared.js';
   import { optimizeImage, importSvg } from '../../lib/media.js';
   import { saveDestination } from '../../lib/dom.js';
@@ -99,6 +99,7 @@
     checking = false,
     lastCheck = 0,
     catalogRequest;
+  $: sharedCovers = coverOwners(library);
   $: currentRow = library.find((p) => p.id === publication?.id);
   $: newer =
     !!revision &&
@@ -875,7 +876,8 @@
     src: (a, p) =>
       a.source === 'library'
         ? a.path
-        : urls.get(a.id) || fileUrl(p.mediaProject || p.id, a.path),
+        : urls.get(a.id) ||
+          fileUrl(sharedCovers.get(a.path) || p.mediaProject || p.id, a.path),
     localPreview: (id) => read('files', id),
     recent: library,
     dirty,

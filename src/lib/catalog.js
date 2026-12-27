@@ -26,3 +26,15 @@ export function summary(p, revision, updatedBy, updatedAt = p.updatedAt) {
     revision,
   };
 }
+
+// Different projects can reference identical uploaded bytes. Pick a stable
+// authorized path from the team catalog so Chrome can reuse the same image.
+export function coverOwners(rows) {
+  const owners = new Map();
+  for (const { id, cover, revision } of rows) {
+    if (!revision || !cover?.path?.startsWith('assets/')) continue;
+    const owner = owners.get(cover.path);
+    if (!owner || id < owner) owners.set(cover.path, id);
+  }
+  return owners;
+}

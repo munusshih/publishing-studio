@@ -24,6 +24,7 @@ const rows = Array.from({ length: 100 }, (_, i) => {
 });
 const calls = [];
 const covers = [];
+let sharedCoverRequests = 0;
 let unblock;
 const delayedRefresh = new Promise((resolve) => {
   unblock = resolve;
@@ -68,6 +69,16 @@ await page.route('**/api/studio?**', async (route) => {
     return route.fulfill({ json: { value: source, revision } });
   if (action === 'file') {
     covers.push(params.get('id'));
+    if (
+      rows[0].cover === rows[1].cover &&
+      params.get('path') === rows[1].cover.path
+    ) {
+      sharedCoverRequests++;
+      return route.fulfill({
+        path: 'public/library/coassembly/mor.png',
+        contentType: 'image/png',
+      });
+    }
     return route.fulfill({ status: 204 });
   }
   return route.abort();
@@ -121,6 +132,7 @@ try {
   // Explicit refresh bypasses freshness. Closing a dialog should not cause
   // another request if it is reopened while this check is still running.
   rows[0].title = 'New title from teammate';
+  rows[0].cover = rows[1].cover;
   const refresh = page.waitForRequest((r) =>
     r.url().includes('action=catalog'),
   );
@@ -132,6 +144,14 @@ try {
   unblock();
   await picker.getByText(rows[0].title, { exact: true }).waitFor();
   assert.equal(count('catalog'), 3);
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('dialog[open] .cover img')].filter(
+        (img) => img.naturalWidth > 0,
+      ).length === 2,
+  );
+  assert.equal(sharedCoverRequests, 1);
+  console.log('Two projects with one image use one download.');
   console.log(
     'Scrolled covers, immediate refresh and overlapping readers passed.',
   );
