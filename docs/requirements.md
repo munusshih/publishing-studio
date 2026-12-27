@@ -115,6 +115,14 @@ Both panel handles stay on their respective edges on desktop. Previews have an o
 
 The Mac app can reopen a desk after restarting and reveal its active project using Show in Finder. [Social on the web](https://social.coassembly.work) opened the existing team project through the production membership check. The Mac document was kept local. Production checks used read-only project access. Shared uploads now support staged files up to 9 MB apiece. See [deployment](setup.md) and [Mac setup](desktop.md).
 
+## Editor performance and recovery
+
+- The stage takes priority over the slide list. In large projects only visible thumbnails request media. Skip transient tiles during navigation and prepare at most two queued posters at a time. Hover and the selected slide can start immediately.
+- Keep decoded sources, the playhead and the paused state when changing crops, filters, borders or layer geometry. Refresh timing or sources when the underlying media or shot sequence changes. The Media panel creates its image and filter controls only when open.
+- Mac drafts keep an independent undo snapshot in memory. Copy changed slides and added assets before staging, and keep the existing synchronous recovery write and revision checks. A named version must preserve the exact prior file in `previous.json`.
+- In an isolated Chrome run with the 91-slide Motion studies project, median time from selection to playback ready across 20 nonconsecutive slide changes went from 141 ms to 113 ms. The slowest of those jumps went from 723 ms to 201 ms. A 32-step zoom edit remained paused. The full MP4 batch decoded successfully at 1080 by 1350 for all 91 slides. These timings describe the test machine and workload.
+- Regression coverage includes the thumbnail scheduler, rapid slider edits and undo, named version recovery, a simulated shared workspace, and 3D canvas selection. The shared integration test writes to a real repository and remains separate.
+
 ## Saving and interface density
 
 Keep the current save state visible next to Export at all widths. Open that control for storage location, last confirmed save, named versions, recent edits and recovery. Show **Preview only** for temporary layouts. Local projects autosave to disk. Shared drafts autosave to the member’s browser until an explicit team save or the shared export workflow. A pending or failed local write must guard navigation. Show a persistent recovery action on failure and ask before restoring a version.

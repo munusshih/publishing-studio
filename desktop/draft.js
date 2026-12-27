@@ -1,4 +1,4 @@
-// Metadata is tiny. Write it synchronously before navigating, after any new blobs commit.
+// Stage synchronously before navigating, after any new blobs commit.
 import seed from 'desk-seed';
 export const projectId =
   document.querySelector('meta[name=social-project]')?.content ??
@@ -24,7 +24,25 @@ const legacy =
   (seed.storagePrefix || 'social:edits:') +
   deskBase.split('/').filter(Boolean).pop() +
   suffix;
-let cached;
+// Keep a detached snapshot beside its recovery string. Slider events update
+// one slide without reparsing every asset and every previous undo entry.
+let cached, snapshot;
+function remember(record) {
+  record.history ??= [];
+  record.cursor ??= record.history.length;
+  cached = JSON.stringify(record);
+  snapshot = record;
+  return cached;
+}
+function workingCopy() {
+  const record = snapshot ?? current();
+  return {
+    ...record,
+    slides: { ...record.slides },
+    assets: record.assets.slice(),
+    history: record.history.slice(),
+  };
+}
 export function createProject(input) {
   return fetch('./projects' + suffix, {
     method: 'POST',
@@ -61,7 +79,7 @@ export async function connect(data, urls, isCurrent) {
     throw Error('Check the project link.');
   if (projectId) data.doc = state.base;
   diskRev = state.revision;
-  cached = undefined;
+  snapshot = cached = undefined;
   const old = localStorage.getItem(legacy),
     pending = localStorage.getItem(pendingKey);
   // Reload can interrupt the reply after the project has reached disk.
@@ -104,8 +122,7 @@ export async function connect(data, urls, isCurrent) {
     }
     localStorage.setItem(key + ':migration', 'done');
   }
-  const text = JSON.stringify(edits);
-  cached = text;
+  const text = remember(edits);
   // A different tab can have staged an edit between its write and its save.
   if (migrated) {
     localStorage.setItem(key, text);
@@ -130,8 +147,8 @@ export function stage() {
   }
 }
 export async function push(doc, checkpoint) {
-  const record = current(),
-    before = JSON.stringify(record);
+  const record = snapshot ?? current(),
+    before = cached ?? JSON.stringify(record);
   const r = await fetch('./draft' + suffix, {
     method: 'POST',
     signal: AbortSignal.timeout(15000),
@@ -306,7 +323,7 @@ function label(a, b) {
   return 'Layout options';
 }
 export function historyList() {
-  const { history, cursor } = current();
+  const { history, cursor } = snapshot ?? current();
   return {
     cursor,
     items: history.map(({ at, title, index }) => ({ at, title, index })),
@@ -327,23 +344,23 @@ function apply(state, delta) {
   }
 }
 export function rewind(to) {
-  const e = current();
+  const e = workingCopy();
   if (!Number.isInteger(to) || to < 0 || to > e.history.length) return;
   const entry = e.history[Math.max(0, to - 1)];
   while (e.cursor > to) apply(e, e.history[--e.cursor].before);
   while (e.cursor < to) apply(e, e.history[e.cursor++].after);
-  cached = JSON.stringify(e);
+  remember(e);
   return entry?.index;
 }
 export function persist(doc, base, index, description) {
-  const edits = current(),
+  const edits = workingCopy(),
     before = {},
     after = {};
   const previous =
     edits.canvas === undefined ? (base.canvas ?? null) : edits.canvas;
   if (!equal(previous, doc.canvas ?? null)) {
     before.$canvas = previous;
-    after.$canvas = doc.canvas ?? null;
+    after.$canvas = doc.canvas ? structuredClone(doc.canvas) : null;
   }
   const prevCount = edits.count ?? base.slides.length;
   if (prevCount !== doc.slides.length) {
@@ -362,14 +379,15 @@ export function persist(doc, base, index, description) {
       const old = edits.slides[i] || base.slides[i];
       if (equal(s, old)) continue;
       before[i] = edits.slides[i] || null;
-      after[i] = equal(s, base.slides[i]) ? null : s;
+      after[i] = equal(s, base.slides[i]) ? null : structuredClone(s);
     }
-  for (const a of doc.assets)
-    if (
-      !base.assets.some((b) => b.id === a.id) &&
-      !edits.assets.some((b) => b.id === a.id)
-    )
-      edits.assets.push(a);
+  const known = new Set(base.assets.map((a) => a.id));
+  for (const a of edits.assets) known.add(a.id);
+  for (const a of doc.assets) {
+    if (known.has(a.id)) continue;
+    edits.assets.push(structuredClone(a));
+    known.add(a.id);
+  }
   if (Object.keys(after).length) {
     const title =
       description ||
@@ -388,16 +406,16 @@ export function persist(doc, base, index, description) {
       /^(Crop|Background|Layout options|Typography|Image caption)/.test(title);
     list.length = edits.cursor;
     if (combine) {
-      last.after = after;
-      last.at = at;
+      list[list.length - 1] = { ...last, after, at };
     } else list.push({ index, title, at, before, after });
     if (list.length > 24) list.shift();
     edits.cursor = list.length;
     apply(edits, after);
   }
-  cached = JSON.stringify(edits);
+  remember(edits);
 }
 export async function restore(base, urls, validate) {
+  // The editor mutates this copy, so never hand it the stored undo objects.
   const edits = current();
   if (
     edits.canvas === undefined &&

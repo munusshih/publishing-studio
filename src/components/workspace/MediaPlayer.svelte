@@ -15,6 +15,7 @@
   import { movingPaper, marginOf } from '../../lib/backdrop.js';
   import { hasTitle } from '../../lib/choreography.js';
   import { loadFrames } from '../../lib/frames.js';
+  import { queueThumbnail } from '../../lib/thumbnail-queue.js';
   import {
     framesOf,
     isMoving,
@@ -435,65 +436,63 @@
   $: duration = durationOf(slide);
 
   $: placed = slide.materials?.some(Boolean);
-  $: signature = JSON.stringify([
-    playThumb,
-    slide.id,
-    slide.backdrop?.assetId,
-    movingPaper(publication, slide.backdrop),
-    slide.layout,
-    slide.materials?.map((m) => {
-      if (!m) return null;
-      const { label, labelFit, labelMotion, frameLabel, filter, ...item } = m;
-      return item;
-    }),
-    optionsOf(slide).order,
-    slide.motion,
-    slide.typeMotion,
-    slide.detailZoom,
-    slide.cutPose,
-    slide.rate,
-    slide.cuts,
-    slide.passes,
-    slide.speed,
-    slide.transition,
-    slide.poster,
-    slide.duration,
-    publication.slides.findIndex((s) => s.id === slide.id),
-  ]);
-  $: appearance = JSON.stringify([
-    publication.canvas,
-    slide.motionText,
-    slide.textLayers,
-    slide.textCards,
-    slide.layoutOptions,
-    slide.typeface,
-    slide.ink,
-    slide.lettering,
-    slide.headline,
-    publication.title,
-    slide.materials?.map((m) => [
-      m?.label,
-      m?.labelFit,
-      m?.labelMotion,
-      m?.frameLabel,
-      m?.filter,
-    ]),
-    slide.fullHeight,
-    slide.verticalGallery,
-    slide.gap,
-    slide.overlayWidth,
-    slide.overlayY,
-    slide.settings,
-    slide.backdrop,
-    publication.settings,
-  ]);
+  // Only changes to sources or timing require a new decoder. Cosmetic edits
+  // below redraw the same frame, including when the playhead is paused.
+  $: signature =
+    ready &&
+    JSON.stringify([
+      playThumb,
+      slide.id,
+      slide.backdrop?.assetId,
+      movingPaper(publication, slide.backdrop),
+      slide.layout,
+      slide.materials?.map(
+        (m) => m && [m.assetId, m.hold, m.hero, m.browserFrame, m.website],
+      ),
+      optionsOf(slide).order,
+      slide.motion,
+      slide.typeMotion,
+      slide.detailZoom,
+      slide.cutPose,
+      slide.rate,
+      slide.cuts,
+      slide.passes,
+      slide.speed,
+      slide.transition,
+      slide.poster,
+      slide.duration,
+      publication.slides.findIndex((s) => s.id === slide.id),
+    ]);
+  $: appearance =
+    ready &&
+    JSON.stringify([
+      publication.canvas,
+      slide.motionText,
+      slide.textLayers,
+      slide.textCards,
+      slide.layoutOptions,
+      slide.typeface,
+      slide.ink,
+      slide.lettering,
+      slide.headline,
+      publication.title,
+      slide.materials,
+      slide.fullHeight,
+      slide.verticalGallery,
+      slide.gap,
+      slide.overlayWidth,
+      slide.overlayY,
+      slide.settings,
+      slide.backdrop,
+      publication.settings,
+    ]);
   $: if (ready && (signature || appearance)) refresh(signature, appearance);
   import { slideFaces } from '../../lib/font-use.js';
   import { prepareFonts } from '../../lib/display-fonts.js';
   let loadedType = '';
   let loadedMoving = false,
     loadedSignature = '',
-    thumbnailTimer;
+    cancelThumbnail;
   function refresh(next) {
     if (loadedSignature === next && frames && !thumbnail) {
       // A text-only edit can start or stop playback. Keep media decoded
@@ -529,12 +528,19 @@
       } else restyle(slide);
       return;
     }
-    const defer = thumbnail && loadedSignature !== '';
+    const defer =
+      thumbnail &&
+      !playThumb &&
+      (publication.slides.length > 20 || loadedSignature !== '');
     loadedSignature = next;
+    cancelThumbnail?.();
+    cancelThumbnail = null;
     if (defer) {
-      if (!playThumb) stop();
-      clearTimeout(thumbnailTimer);
-      thumbnailTimer = setTimeout(load, 120);
+      stop();
+      version++;
+      frames?.destroy();
+      frames = null;
+      cancelThumbnail = queueThumbnail(load);
     } else load();
   }
   onMount(() => {
@@ -550,7 +556,7 @@
       ([entry]) => {
         ready = entry.isIntersecting;
         if (!ready) {
-          clearTimeout(thumbnailTimer);
+          cancelThumbnail?.();
           version++;
           loadedSignature = '';
           stop();
@@ -564,7 +570,7 @@
     return () => observer.disconnect();
   });
   onDestroy(() => {
-    clearTimeout(thumbnailTimer);
+    cancelThumbnail?.();
     version++;
     stop();
     frames?.destroy();

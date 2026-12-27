@@ -385,12 +385,35 @@ try {
   await btn('Cancel').click();
   // Try the lettering without overwriting the previous title, photos or crop.
   await btn('Media').click();
+  // A rapid crop gesture on a paused preview should paint in place, keep
+  // its playhead and undo as a single edit with an independent snapshot.
+  await field('Preview time').fill('1.2');
+  await btn('Play preview').waitFor();
+  const heldTime = await field('Preview time').inputValue();
+  const initialZoom = await field('Zoom').inputValue();
+  await field('Zoom').evaluate((range) => {
+    for (let n = 110; n <= 140; n++) {
+      range.value = String(n);
+      range.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  await saved();
+  assert.ok(await btn('Play preview').isVisible());
+  assert.equal(await field('Preview time').inputValue(), heldTime);
+  assert.equal(state().publication.slides[0].materials[0].zoom, 1.4);
+  await btn('Undo').click();
+  await saved();
+  assert.equal(await field('Zoom').inputValue(), initialZoom);
+  await btn('Redo').click();
+  await saved();
+  assert.equal(await field('Zoom').inputValue(), '140');
   await field('Crop position').selectOption('Top right');
   await saved();
   const cropped = state().publication.slides[0].materials;
   assert.equal(cropped[0].x, 1);
   assert.equal(cropped[0].y, 0);
   await btn('Layout').click();
+  assert.equal(await page.locator('.controls .looks').count(), 0);
   assert.equal(await btn('Word roll').count(), 0);
   await btn('Text-only layouts').click();
   assert.equal(await page.locator('.type-picker .card').count(), 3);
@@ -924,9 +947,14 @@ try {
   await page.reload();
   await expectSize(1080, 1920);
   await saves.click();
+  const beforeVersion = fs.readFileSync(join(dir, 'project.json'));
   await field('Version name').fill('Story copy');
   await btn('Save version').click();
   await page.getByText('Version saved', { exact: true }).waitFor();
+  assert.ok(
+    fs.readFileSync(join(dir, 'previous.json')).equals(beforeVersion),
+    'A new checkpoint must leave the previous revision and its versions intact',
+  );
   await sizeMenu.click();
   await btn('Square 1:1').click();
   await expectSize(1080, 1080);

@@ -153,16 +153,14 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
     },
     // Reuse decoded media for geometry and type edits, even during playback.
     restyle(time, next, paper, title) {
-      const materials = slide.materials;
+      // Keep recording metadata added by the loader but replace the complete
+      // per-photo style so Reset also clears deleted crop and border fields.
+      const materials = (next.materials || []).map((item, i) => {
+        if (!item) return item;
+        const website = slide.materials[i]?.website;
+        return website ? { ...item, website } : { ...item };
+      });
       slide = { ...next, projectTitle: title, materials };
-      for (const [i, m] of materials.entries())
-        if (m) {
-          m.label = next.materials[i]?.label;
-          m.labelFit = next.materials[i]?.labelFit;
-          m.labelMotion = next.materials[i]?.labelMotion;
-          m.frameLabel = next.materials[i]?.frameLabel;
-          m.filter = next.materials[i]?.filter;
-        }
       background = paper;
       draw(playbackTime(slide, frameAt(slide, time)), time);
     },

@@ -121,7 +121,7 @@ async function catalog(path, res) {
 // Immutable checkpoints live outside the working project. Keep a rolling
 // window, including the first revision opened after each upgrade.
 const recoveryRoot = join('..', 'Studio Backups', 'Recovery');
-function checkpointFile(prev) {
+function checkpointFile(prev, contents) {
   if (!uuid.test(prev.publication.id)) throw Error('Invalid project id.');
   const dir = join(recoveryRoot, prev.publication.id);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -134,10 +134,7 @@ function checkpointFile(prev) {
     Date.now() - Number(files.at(-1).split('-')[0]) < 15 * 60 * 1000
   )
     return;
-  put(
-    join(dir, Date.now() + '-' + prev.revision + '.json'),
-    JSON.stringify(prev),
-  );
+  put(join(dir, Date.now() + '-' + prev.revision + '.json'), contents);
   for (const f of files.slice(0, -11)) fs.unlinkSync(join(dir, f));
 }
 function recoveryFiles(file) {
@@ -284,10 +281,17 @@ const server = createServer(async (req, res) => {
         if (!res.destroyed) send(res, 200, result);
         return;
       }
-      if (path === 'draft')
-        return fs.existsSync(file)
-          ? send(res, 200, json(file))
-          : send(res, 404, { error: 'Project not found.' });
+      if (path === 'draft') {
+        // The client parses and validates the draft. Avoid blocking the
+        // server on a second parse of the entire undo and version history.
+        const data = await fs.promises.readFile(file).catch((e) => {
+          if (e.code === 'ENOENT') return null;
+          throw e;
+        });
+        if (!data) return send(res, 404, { error: 'Project not found.' });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(data);
+      }
       if (asset && fs.existsSync(path)) {
         const data = await media(path);
         const range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
@@ -440,7 +444,10 @@ const server = createServer(async (req, res) => {
       const { publication, record, revision, checkpoint } = JSON.parse(
         await body(req, 9000000),
       );
-      const prev = json(file);
+      // Preserve the exact prior revision for both recovery paths. Keep the
+      // revision check and atomic replacement together without an async gap.
+      const previous = fs.readFileSync(file);
+      const prev = JSON.parse(previous);
       if (prev.revision !== revision) {
         // A retry after a lost response must never rewrite a newer project.
         if (
@@ -471,7 +478,7 @@ const server = createServer(async (req, res) => {
         savedAt: Date.now(),
         publication,
         record,
-        versions: prev.versions,
+        versions: checkpoint ? prev.versions.slice() : prev.versions,
         base: prev.base,
       };
       if (checkpoint) {
@@ -488,14 +495,11 @@ const server = createServer(async (req, res) => {
       }
       let backupWarning = false;
       try {
-        checkpointFile(prev);
+        checkpointFile(prev, previous);
       } catch {
         backupWarning = true;
       }
-      put(
-        file.replace(/project\.json$/, 'previous.json'),
-        JSON.stringify(prev),
-      );
+      put(file.replace(/project\.json$/, 'previous.json'), previous);
       put(file, JSON.stringify(next));
       return send(res, 200, {
         revision: next.revision,

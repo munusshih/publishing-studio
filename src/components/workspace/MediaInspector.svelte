@@ -666,8 +666,8 @@
           size={15}
         />
       </button>
-    {:else}
-      <div class="section material-section" hidden={panel !== 'Materials'}>
+    {:else if panel === 'Materials'}
+      <div class="section material-section">
         <header class="tool-heading">
           <h3>
             <span>{slide.layout === 'layers' ? 'Layers' : 'Media'}</span>
@@ -877,15 +877,13 @@
         {#if chosen?.website && !current?.website}<p class="hint">
             Saved screenshot. Re-record the page to replace it with video.
           </p>{/if}
-        {#if panel === 'Materials'}
-          <MediaLibrary
-            bind:this={libraryDialog}
-            {library}
-            {publication}
-            {resolveAsset}
-            onPick={choose}
-          />
-        {/if}
+        <MediaLibrary
+          bind:this={libraryDialog}
+          {library}
+          {publication}
+          {resolveAsset}
+          onPick={choose}
+        />
 
         {#if current && index < count}
           {#if slide.layout === 'overlay' && index > 0}
