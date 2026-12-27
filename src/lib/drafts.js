@@ -18,6 +18,25 @@ export async function read(store, key) {
     request.onerror = () => reject(request.error);
   });
 }
+// A large project can have hundreds of remote files. Query local copies
+// together instead of opening one IndexedDB transaction per missing image.
+export async function localFiles(ids) {
+  if (!ids.length) return [];
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('files');
+    const store = tx.objectStore('files');
+    const found = [];
+    for (const id of ids) {
+      const request = store.get(id);
+      request.onsuccess = () => {
+        if (request.result) found.push([id, request.result]);
+      };
+    }
+    tx.oncomplete = () => resolve(found);
+    tx.onabort = () => reject(tx.error);
+  });
+}
 export async function write(store, key, value) {
   const db = await database();
   return new Promise((resolve, reject) => {

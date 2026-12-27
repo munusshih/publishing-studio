@@ -73,7 +73,7 @@
   import MediaPlayer from './MediaPlayer.svelte';
   import MediaInspector from './MediaInspector.svelte';
   import Projects from './Projects.svelte';
-  import { deskLimit } from '../../lib/publication.js';
+  import { slideLimit } from '../../lib/publication.js';
   import { durationOf, mediaLayout, layouts } from '../../lib/layouts.js';
   import { outputType } from '../../lib/frames.js';
   import {
@@ -627,15 +627,13 @@
                     <Play size={14} />Play all
                   </button>{/if}
                 <button
-                  disabled={publication.slides.length >=
-                    (local ? deskLimit : 20)}
+                  disabled={publication.slides.length >= slideLimit}
                   on:click={() => slideAction('Add slide')}
                 >
                   <Plus size={14} />Add slide
                 </button>
                 <button
-                  disabled={publication.slides.length >=
-                    (local ? deskLimit : 20)}
+                  disabled={publication.slides.length >= slideLimit}
                   on:click={() => slideAction('Duplicate slide')}
                 >
                   <Copy size={14} />Duplicate slide
@@ -684,7 +682,9 @@
                 class="tile"
                 aria-label={'Slide ' +
                   (i + 1) +
-                  (local ? '' : ': ' + (item.headline || 'Untitled'))}
+                  (local
+                    ? ''
+                    : ': ' + (item.headline || item.alt || 'Untitled'))}
                 aria-pressed={i === selected}
                 on:click={() => {
                   all = false;
@@ -739,9 +739,7 @@
                     {two(i + 1)}
                   </span>
                   <span>
-                    {local &&
-                    publication.slides.length > 20 &&
-                    layouts[item.layout]
+                    {publication.slides.length > 20 && layouts[item.layout]
                       ? layouts[item.layout].name
                       : outputType(publication, item) === 'mp4'
                         ? durationOf(item) + 's'

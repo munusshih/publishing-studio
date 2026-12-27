@@ -550,6 +550,29 @@ try {
     'Slide 4: Made together.',
   );
   await saves.getByText('Draft in browser').waitFor();
+  // A link to an unrelated collection must leave the previous browser draft
+  // available. Reload the final slide, then check the draft in Projects.
+  const studies = socialProject('Large collection', 91);
+  studies.slides[90].alt = 'A moving sequence';
+  source = studies;
+  await page.goto(
+    'http://localhost:4321/?project=' + studies.id.slice(0, 8) + '#91',
+  );
+  await saves.getByText('Saved to Shared').waitFor();
+  await page
+    .getByRole('button', { name: 'Slide 91: A moving sequence', exact: true })
+    .waitFor();
+  assert.equal(await slides.count(), 91);
+  assert.equal(await slides.last().getAttribute('aria-pressed'), 'true');
+  await slides.nth(50).click();
+  await page.reload();
+  await saves.getByText('Saved to Shared').waitFor();
+  assert.equal(await slides.nth(50).getAttribute('aria-pressed'), 'true');
+  await clickButton('Projects');
+  await picker
+    .getByText(/\(recovered\)/)
+    .first()
+    .waitFor();
   assert.deepEqual(errors, []);
   console.log(
     'Mocked UI regression: auth gate, actual thumbnails, direct text, scoped appearance, carousel operations, artwork insertion/removal, five-slide export, material swaps, stepped MP4 and PNG.',

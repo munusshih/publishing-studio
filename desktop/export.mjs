@@ -1,5 +1,5 @@
 import { filePrefix } from '../src/lib/size.js';
-import { validateDesk as validate } from '../src/lib/publication.js';
+import { validate } from '../src/lib/publication.js';
 import { outputType } from '../src/lib/frames.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';

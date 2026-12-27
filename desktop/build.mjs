@@ -4,10 +4,7 @@ import { compile } from 'svelte/compiler';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import {
-  socialProject,
-  validateDesk as validate,
-} from '../src/lib/publication.js';
+import { socialProject, validate } from '../src/lib/publication.js';
 const here = import.meta.dirname;
 const dir = path.dirname(here);
 const dest = path.resolve(process.argv[2] || '.');

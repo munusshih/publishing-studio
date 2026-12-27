@@ -142,9 +142,9 @@ export function normalizePublication(input) {
   }
   return p;
 }
-export const deskLimit = 100;
-export const validateDesk = (p) => validate(p, deskLimit);
-export function validate(p, maxSlides = 20) {
+// A study collection should stay editable when it moves between Mac and Shared.
+export const slideLimit = 100;
+export function validate(p) {
   if (
     !p ||
     ![1, 2, 3].includes(p.schemaVersion) ||
@@ -157,12 +157,10 @@ export function validate(p, maxSlides = 20) {
     !['together', 'announcement', 'media'].includes(p.templateId) ||
     !Array.isArray(p.slides) ||
     p.slides.length < 1 ||
-    p.slides.length > maxSlides
+    p.slides.length > slideLimit
   )
-    throw new Error('Use between 1 and ' + maxSlides + ' slides.');
-  // Keep the per-slide allowance for larger, photo-heavy Mac projects.
-  const maxChars = maxSlides === deskLimit ? 1_000_000 : 200_000;
-  if (!Array.isArray(p.assets) || JSON.stringify(p).length > maxChars)
+    throw new Error('Use between 1 and ' + slideLimit + ' slides.');
+  if (!Array.isArray(p.assets) || JSON.stringify(p).length > 1_000_000)
     throw new Error('Publication is too large.');
   for (const a of p.assets) {
     if (a.website) {

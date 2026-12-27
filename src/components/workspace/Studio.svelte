@@ -34,6 +34,7 @@
   import {
     read,
     write,
+    localFiles,
     memberDrafts,
     recoverLegacyDraft,
   } from '../../lib/drafts.js';
@@ -160,44 +161,81 @@
     draftAt = saved.at;
   }
   async function openWorkspace() {
-    const saved = await read('drafts', draftKey());
-    library = (await api('list')).sort((a, b) =>
-      a.title.localeCompare(b.title),
-    );
-    if (saved?.dirty) {
+    const [saved, projects] = await Promise.all([
+      read('drafts', draftKey()),
+      api('list'),
+    ]);
+    library = projects.sort((a, b) => a.title.localeCompare(b.title));
+    const key = new URLSearchParams(location.search).get('project');
+    const matches =
+      key && library.filter((p) => p.id === key || p.id.slice(0, 8) === key);
+    const linked = matches?.length === 1 ? matches[0] : null;
+    if (saved?.dirty && (!linked || linked.id === saved.publication.id)) {
       await openDraft(saved);
     } else if (library.length) {
+      // The list contains the full source and its exact Git revision. Never
+      // let a link to a shared project hide a newer draft for the same ID.
       const target =
-        library.find((p) => p.id === saved?.publication.id) || library[0];
-      const data = await api(`load&id=${target.id}`);
-      await open(data.value, data.revision);
+        linked ||
+        library.find((p) => p.id === saved?.publication.id) ||
+        library[0];
+      const draft = await read('drafts', user.id + ':publication:' + target.id);
+      if (draft?.dirty) await openDraft(draft);
+      else {
+        const { revision, ...content } = target;
+        await open(content, revision);
+      }
     } else {
       await open(composeIntroduction(example()), null, true);
       persist();
     }
+    if (key && !linked)
+      error =
+        'This link is unavailable. Choose a project from the project menu.';
+  }
+  function projectAddress(id, shared, index) {
+    const url = new URL(location.href);
+    const short = id.slice(0, 8);
+    if (shared) {
+      const collision = library.some(
+        (p) => p.id !== id && p.id.startsWith(short),
+      );
+      url.searchParams.set('project', collision ? id : short);
+    } else url.searchParams.delete('project');
+    url.hash = String(index + 1).padStart(2, '0');
+    window.history.replaceState(null, '', url);
   }
   async function open(content, rev = null, isDirty = false, signal) {
     content = normalizePublication(content);
     validate(content);
-    for (const asset of content.assets) {
-      const blob = await read('files', asset.id);
-      if (blob && !urls.has(asset.id))
-        urls.set(asset.id, URL.createObjectURL(blob));
-    }
+    const ids = content.assets
+      .filter((a) => a.source !== 'library' && !urls.has(a.id))
+      .map((a) => a.id);
+    const local = await localFiles(ids);
     signal?.throwIfAborted();
+    for (const [id, blob] of local)
+      if (!urls.has(id)) urls.set(id, URL.createObjectURL(blob));
     conflict = false;
     notice = '';
     error = '';
     leftTab = 'slides';
     time = 0;
-    savedPaths = new Set(
-      rev && !isDirty ? content.assets.map((a) => a.path) : [],
-    );
+    const remote = isDirty
+      ? library.find((p) => p.id === content.id && p.revision === rev)
+      : content;
+    savedPaths = new Set(rev && remote ? remote.assets.map((a) => a.path) : []);
     slot = 0;
     artworkId = null;
+    const requested = publication ? 0 : Number(location.hash.slice(1));
     publication = content;
     revision = rev;
-    selected = 0;
+    selected =
+      Number.isInteger(requested) &&
+      requested > 0 &&
+      requested <= content.slides.length
+        ? requested - 1
+        : 0;
+    projectAddress(content.id, rev, selected);
     dirty = isDirty;
     draftId++;
     draftError = draftPending = false;
@@ -265,17 +303,28 @@
     await write('files', asset.id, blob);
     if (!urls.has(asset.id)) urls.set(asset.id, URL.createObjectURL(blob));
   }
+  let importProgress = '',
+    uploadProgress = '';
   async function importCarousel(file) {
     if (!file) return;
     await run(async () => {
       await flush();
       const { readCarousel } = await import('../../lib/import.js');
-      const project = await readCarousel(file);
-      for (const { asset, blob } of project.entries)
-        await storeAsset(asset, blob);
-      await open(project.publication, null, true);
-      leftTab = 'slides';
-      persist();
+      try {
+        const project = await readCarousel(file, (value) => {
+          importProgress =
+            value < 100 ? 'Opening project… ' + value + '%' : 'Checking media…';
+        });
+        for (const [i, { asset, blob }] of project.entries.entries()) {
+          importProgress =
+            'Saving media ' + (i + 1) + ' of ' + project.entries.length + '…';
+          await storeAsset(asset, blob);
+        }
+        await open(project.publication, null, true);
+        await flush();
+      } finally {
+        importProgress = '';
+      }
     });
   }
   async function insertMaterials(entries, i) {
@@ -310,20 +359,32 @@
     publication.updatedAt = Date.now();
     const source = structuredClone(publication);
     validate(source);
-    const assets = [];
-    for (const asset of source.assets) {
-      if (savedPaths.has(asset.path)) continue;
-      const blob = await read('files', asset.id);
-      if (blob) assets.push({ path: asset.path, blob });
-    }
+    const pending = source.assets.filter(
+      (a) => a.source !== 'library' && !savedPaths.has(a.path),
+    );
+    const blobs = new Map(await localFiles(pending.map((a) => a.id)));
+    const assets = pending
+      .filter((a) => blobs.has(a.id))
+      .map((a) => ({ path: a.path, blob: blobs.get(a.id) }));
+    const uploaded = await uploadBatch(source.id, assets, {
+      source,
+      onProgress(i, count) {
+        if (count > 1) {
+          uploadProgress = 'Uploading ' + i + '/' + count;
+          if (!sharing) progress = uploadProgress;
+        }
+      },
+    });
+    uploadProgress = '';
     const result = await api('save', {
       id: source.id,
       publication: source,
       revision,
-      assets: await uploadBatch(source.id, assets),
+      assets: uploaded,
     });
     savedPaths = new Set(source.assets.map((a) => a.path));
     revision = result.revision;
+    projectAddress(source.id, revision, selected);
     dirty = JSON.stringify(source) !== JSON.stringify(publication);
     persist();
   }
@@ -403,7 +464,12 @@
       lastExport = await api('export', {
         id: source.id,
         revision: sourceRevision,
-        files: await uploadBatch(source.id, files),
+        files: await uploadBatch(source.id, files, {
+          onProgress(i, count) {
+            progress = 'Preserving ' + i + ' of ' + count + '…';
+            percent = 90 + Math.floor((7 * (i - 1)) / count);
+          },
+        }),
       });
       entries['manifest.json'] = strToU8(JSON.stringify(lastExport, null, 2));
       entries['accessibility.txt'] = strToU8(
@@ -541,6 +607,7 @@
     try {
       await run(save);
     } finally {
+      uploadProgress = '';
       sharing = false;
     }
   }
@@ -630,7 +697,11 @@
           artworkId = null;
           leftTab = 'slides';
         }}
-        busy={busy ? (sharing ? 'Saving…' : 'Working…') : ''}
+        busy={busy
+          ? sharing
+            ? uploadProgress || 'Saving…'
+            : importProgress || 'Working…'
+          : ''}
         {saving}
         {saveError}
         savedAt={dirty ? draftAt : publication.updatedAt}

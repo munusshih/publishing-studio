@@ -6,11 +6,7 @@ import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
-import {
-  validateDesk as validate,
-  deskLimit,
-  socialProject,
-} from '../src/lib/publication.js';
+import { validate, slideLimit, socialProject } from '../src/lib/publication.js';
 import { capture } from '../server/capture.js';
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const port = Number(process.argv[2] || 4175),
@@ -379,9 +375,9 @@ const server = createServer(async (req, res) => {
         typeof copy !== 'boolean' ||
         !Number.isInteger(count) ||
         count < 1 ||
-        count > deskLimit
+        count > slideLimit
       )
-        throw Error('Choose a title and 1 to ' + deskLimit + ' slides.');
+        throw Error('Choose a title and 1 to ' + slideLimit + ' slides.');
       const prev = json(file);
       if (copy && prev.revision !== revision)
         return send(res, 409, {

@@ -44,14 +44,16 @@ async function token() {
   cached = { token: data.token, until: Date.parse(data.expires_at) };
   return data.token;
 }
-async function api(path, method = 'GET', body) {
+async function api(path, method = 'GET', body, raw = false) {
   const response = await fetch(
     `https://api.github.com/repos/${import.meta.env.CONTENT_OWNER}/${import.meta.env.CONTENT_REPO}${path}`,
     {
       method,
       headers: {
         Authorization: `Bearer ${await token()}`,
-        Accept: 'application/vnd.github+json',
+        Accept: raw
+          ? 'application/vnd.github.raw'
+          : 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
       },
       body: body ? JSON.stringify(body) : undefined,
@@ -59,11 +61,19 @@ async function api(path, method = 'GET', body) {
     },
   );
   if (!response.ok) {
+    if (raw && response.status === 404)
+      throw Object.assign(new Error('File not found.'), { status: 404 });
     if (method === 'PATCH' && [409, 422].includes(response.status))
       throw new Conflict();
     throw new Error(`Repository request failed (${response.status}).`);
   }
-  return response.json();
+  return raw ? response.blob() : response.json();
+}
+// Asset hashes and archived export paths are immutable. A read does not
+// need to fetch the branch head, commit and recursive tree for each tile.
+export function media(path) {
+  const branch = encodeURIComponent(import.meta.env.CONTENT_BRANCH || 'main');
+  return api(`/contents/${path}?ref=${branch}`, 'GET', undefined, true);
 }
 export async function head() {
   const ref = await api(

@@ -30,6 +30,10 @@ Create a GitHub App with **Contents: read and write**, install it on **only the 
 
 ## Files and concurrency
 
+Mac and Shared use the same project limits of 100 slides and 1,000,000 characters of project data. The 20-material limit applies to a single slide. A Studio project ZIP can contain up to 250 MB of data, with each file limited to 9 MB. The import reads the archive in chunks, checks the media hashes and creates a new personal browser draft. Save to Shared is a separate action that makes the draft visible to all members.
+
+The address of a saved Shared project includes a short project ID and slide number. Opening the link requires membership and prefers that member's unsaved edits for the linked project. Browser drafts without a shared revision have no team link. Project links do not grant access. The server checks membership before retrieving any media. It reads the requested asset directly from the configured private branch and supports video byte ranges.
+
 `publications/<id>/source.json` stores the shared schema. `assets/<sha256>.jpg` stores optimized images and `.svg` stores sanitized uploaded vectors. Built-in artwork references the versioned asset library. A save reads the current source blob revision, rejects a mismatched expected revision, creates source/media Git blobs and a tree, then advances the branch with a non-force update. A competing branch advance is also rejected. Related files share one commit. Drafts remain in member-scoped IndexedDB on conflicts; choose the shared revision explicitly rather than silently merging.
 
 `exports/<id>/manifest.json` and its exact ordered JPEG, PNG and MP4 files are append-only. Publishing reads that saved export and writes a new `snapshots/<id>.json` with the caption, files, source snapshot/revision, per-slide template versions, artwork transforms, timestamp, member and optional platform URL. Later source saves touch only source/assets. Exporting does not mean published; the member records publication after posting manually.

@@ -4,6 +4,7 @@ import * as git from './git.js';
 import { member, signIn, cookie, firebaseConfig } from './auth.js';
 import { validate } from '../src/lib/publication.js';
 import { createUploads } from './upload.js';
+import { allowedMedia, mediaResponse } from './media.js';
 const { stage, upload } = createUploads(
   git,
   new TextEncoder().encode(import.meta.env.SESSION_SECRET || ''),
@@ -85,6 +86,15 @@ export async function handle(request) {
       if (!idPattern.test(file.id)) fail('Invalid publication ID.');
       return json(await stage(file, file.id, user));
     }
+    if (action === 'file') {
+      const id = url.searchParams.get('id'),
+        path = url.searchParams.get('path');
+      if (request.method !== 'GET') fail('Method not allowed.', 405);
+      if (!idPattern.test(id) || !allowedMedia(path))
+        fail('Invalid media path.');
+      const media = await git.media(`publications/${id}/${path}`);
+      return mediaResponse(media, path, request.headers.get('range'));
+    }
     const state = await git.head();
     if (action === 'list') {
       const paths = state.entries.filter((e) =>
@@ -122,33 +132,6 @@ export async function handle(request) {
             .map(async (e) => (await git.read(state, e.path)).value),
         ),
       );
-    }
-    if (action === 'file') {
-      if (
-        !/^(assets\/[a-f0-9]{64}\.(jpg|png|svg|mp4)|exports\/[a-f0-9-]{36}\/(?:feed|story|square|wide|portrait|landscape|print|photo|\d{3,4}x\d{3,4})-\d{2}\.(jpg|mp4|png))$/.test(
-          body.path,
-        )
-      )
-        fail('Invalid media path.');
-      const entry = state.entries.find(
-        (e) => e.path === `${base}/${body.path}`,
-      );
-      if (!entry) fail('File not found.', 404);
-      const data = await git.bytes(entry.sha);
-      // Keep large, authenticated media responses streamed by the serverless adapter.
-      return new Response(new Blob([data]).stream(), {
-        headers: {
-          'Content-Type': {
-            jpg: 'image/jpeg',
-            png: 'image/png',
-            mp4: 'video/mp4',
-            svg: 'image/svg+xml',
-          }[body.path.slice(-3)],
-          'Content-Security-Policy': "default-src 'none'; sandbox",
-          'Cache-Control': 'private, max-age=86400',
-          'X-Content-Type-Options': 'nosniff',
-        },
-      });
     }
     if (request.method !== 'POST') fail('Method not allowed.', 405);
     if (action === 'save') {

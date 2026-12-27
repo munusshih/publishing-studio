@@ -20,6 +20,22 @@ function storage() {
 const owner = { id: randomUUID() },
   id = randomUUID();
 
+test('a large project stages media when its source would overflow a single save', async (t) => {
+  const data = new Blob([new Uint8Array(2_600_000)]);
+  const progress = [];
+  t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+    assert.equal(url, '/api/studio?action=stage');
+    assert.ok(Buffer.byteLength(body) < 4_000_000);
+    return Response.json({ receipt: 'verified' });
+  });
+  const assets = await uploadBatch(id, [{ blob: data, format: 'jpg' }], {
+    source: { credits: '學'.repeat(200_000) },
+    onProgress: (i, count) => progress.push([i, count]),
+  });
+  assert.deepEqual(progress, [[1, 1]]);
+  assert.deepEqual(assets, [{ format: 'jpg', receipt: 'verified' }]);
+});
+
 test('Hosted saves split large media within request limits and reconstruct the original bytes', async (t) => {
   const { stage, upload, files } = storage();
   const sizes = [];

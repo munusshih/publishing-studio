@@ -1,7 +1,7 @@
 <script>
   import Editor from 'studio/components/workspace/Editor.svelte';
   import { createProject, recoverCopy, suffix } from './draft.js';
-  import { validateDesk as validate } from 'studio/lib/publication.js';
+  import { validate } from 'studio/lib/publication.js';
   import { onMount } from 'svelte';
   import WebsiteDialog from 'studio/components/workspace/WebsiteDialog.svelte';
   import {

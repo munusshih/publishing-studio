@@ -2,12 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formats } from '../src/lib/size.js';
 import { studies } from '../src/lib/studies.js';
-import {
-  socialProject,
-  validate,
-  validateDesk,
-  deskLimit,
-} from '../src/lib/publication.js';
+import { socialProject, validate, slideLimit } from '../src/lib/publication.js';
 import {
   photoScale,
   duplicateLayer,
@@ -19,7 +14,7 @@ import {
   layouts,
 } from '../src/lib/layouts.js';
 import { materialAt } from '../src/lib/canvas-edit.js';
-test('Mac projects can retain source credits for a large photo library', () => {
+test('Mac and Shared projects can retain source credits for a large photo library', () => {
   const doc = socialProject('Photo studies', 20);
   doc.assets = Array.from({ length: 500 }, (_, i) => {
     const id = i.toString(16).padStart(64, '0');
@@ -31,24 +26,23 @@ test('Mac projects can retain source credits for a large photo library', () => {
       attribution: 'a'.repeat(240),
     };
   });
-  validateDesk(doc);
-  assert.throws(() => validate(doc), /too large/);
+  assert.ok(JSON.stringify(doc).length > 200_000);
+  validate(doc);
   doc.assets[0].attribution = 'a'.repeat(1_000_000);
-  assert.throws(() => validateDesk(doc), /too large/);
+  assert.throws(() => validate(doc), /too large/);
 });
 
 const photos = (n) =>
   Array.from({ length: n }, (_, i) => ({ assetId: String(i), fit: 'cover' }));
 
-test('Mac projects can hold every selectable motion. Shared limits are independent.', () => {
+test('Mac and Shared can hold every selectable motion in one project', () => {
   const ids = Object.keys(layouts).filter((id) => id !== 'project');
   assert.equal(ids.length, 81);
   const doc = socialProject('Review', ids.length);
-  validateDesk(doc);
-  assert.throws(() => validate(doc), /1 and 20/);
-  validateDesk(socialProject('Full', deskLimit));
+  validate(doc);
+  validate(socialProject('Full', slideLimit));
   assert.throws(
-    () => validateDesk(socialProject('Too many', deskLimit + 1)),
+    () => validate(socialProject('Too many', slideLimit + 1)),
     /1 and 100/,
   );
 });

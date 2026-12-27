@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { socialProject, validateDesk } from '../src/lib/publication.js';
+import { socialProject, validate } from '../src/lib/publication.js';
 import {
   frameAt,
   placements,
@@ -34,7 +34,7 @@ test('Opt in to numbering, rules and card outlines on new layouts', () => {
   setLayout(s, 'full');
   setLayout(s, 'deck');
   assert.equal(optionsOf(s).border, 12);
-  validateDesk(p);
+  validate(p);
 });
 
 test('Revised motion patterns can be switched back, rendered in any ratio and frozen at the current frame', () => {
@@ -96,5 +96,5 @@ test('B&W preserves alpha and the filter stays with the photo slot', () => {
   putMaterial(s, 0, { id: 'c', type: 'video/mp4' });
   assert.equal(s.materials[0].filter, undefined);
   s.materials[0].filter = 'custom()';
-  assert.throws(() => validateDesk(p), /material/);
+  assert.throws(() => validate(p), /material/);
 });

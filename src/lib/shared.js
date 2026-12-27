@@ -33,15 +33,22 @@ export async function base64(blob) {
   return btoa(binary);
 }
 // Only a finished file receipt can go into a revision-checked save.
-export async function uploadBatch(id, files) {
+export async function uploadBatch(id, files, { source, onProgress } = {}) {
   if (files.some((f) => f.blob.size > maxFileBytes))
     throw new Error(
       'Shared files can be up to 9 MB each. Use a smaller file or lower the video quality.',
     );
+  // Large studies can have more than 200 KB of source data. Account for
+  // its UTF-8 size as well as the base64 payload in the final save request.
+  const sourceBytes = source ? new Blob([JSON.stringify(source)]).size : 0;
+  const bytes = files.reduce((sum, file) => sum + file.blob.size, 0);
   const staged =
-    files.reduce((sum, file) => sum + file.blob.size, 0) > partBytes;
+    bytes > partBytes ||
+    sourceBytes + (bytes * 4) / 3 > 3_900_000 ||
+    files.length > 8;
   const result = [];
   for (const { blob, ...file } of files) {
+    onProgress?.(result.length + 1, files.length);
     if (!staged) {
       result.push({ ...file, base64: await base64(blob) });
       continue;
