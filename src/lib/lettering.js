@@ -10,12 +10,27 @@ export function tracking(face, fallback) {
     case 'bodoniBlack':
     case 'zilla':
       return -0.05;
+    case 'hanken':
+    case 'work':
+    case 'manrope':
+    case 'bricolage':
+    case 'schibsted':
+    case 'news':
+    case 'newsItalic':
+    case 'caslon':
     case 'italiana':
       return -0.036;
     case 'anton':
       return -0.016;
     case 'barlow':
       return -0.009;
+    case 'dmSerif':
+    case 'cormorant':
+    case 'prata':
+    case 'lora':
+    case 'gabarito':
+    case 'unbounded':
+    case 'syne':
     case 'instrument':
       return -0.018;
     case 'space':

@@ -33,6 +33,7 @@
   import { mediaLayout } from '../../lib/layouts.js';
   import MediaLibrary from './MediaLibrary.svelte';
   import PositionPicker from './PositionPicker.svelte';
+  import { printStyles } from '../../lib/print.js';
   import PrintControls from './PrintControls.svelte';
   import ValueSlider from './ValueSlider.svelte';
   import BackgroundTile from './BackgroundTile.svelte';
@@ -161,14 +162,24 @@
         y: media && !video ? paper.y : undefined,
         margin: newMargin,
       };
+  // All styles are one click away. Changing a gradient keeps the chosen inks.
+  $: activeStyle = kind === 'gradient' ? selectedStyle : kind;
   $: choices = [
     ['solid', 'Solid', solid ? paper : solidOption],
-    [
-      'gradient',
-      styles[gradientOption.style === 'drift' ? 'halo' : gradientOption.style],
-      gradientOption,
-    ],
-    ...(printOption ? [['print', 'Print', printOption]] : []),
+    ...Object.entries(styles).map(([style, name]) => [
+      style,
+      name,
+      style === activeStyle
+        ? paper
+        : {
+            ...gradientOption,
+            style,
+            angle: defaultAngle(style),
+            animated:
+              !!gradientOption.animated || ['rings', 'pleat'].includes(style),
+          },
+    ]),
+    ['print', 'Print', printOption],
   ];
   const effects = ['Original', 'Mono', 'Soft', 'Light', 'Dark'];
   let trial;
@@ -239,17 +250,16 @@
   function edit(patch) {
     apply({ ...paper, ...patch });
   }
+  let choosingPrint = false;
   function select(key, option) {
-    if (kind === key) return;
+    if (key === 'print' && !option) {
+      choosingPrint = true;
+      dialog.open(true);
+      return;
+    }
+    if (activeStyle === key) return;
     advanced = false;
     apply(option);
-  }
-  function changeStyle(style) {
-    edit({
-      style,
-      angle: defaultAngle(style),
-      animated: moving || ['rings', 'pleat'].includes(style),
-    });
   }
   function setEffect(effect) {
     const {
@@ -264,8 +274,23 @@
     } = paper;
     apply({ ...rest, effect });
   }
-  function useMedia(asset) {
+  function useMedia(asset, asPrint = false) {
     advanced = false;
+    if (asPrint) {
+      apply(
+        {
+          style: 'media',
+          effect: 'print',
+          assetId: asset.id,
+          colors: swatches('print', base, sample, tone)[0].colors,
+          zoom: 150,
+          margin: newMargin,
+        },
+        undefined,
+        asset,
+      );
+      return;
+    }
     const keepPrint = print && asset.type !== 'video/mp4';
     apply(
       {
@@ -431,31 +456,36 @@
           <button
             class="paper-tile"
             aria-label={key === 'solid' ? name : name + ' background'}
-            aria-pressed={kind === key}
+            aria-pressed={activeStyle === key}
+            title={key === 'print'
+              ? 'Print / ' + Object.keys(printStyles).length + ' screens'
+              : name}
             on:click={() => select(key, option)}
             on:mouseenter={() => (hovered = key)}
             on:mouseleave={() => (hovered = '')}
             on:focus={() => (hovered = key)}
             on:blur={() => (hovered = '')}
           >
-            <span class="preview">
-              <BackgroundTile
-                {base}
-                {stills}
-                size={sizeOf(publication)}
-                slide={hovered === key ? composition : {}}
-                paper={option}
-                photo={key === 'print'
-                  ? stills?.get(firstPhoto?.id) || photo
-                  : null}
-                hover={hovered === key}
-              />
+            <span class="preview" class:dots={key === 'print' && !option}>
+              {#if key !== 'print' || option}<BackgroundTile
+                  {base}
+                  {stills}
+                  size={sizeOf(publication)}
+                  slide={hovered === key ? composition : {}}
+                  paper={option}
+                  photo={key === 'print'
+                    ? stills?.get(firstPhoto?.id) || photo
+                    : null}
+                  hover={hovered === key}
+                />{/if}
             </span>
             <span class="label">
               {#if option && animatedPaper(option)}<Play
                   size={9}
                   fill="currentColor"
-                />{/if}{name}
+                />{/if}{key === 'print'
+                ? 'Print (' + Object.keys(printStyles).length + ')'
+                : name}
             </span>
           </button>
         {/each}
@@ -490,7 +520,10 @@
         <button
           class:chosen={kind === 'media'}
           aria-pressed={kind === 'media'}
-          on:click={() => dialog.open()}
+          on:click={() => {
+            choosingPrint = false;
+            dialog.open();
+          }}
         >
           <Images size={14} />{print ? 'Change print photo' : 'Photo or video'}
         </button>
@@ -519,7 +552,7 @@
         {library}
         {publication}
         {resolveAsset}
-        onPick={useMedia}
+        onPick={(asset) => useMedia(asset, choosingPrint)}
         addToProject={false}
       />
       {#if busy}<p role="status">Preparing background…</p>{/if}
@@ -591,20 +624,6 @@
           <ChevronDown size={14} />
         </button>
         {#if advanced}
-          {#if !media}
-            <label class="style">
-              Style
-              <select
-                aria-label="Background style"
-                value={selectedStyle}
-                on:change={(e) => changeStyle(e.currentTarget.value)}
-              >
-                {#each Object.entries(styles) as [id, label]}<option value={id}>
-                    {label}
-                  </option>{/each}
-              </select>
-            </label>
-          {/if}
           {#if print}
             <button class="plain-photo" on:click={() => setEffect('original')}>
               Use unprinted photo
@@ -811,18 +830,15 @@
     border: 1px solid var(--edge);
     margin: 4px 0;
   }
-  .style {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin: 4px 0;
+  .dots {
+    background: radial-gradient(circle, #232320 1.6px, #efece2 1.8px) 0 0 / 7px
+      7px;
   }
 
   .grid {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px 8px;
     margin-bottom: 14px;
   }
   .composed .preview {

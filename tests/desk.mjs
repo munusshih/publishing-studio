@@ -240,9 +240,9 @@ try {
   assert.equal(state().publication.slides[0].layoutOptions.orbit.titleY, 460);
   if (!(await btn('Motion').isVisible())) await btn('Layout').click();
   await btn('Motion').click();
-  await field('Type motion').selectOption('rise');
+  await field('Type motion').selectOption('reveal');
   await saved();
-  assert.equal(state().publication.slides[0].typeMotion, 'rise');
+  assert.equal(state().publication.slides[0].typeMotion, 'reveal');
   await field('Type motion').selectOption('');
   assert.equal(await field('Rotation').inputValue(), '1');
   await btn('Reset movement').click();
@@ -362,7 +362,10 @@ try {
   await btn('Add card').click();
   await field('Text card on canvas').fill('Studio');
   await field('Text card on canvas').press('Enter');
-  await btn('Move card 1 down').click();
+  await btn('Reorder card 1').press('ArrowDown');
+  assert(
+    await btn('Reorder card 2').evaluate((el) => el === document.activeElement),
+  );
   await btn('Remove card 1').click();
   const layer = field('Text layer on canvas');
   for (const label of ['Open studio', '18:30']) {
@@ -370,10 +373,25 @@ try {
     await layer.fill(label);
     await layer.press('Enter');
   }
+  await btn('Reorder layer 1').dragTo(btn('Reorder layer 2'));
+  await saved();
+  assert.deepEqual(
+    state().publication.slides[0].textLayers.map((t) => t.text),
+    ['18:30', 'Open studio'],
+  );
+  await btn('Reorder layer 1').press('ArrowDown');
+  await saved();
+  assert.deepEqual(
+    state().publication.slides[0].textLayers.map((t) => t.text),
+    ['Open studio', '18:30'],
+  );
   assert.equal(await field('Typeface').count(), 0);
   const fontSearch = field('Search fonts');
   const initialFont = await btn('Layer typeface').innerText();
   await btn('Layer typeface').click();
+  await field('Font collection').selectOption('Open source');
+  await fontSearch.fill('Newsreader Italic');
+  await btn('Newsreader Italic').waitFor();
   await fontSearch.fill('Fraunces Italic');
   await fontSearch.press('ArrowDown');
   await btn('Favorite Fraunces Italic').click();
@@ -727,7 +745,7 @@ try {
   assert.ok(await page.getByLabel('Animate background').isChecked());
   await btn('Adjust colors and motion').click();
   assert.deepEqual(await inks(), shuffled);
-  await selectLayout('Background style', 'halo');
+  await btn('Halo background').click();
   await saved();
   assert.equal((await readPaper()).style, 'halo');
   await btn('Photo or video').click();
@@ -970,6 +988,17 @@ try {
   assert.equal(layered.materials.length, 3);
   assert.ok(layered.materials[0].layerSize < layered.materials[1].layerSize);
   await btn('Media').click();
+  // Moving past a middle row inserts the item and carries all crop and edge settings.
+  await btn('Reorder material 1').dragTo(btn('Reorder material 3'));
+  await saved();
+  assert.deepEqual((await readSlide()).materials, [
+    layered.materials[1],
+    layered.materials[2],
+    layered.materials[0],
+  ]);
+  await btn('Reorder material 3').dragTo(btn('Reorder material 1'));
+  await saved();
+  assert.deepEqual((await readSlide()).materials, layered.materials);
   const filters = page.getByRole('group', { name: 'Photo filter' });
   for (const [name, key] of [
     ['Blueprint', 'cyan'],

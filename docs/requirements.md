@@ -2,6 +2,14 @@
 
 The [original brief](project-brief.md) is preserved verbatim and defines the product scope. This document records subsequent user decisions and the actual implementation status. A small prototype does not fulfill the original initial-version requirements.
 
+## Stationary lettering and shared controls
+
+- Media and Text use the same grip. Drag a row or focus its grip and press Up or Down. Inserting a layer or a card at a new position carries its styling and selects the moved item. Fixed fields and card order stay separate from free layers.
+- On photo layouts, type stays at its designed size, angle and position. Choose Layout only or Reveal in and out. The reveal uses an opaque mask for at most 460 ms at each end, independent of picture speed. Only differing captions exchange during a hold. Older photo slides retain their stored motion choice and render with the anchored reveal. Type-only layouts and text-only Layers compositions retain expressive options.
+- Media shows short filter names and full tooltips. The four inspector tabs have visible labels. Backdrop shows six gradient and pattern previews beside Solid and Print. Print offers 13 screens and opens a photo picker when the slide has no still.
+- Search Open source for 35 bundled Latin styles in 30 families. Keep three concurrent font loads at most. The Mac folder and the hosted build include font-licenses.txt. Project and installed fonts stay available in the picker.
+- Verified drag insertion, keyboard focus, font search, export and reload against a disposable Mac workspace. The hosted browser regression also recreates the Word roll sample at three times. Checked 714 frames across 51 private studies for changes to the positions and sizes of repeated lettering.
+
 ## Installed font previews and moving examples
 
 - Finding fonts opens the device collection immediately. Keep family names readable and show a sample of each visible style. Hover or use arrow keys to try the face on the canvas. Escape restores the artwork without a save.
@@ -12,8 +20,8 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 ## Motion studies, lettering and print
 
 - Keep the user's 91 studies in their existing project with their order, assets and editable text. Keep review labels outside the artwork. Study videos run for ten seconds. Duration and speed stay adjustable.
-- Use solid type as the default for moving word cards. Keep explicit stroke choices. Seven additional bundled faces use the existing on-demand font queue. Installed fonts still require a matching local face.
-- In Layout / Motion, give text a separate movement choice. On supported layouts the next caption travels into the outgoing caption's space before the cut. Reserve at least half the beat for reading. Angle belongs to the text layer. Hold each pose lets an image sequence advance on cuts. Detail zoom works on individual compositions.
+- Use solid type as the default for moving word cards. Keep explicit stroke choices. Bundled faces use the on-demand font queue. Installed fonts still require a matching local face.
+- In Layout / Motion, give text a separate movement choice. On supported layouts a mask clears the previous caption and reveals the next one in place before the cut. Reserve at least half the beat for reading. Angle belongs to the text layer. Hold each pose lets an image sequence advance on cuts. Detail zoom works on individual compositions.
 - Media / Filter includes ten additional treatments. Five ink maps use SVG component transfer in the swatches and the same color stops in the canvas renderer. The remaining print and offset effects use pixels. Filters keep the original photo intact.
 - Backdrop / Print adds twelve screens alongside halftone. Choose a still, set the ink pair, size and coverage, then optionally loop the plate with drift, zoom or stepped movement. Older prints keep their original stationary dots.
 - Checked in Chrome with the Mac project save and reopen test and the hosted editor's mocked storage test. Checked a private review render of 91 ten-second posts at 30 fps, with 91 chapter markers and visible changes in every clip. The production app bundle excludes local projects, installed font files and reference boards.
@@ -56,7 +64,7 @@ Review each selectable layout in the existing local project, one editable ten-se
 
 The Mac editor supports up to 100 slides. Shared projects retain their 20-slide limit. For longer projects, the slide column shows the layout name and a jump menu. Small thumbnails render near the viewport and sample the transition. Navigation keeps the selected slide visible on reload. A short URL continues to require the same Mac session. Keep review media and saved projects outside the code repository and production builds. Use saved versions for the original and reviewed slides.
 
-The Text panel uses one searchable font menu for templates, layers, titles, captions, details and text cards. Search by family or style, expand a family for styles, and filter by project, favorites, recent choices, curated families or installed fonts. Hover or use arrow keys to preview the active text without editing the project or its history. Enter or click to apply. Escape cancels. Favorites and the last eight selections stay in this browser. The collection filter lasts for the editor session.
+The Text panel uses one searchable font menu for templates, layers, titles, captions, details and text cards. Search by family or style, expand a family for styles, and filter by project, favorites, recent choices, open-source families or installed fonts. Hover or use arrow keys to preview the active text without editing the project or its history. Enter or click to apply. Escape cancels. Favorites and the last eight selections stay in this browser. The collection filter lasts for the editor session.
 
 The web editor loads bundled Latin fonts as needed. The offline app includes the same fonts and the renderer waits for the chosen faces before measuring type. The families are Archivo Black, Barlow Condensed, DM Sans, Fraunces, IBM Plex Mono, Instrument Serif and Space Grotesk. Their Open Font License files are in `src/fonts`. Glyphs outside a face’s coverage use system fallback.
 

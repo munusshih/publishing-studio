@@ -597,7 +597,7 @@
         thumbnail && publication.slides.length > 20 && item.motion !== 'freeze'
           ? samplePosition(item) * durationOf(item)
           : initial;
-      await result.seek(preview);
+      await result.seek(preview, thumbnail && !playThumb);
       if (v !== version) return;
       if (thumbnail) {
         if (playThumb && loadedMoving) {

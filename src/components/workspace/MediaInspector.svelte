@@ -39,7 +39,6 @@
   import {
     ArrowUpDown,
     Copy,
-    GripVertical,
     Globe,
     Upload,
     Images,
@@ -51,6 +50,8 @@
   export let resolveAsset;
   export let onChange;
   export let onWebsite;
+  import ReorderHandle from './ReorderHandle.svelte';
+  import { reorder } from './reorder.js';
   export let onFiles;
   export let allowProject = true;
   export let index = 0;
@@ -135,10 +136,7 @@
   }
   export let panel = mediaLayout(slide) ? 'Materials' : 'Layout';
   let list,
-    dragged = -1,
-    dropAt = -1,
-    announcement = '',
-    touchId = null;
+    announcement = '';
   const tabs = [
     ['Materials', 'Media', Images, 'Add, reorder and crop'],
     ['Layout', 'Layout', LayoutGrid, 'Choose and adjust a layout'],
@@ -180,12 +178,7 @@
       list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
     if (focus) row.querySelector('.handle')?.focus({ preventScroll: true });
   }
-  function endDrag() {
-    dragged = dropAt = -1;
-    touchId = null;
-  }
   async function move(from, to, focus = false) {
-    endDrag();
     if (!moveMaterial(slide, from, to)) return;
     index = to;
     preview = null;
@@ -194,47 +187,6 @@
     await tick();
     revealRow(to, focus);
     onFocusMaterial(to);
-  }
-  function startDrag(event, i) {
-    if (!items[i]) return;
-    dragged = i;
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', String(i + 1));
-  }
-  function hover(event, i) {
-    if (dragged === -1 && !event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
-    dropAt = i;
-    const box = list.getBoundingClientRect();
-    if (event.clientY < box.top + 22) list.scrollTop -= 10;
-    if (event.clientY > box.bottom - 22) list.scrollTop += 10;
-  }
-  function drop(event, i) {
-    if (dragged >= 0) move(dragged, i);
-    else if (event.dataTransfer.files.length) {
-      endDrag();
-      onFiles([...event.dataTransfer.files], i);
-    }
-  }
-  function touchStart(e, i) {
-    if (e.pointerType === 'mouse') return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragged = i;
-    touchId = e.pointerId;
-  }
-  function touchMove(e) {
-    if (e.pointerId !== touchId) return;
-    const row = document
-      .elementFromPoint(e.clientX, e.clientY)
-      ?.closest('[data-row]');
-    if (row) hover(e, Number(row.dataset.row));
-    else dropAt = -1;
-  }
-  function keyMove(e, i) {
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-    e.preventDefault();
-    e.stopPropagation();
-    move(i, i + (e.key === 'ArrowUp' ? -1 : 1), true);
   }
   export let onFocusMaterial = () => {};
   export let time = 0;
@@ -359,7 +311,6 @@
         {@const locked = !!preview && (tab === 'Materials' || tab === 'Type')}
         <button
           aria-label={label}
-          class:secondary={tab === 'Type' || tab === 'Backdrop'}
           aria-pressed={panel === tab || (tab === 'Layout' && inLayout)}
           title={locked
             ? 'Apply or cancel the preview to edit ' + label.toLowerCase()
@@ -372,7 +323,7 @@
             size={18}
             strokeWidth={panel === tab ? 2 : 1.6}
           />
-          {#if tab === 'Materials' || tab === 'Layout'}{label}{/if}
+          {label}
         </button>
       {/each}
     </div>
@@ -556,6 +507,7 @@
           </p>{/if}
         <div
           class="materials"
+          use:reorder={{ move, files: onFiles }}
           bind:this={list}
           role="list"
           aria-label="Ordered materials"
@@ -577,36 +529,14 @@
                 data-row={i}
                 role="listitem"
                 draggable={!!asset}
-                class:dragging={dragged === i}
-                class:before={dropAt === i && (dragged > i || dragged === -1)}
-                class:after={dropAt === i && dragged >= 0 && dragged < i}
-                on:dragstart={(e) => startDrag(e, i)}
-                on:dragend={endDrag}
-                on:dragover={(e) => hover(e, i)}
-                on:dragleave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget)) dropAt = -1;
-                }}
-                on:drop|preventDefault={(e) => drop(e, i)}
+                data-reorder="material"
                 class:active={i === index}
                 class:unused={i >= count && !!asset}
               >
-                <button
-                  class="handle"
+                <ReorderHandle
+                  label={'material ' + (i + 1)}
                   disabled={!asset}
-                  aria-label={'Reorder material ' + (i + 1)}
-                  title="Drag to move or use the up and down keys"
-                  on:keydown={(e) => keyMove(e, i)}
-                  on:pointerdown={(e) => touchStart(e, i)}
-                  on:pointermove={touchMove}
-                  on:pointercancel={(e) => {
-                    if (touchId === e.pointerId) endDrag();
-                  }}
-                  on:pointerup={(e) => {
-                    if (e.pointerId === touchId) move(dragged, dropAt);
-                  }}
-                >
-                  <GripVertical size={15} />
-                </button>
+                />
                 <button
                   class="source"
                   aria-label={'Select material ' + (i + 1)}
@@ -1310,7 +1240,7 @@
     top: 0;
     z-index: 4;
     display: grid;
-    grid-template-columns: 1fr 1fr 40px 40px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 2px;
     margin-bottom: 16px;
     border-bottom: 1px solid var(--line);
@@ -1318,7 +1248,7 @@
   }
   .switcher button {
     display: flex;
-    flex-direction: row;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 4px;
@@ -1330,22 +1260,6 @@
     border-bottom: 2px solid transparent;
     color: #5a5e56;
     font: var(--caption);
-  }
-  .switcher button:not(.secondary) {
-    font: var(--heading);
-    gap: 6px;
-  }
-  .switcher .secondary {
-    color: var(--ink);
-    height: 36px;
-    align-self: center;
-    border-radius: 4px;
-    border: 1px solid transparent;
-  }
-  .switcher .secondary[aria-pressed='true'],
-  .switcher .secondary:enabled:hover {
-    background: var(--surface);
-    border-color: var(--line);
   }
   .switcher button:disabled {
     opacity: 1;
@@ -1408,45 +1322,18 @@
     outline: 1px solid #6d8370;
     outline-offset: 0;
   }
-  .material .handle {
-    border: none;
-    color: #858981;
-    cursor: grab;
-    display: grid;
-    place-items: center;
-    background: none;
-    padding: 0 3px;
-    min-width: 22px;
-    height: 100%;
-    touch-action: none;
-  }
-  .material .handle:hover {
-    background: #e6eae3;
-    color: #121412;
-  }
   .material .source {
     padding-left: 1px;
     cursor: grab;
     height: 100%;
   }
-  .material .source:active,
-  .material .handle:active {
+  .material .source:active {
     cursor: grabbing;
   }
   .material img,
   .material canvas,
   .material video {
     pointer-events: none;
-  }
-  .material.dragging {
-    background: #e5ece3;
-    border-style: dashed;
-  }
-  .material.before {
-    box-shadow: inset 0 3px #39794f;
-  }
-  .material.after {
-    box-shadow: inset 0 -3px #39794f;
   }
   .material > button:last-child {
     color: #696e64;

@@ -101,6 +101,7 @@
       position * durationOf(item),
       stills?.get(slide.backdrop?.assetId),
       size,
+      phase == null ? durationOf(item) / 2 : position * durationOf(item),
     );
   }
   // One clock for the gallery. Only draw cards in the viewport, with a

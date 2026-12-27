@@ -62,17 +62,61 @@ test('A held photo can exchange captions continuously without changing text scal
     draw(0).map((c) => c.t),
     ['Irises'],
   );
-  const mid = draw(0.5);
-  assert.deepEqual(
-    mid.map((c) => c.t),
-    ['Irises', 'Roses'],
-  );
-  assert.ok(mid[0].y < 0 && mid[1].y > 0);
-  assert.equal(mid[0].font, mid[1].font);
+  const [old] = draw(0.25),
+    [incoming] = draw(0.75);
+  assert.equal(old.t, 'Irises');
+  assert.equal(incoming.t, 'Roses');
+  assert.equal(old.y, 0);
+  assert.equal(incoming.y, 0);
+  assert.equal(old.font, incoming.font);
   assert.deepEqual(
     draw(1).map((c) => c.t),
     ['Roses'],
   );
+});
+test('Image-led layouts only reveal anchored type once, regardless of the image speed', () => {
+  for (const layout of [
+    'programme',
+    'headline',
+    'layers',
+    'specimen',
+    'interleaf',
+  ]) {
+    for (const typeMotion of [
+      'pivot',
+      'belt',
+      'rise',
+      'glide',
+      'lift',
+      'tighten',
+      'step',
+      'reveal',
+    ]) {
+      const slide = {
+        layout,
+        typeMotion,
+        duration: 10,
+        materials: [{ assetId: 'photo' }],
+        textLayers: [{ x: 21, y: 100, text: 'Book fair', rotation: 20 }],
+      };
+      const frame = posterFrame(slide, 0.27, 0.5);
+      assert.equal(frame.typeMotion, 'reveal');
+      assert.equal(frame.typeReveal, 1);
+      assert.equal(frame.textLayers, slide.textLayers);
+      assert.equal(posterFrame(slide, 0.18, 0).typeReveal, 0);
+      assert.equal(posterFrame(slide, 0.18, 1).typeReveal, 0);
+      assert.equal(posterFrame(slide, 0, 0.38).typeReveal, 1);
+      assert.equal(
+        posterFrame({ ...slide, motion: 'freeze' }, 0).typeReveal,
+        undefined,
+      );
+      assert.equal(
+        posterFrame({ ...slide, edit: { key: 'title' } }, 0).typeReveal,
+        undefined,
+      );
+      assert.equal(slide.typeMotion, typeMotion);
+    }
+  }
 });
 test('Text layers animate independently, stay editable at wide ratios and return to rest', () => {
   const layer = { x: -240, y: 200, rotation: 18, text: 'Start here' };

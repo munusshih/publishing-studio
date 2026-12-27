@@ -2,8 +2,8 @@
   import { tick } from 'svelte';
   import Plus from 'lucide-svelte/icons/plus';
   import Trash from 'lucide-svelte/icons/trash';
-  import ArrowUp from 'lucide-svelte/icons/arrow-up';
-  import ArrowDown from 'lucide-svelte/icons/arrow-down';
+  import ReorderHandle from './ReorderHandle.svelte';
+  import { reorder as reorderList } from './reorder.js';
   import Eye from 'lucide-svelte/icons/eye';
   import Type from 'lucide-svelte/icons/type';
   import Layers from 'lucide-svelte/icons/layers';
@@ -73,7 +73,20 @@
     return rows;
   }
   $: rows = items(cards, layers, title, caption, index);
-  let list;
+  let list,
+    announcement = '';
+  async function move(i, to, focus, kind) {
+    const entries = kind === 'card' ? cards : layers;
+    if (to < 0 || to >= entries.length || i === to) return;
+    reorder({ i, kind }, to);
+    announcement = 'Moved ' + kind + ' ' + (i + 1) + ' to position ' + (to + 1);
+    await tick();
+    reveal(kind + to);
+    if (focus)
+      list
+        ?.querySelector('[data-item="' + kind + to + '"] .handle')
+        ?.focus({ preventScroll: true });
+  }
   function reveal(key) {
     const container = list;
     const row = container?.querySelector('[data-item="' + key + '"]');
@@ -107,7 +120,7 @@
         {
           text: 'New text',
           ink,
-          typeface: slide.typeface || 'sans',
+          typeface: slide.typeface || 'dm',
           size: 55,
           x: i > 6 ? (i % 2 ? -250 : 250) : 0,
           y,
@@ -125,7 +138,7 @@
     const entries = card ? cards : layers;
     const order = entries.map((_, j) => j);
     if (to == null) order.splice(i, 1);
-    else [order[i], order[to]] = [order[to], order[i]];
+    else order.splice(to, 0, ...order.splice(i, 1));
     if (card) reorderCardStyles(slide, order);
     slide[card ? 'textCards' : 'textLayers'] = order.map((j) => entries[j]);
     if (to != null) onSelect(kind + to, to, false);
@@ -160,10 +173,29 @@
   </button>
 </header>
 {#if rows.length}
-  <div class="list" role="group" aria-label="Text on slide" bind:this={list}>
+  <div
+    class="list"
+    use:reorderList={{ move }}
+    role="group"
+    aria-label="Text on slide"
+    bind:this={list}
+  >
     {#each rows as row (row.key)}
       {@const count = row.kind === 'card' ? cards.length : layers.length}
-      <div class="row" data-item={row.key} class:active={active === row.key}>
+      <div
+        class="row"
+        data-item={row.key}
+        data-reorder={row.kind}
+        data-row={row.kind ? row.i : undefined}
+        draggable={!!row.kind && count > 1}
+        class:active={active === row.key}
+      >
+        {#if row.kind}
+          <ReorderHandle
+            label={row.kind + ' ' + (row.i + 1)}
+            disabled={count < 2}
+          />
+        {/if}
         <button
           class="pick"
           aria-label={row.label}
@@ -183,24 +215,6 @@
         </button>
         <div class="tools">
           {#if row.kind}
-            {#if count > 1}
-              <button
-                aria-label={'Move ' + row.kind + ' ' + (row.i + 1) + ' up'}
-                title={row.kind === 'card' ? 'Play earlier' : 'Send backward'}
-                disabled={!row.i}
-                on:click={() => reorder(row, row.i - 1)}
-              >
-                <ArrowUp size={14} />
-              </button>
-              <button
-                aria-label={'Move ' + row.kind + ' ' + (row.i + 1) + ' down'}
-                title={row.kind === 'card' ? 'Play later' : 'Bring forward'}
-                disabled={row.i === count - 1}
-                on:click={() => reorder(row, row.i + 1)}
-              >
-                <ArrowDown size={14} />
-              </button>
-            {/if}
             <button
               aria-label={'Remove ' + row.kind + ' ' + (row.i + 1)}
               title="Remove"
@@ -230,6 +244,7 @@
       </div>
     {/each}
   </div>
+  <span class="sr-only" aria-live="polite">{announcement}</span>
 {/if}
 
 <style>
@@ -301,6 +316,13 @@
     justify-content: flex-start;
     gap: 10px;
     padding: 0 7px;
+  }
+  [draggable='true'] .pick {
+    cursor: grab;
+    user-select: none;
+  }
+  [draggable='true'] .pick:active {
+    cursor: grabbing;
   }
   .pick:focus-visible {
     outline-offset: -2px;

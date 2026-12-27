@@ -12,6 +12,7 @@
   } from 'lucide-svelte';
   import {
     faces,
+    openFaces,
     fontFamily,
     fontName,
     chineseFaces,
@@ -72,8 +73,8 @@
     if (version === statusVersion) missing = !ok;
   }
   $: list =
-    filter === 'Curated'
-      ? curated
+    filter === 'Open source'
+      ? openFaces
       : filter === 'In this project'
         ? project
         : filter === 'Favorites'
@@ -170,7 +171,7 @@
       error =
         e.name === 'NotAllowedError'
           ? 'Allow local fonts in your browser’s site settings, then try again.'
-          : 'Could not list fonts. Try again or use Curated.';
+          : 'Could not list fonts. Try again or use Open source.';
     } finally {
       pending = false;
     }

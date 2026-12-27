@@ -84,6 +84,7 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
   // Let the browser decode consecutive video frames normally during playback.
   // Seeking is reserved for scrubbing, edits, export and drift correction.
   function preview(time) {
+    const elapsed = time;
     time = playbackTime(slide, time);
     for (const { v, i } of videos) {
       const beat = beats.find(
@@ -119,12 +120,12 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
       if (v.paused && (!v.ended || target < v.duration - 0.04))
         v.play().catch(() => {});
     }
-    draw(time);
+    draw(time, elapsed);
   }
   let textBoxes = [],
     editing = null,
     lines = [];
-  const draw = (t) => {
+  const draw = (t, elapsed = t) => {
     const edit = editing && textMap(editing.key, editing.value);
     lines = edit?.lines ?? [];
     textBoxes = drawLayout(
@@ -135,6 +136,7 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
       t,
       paperSource,
       canvas,
+      elapsed,
     );
   };
   return {
@@ -146,7 +148,7 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
     textLines: () => lines,
     editType(target, time) {
       editing = target;
-      if (target) draw(playbackTime(slide, frameAt(slide, time)));
+      if (target) draw(playbackTime(slide, frameAt(slide, time)), time);
       else lines = [];
     },
     // Reuse decoded media for geometry and type edits, even during playback.
@@ -161,18 +163,21 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
           m.filter = next.materials[i]?.filter;
         }
       background = paper;
-      draw(playbackTime(slide, frameAt(slide, time)));
+      draw(playbackTime(slide, frameAt(slide, time)), time);
     },
     adjust(time, i, patch) {
       Object.assign(slide.materials[i], patch);
-      draw(playbackTime(slide, frameAt(slide, time)));
+      draw(playbackTime(slide, frameAt(slide, time)), time);
     },
     layout: slide.layout,
     slideId: slide.id,
     motion: slide.motion,
     preview,
     pause: () => videos.forEach(({ v }) => v.pause()),
-    async seek(time) {
+    async seek(time, still = false) {
+      // A slide thumbnail or still should show the finished lettering,
+      // even when the chosen picture is the opening frame.
+      const elapsed = still === true ? seconds / 2 : frameAt(slide, time);
       time = playbackTime(slide, frameAt(slide, time));
       await Promise.all(
         videos.map(async ({ v, i }) => {
@@ -186,7 +191,7 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
           await ready;
         }),
       );
-      draw(time);
+      draw(time, elapsed);
     },
   };
 }

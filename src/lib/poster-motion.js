@@ -1,5 +1,24 @@
-// A second, independent clock lets a caption finish moving while a picture holds.
+// Keep support for older projects, but never carry a type-led effect onto a photo layout.
+export const kineticNames = {
+  wordRoll: 'Word roll',
+  splitType: 'Split type',
+  typeLoop: 'Type loop',
+};
+export const textOnly = (slide) => Object.hasOwn(kineticNames, slide.layout);
+export function typeDriven(slide) {
+  return (
+    textOnly(slide) ||
+    (slide.layout === 'layers' &&
+      !slide.materials?.some(Boolean) &&
+      !slide.backdrop?.assetId)
+  );
+}
+export function typeMotionOf(slide) {
+  if (!slide.typeMotion || typeDriven(slide)) return slide.typeMotion;
+  return 'reveal';
+}
 export const typeMotions = {
+  reveal: 'Reveal in and out',
   glide: 'Slide across',
   rise: 'Rise and settle',
   tighten: 'Tighten',
@@ -65,8 +84,9 @@ export function lineOffset(style, t, row, left, right, y) {
   const room = Math.max(0, (dir > 0 ? 1080 - right : left) - 30);
   return [dir * Math.min(126, room * 0.74) * v, 0, 1];
 }
-export function posterFrame(slide, t) {
-  const kind = slide.typeMotion,
+// The type clock runs once, even if the pictures make several passes.
+export function posterFrame(slide, t, elapsed = t) {
+  const kind = typeMotionOf(slide),
     layers = slide.textLayers;
   const copy = kind || slide.detailZoom ? { ...slide } : slide;
   if (slide.detailZoom) {
@@ -79,7 +99,18 @@ export function posterFrame(slide, t) {
     );
   }
   if (kind) {
+    copy.typeMotion = kind;
     copy.typeTime = t;
+    if (
+      kind === 'reveal' &&
+      slide.motion !== 'freeze' &&
+      !slide.edit &&
+      (!slide.output || slide.output === 'mp4')
+    ) {
+      const duration = slide.duration ?? 6;
+      const distance = Math.min(elapsed, 1 - elapsed);
+      copy.typeReveal = ease(distance / Math.min(0.16, 0.46 / duration));
+    }
     if (layers && (kind === 'pivot' || kind === 'belt'))
       copy.textLayers = layers.map((l, j) => {
         if (kind === 'pivot' && l.rotation) {

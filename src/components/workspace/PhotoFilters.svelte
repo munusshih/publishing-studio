@@ -4,6 +4,13 @@
     thumbnail,
     transfer,
   } from '../../lib/photo-filters.js';
+  const short = {
+    original: 'None',
+    cyan: 'Cyan',
+    press: 'Riso',
+    heat: 'Heat',
+    split: 'RGB',
+  };
   export let src,
     look = 'original',
     multiple,
@@ -19,13 +26,18 @@
       title="Apply filter to all photos on this slide"
       on:click={() => change(look, true)}
     >
-      Apply to all photos
+      Apply all
     </button>
   {/if}
 </div>
 <div class="looks" role="group" aria-label="Photo filter">
   {#each Object.entries(photoFilters) as [key, [name, filter]]}
-    <button aria-pressed={look === key} on:click={() => change(key, false)}>
+    <button
+      aria-label={name}
+      title={name}
+      aria-pressed={look === key}
+      on:click={() => change(key, false)}
+    >
       {#if filter}<img {src} alt="" draggable="false" style:filter />
       {:else if transfer(key)}
         {@const stops = transfer(key)}
@@ -63,7 +75,7 @@
           aria-hidden="true"
           use:thumbnail={{ src, look: key }}
         ></canvas>{/if}
-      {name}
+      {short[key] || name}
     </button>
   {/each}
 </div>
@@ -84,6 +96,7 @@
     border: 0;
     color: var(--muted);
     font: var(--caption);
+    white-space: nowrap;
     padding: 0;
   }
   button:hover,

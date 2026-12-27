@@ -131,7 +131,9 @@ export function composeIntroduction(input) {
           .join('\n'),
       )
       .join('\n');
-  const mast = (ink = black) => [layer('CoAssembly', -604, 25, ink, -390)];
+  const mast = (ink = black) => [
+    layer('CoAssembly', -604, 25, ink, -390, 'dm'),
+  ];
   const faces = ['coa-mor', 'coa-tzu', 'coa-munus'];
   arrange(
     intro,

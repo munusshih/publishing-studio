@@ -2,6 +2,29 @@ import { fontFamily, describeFace, validFace } from './fonts.js';
 import { slideFaces, missingMessage } from './font-use.js';
 // Split font files on the web. The offline Mac build inlines these same imports.
 const bundled = {
+  news: () => import('../fonts/newsreader-latin-400-normal.woff2?inline'),
+  newsItalic: () => import('../fonts/newsreader-latin-400-italic.woff2?inline'),
+  cormorant: () =>
+    import('../fonts/cormorant-garamond-latin-500-normal.woff2?inline'),
+  prata: () => import('../fonts/prata-latin-400-normal.woff2?inline'),
+  dmSerif: () =>
+    import('../fonts/dm-serif-display-latin-400-normal.woff2?inline'),
+  unbounded: () => import('../fonts/unbounded-latin-700-normal.woff2?inline'),
+  hanken: () => import('../fonts/hanken-grotesk-latin-500-normal.woff2?inline'),
+  league: () => import('../fonts/league-gothic-latin-400-normal.woff2?inline'),
+  syne: () => import('../fonts/syne-latin-800-normal.woff2?inline'),
+  chivo: () => import('../fonts/chivo-mono-latin-400-normal.woff2?inline'),
+  bricolage: () =>
+    import('../fonts/bricolage-grotesque-latin-700-normal.woff2?inline'),
+  work: () => import('../fonts/work-sans-latin-400-normal.woff2?inline'),
+  lora: () => import('../fonts/lora-latin-400-italic.woff2?inline'),
+  caslon: () =>
+    import('../fonts/libre-caslon-display-latin-400-normal.woff2?inline'),
+  manrope: () => import('../fonts/manrope-latin-600-normal.woff2?inline'),
+  oswald: () => import('../fonts/oswald-latin-500-normal.woff2?inline'),
+  schibsted: () =>
+    import('../fonts/schibsted-grotesk-latin-700-normal.woff2?inline'),
+  gabarito: () => import('../fonts/gabarito-latin-600-normal.woff2?inline'),
   barlow: () => import('../fonts/barlow-condensed.woff2?inline'),
   instrument: () => import('../fonts/instrument-serif.woff2?inline'),
   space: () => import('../fonts/space-grotesk.woff2?inline'),

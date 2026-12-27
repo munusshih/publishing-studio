@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { fontNotices } from '../server/font-notices.mjs';
 import { compile } from 'svelte/compiler';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -200,6 +201,7 @@ fs.cpSync(
   dest + '/runtime/playwright-core',
   { recursive: true },
 );
+write('font-licenses.txt', fontNotices(dir));
 write('server.mjs', server.outputFiles[0].contents);
 write('render.js', render.outputFiles[0].contents);
 write(

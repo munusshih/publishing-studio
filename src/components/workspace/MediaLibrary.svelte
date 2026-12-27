@@ -12,13 +12,16 @@
     query = '',
     project = '',
     type = '',
+    photosOnly = false,
     pending = false,
     error = '',
     loading = true,
     limit = 30,
     generation = 0;
-  export async function open() {
+  export async function open(photos = false) {
+    photosOnly = photos === true;
     query = project = type = error = '';
+    if (photosOnly) type = 'Photo';
     limit = 30;
     pending = false;
     projects = [publication];
@@ -110,7 +113,7 @@
 >
   <header class="dialog-heading">
     <div>
-      <h2>Media library</h2>
+      <h2>{photosOnly ? 'Choose a print photo' : 'Media library'}</h2>
       <span>{library.label} / {entries.length} materials</span>
     </div>
     <button
@@ -137,7 +140,7 @@
           {p.title}
         </option>{/each}
     </select>
-    <select bind:value={type} aria-label="Filter media">
+    <select disabled={photosOnly} bind:value={type} aria-label="Filter media">
       <option value="">
         All media
       </option>{#each ['Photo', 'Video', 'Website'] as k}<option value={k}>

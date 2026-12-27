@@ -1,5 +1,23 @@
 // Stable keys go in publication data. Installed files and the font list never do.
 export const faces = {
+  news: ['Newsreader', 'Regular'],
+  newsItalic: ['Newsreader', 'Italic'],
+  cormorant: ['Cormorant Garamond', 'Medium'],
+  prata: ['Prata', 'Regular'],
+  dmSerif: ['DM Serif Display', 'Regular'],
+  unbounded: ['Unbounded', 'Bold'],
+  hanken: ['Hanken Grotesk', 'Medium'],
+  league: ['League Gothic', 'Regular'],
+  syne: ['Syne', 'ExtraBold'],
+  chivo: ['Chivo Mono', 'Regular'],
+  bricolage: ['Bricolage Grotesque', 'Bold'],
+  work: ['Work Sans', 'Regular'],
+  lora: ['Lora', 'Italic'],
+  caslon: ['Libre Caslon Display', 'Regular'],
+  manrope: ['Manrope', 'SemiBold'],
+  oswald: ['Oswald', 'Medium'],
+  schibsted: ['Schibsted Grotesk', 'Bold'],
+  gabarito: ['Gabarito', 'SemiBold'],
   sans: ['Grotesk', 'Bold'],
   serif: ['Serif italic', 'Italic'],
   mono: ['Mono', 'Regular'],
@@ -22,6 +40,9 @@ export const faces = {
   space: ['Space Grotesk', 'Regular'],
 };
 const classic = { sans: 'Arial', serif: 'Georgia', mono: 'Courier New' };
+export const openFaces = Object.keys(faces).filter(
+  (key) => !Object.hasOwn(classic, key),
+);
 // Only the validated PostScript identifier reaches a font source or CSS.
 // Family and style are display metadata, even in an untrusted shared project.
 const localKey =

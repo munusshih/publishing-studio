@@ -44,6 +44,7 @@
         phase * durationOf(sample),
         photo,
         size,
+        durationOf(sample) / 2,
       );
       if (animate) frame = requestAnimationFrame(step);
     }

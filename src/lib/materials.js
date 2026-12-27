@@ -110,7 +110,7 @@ export async function exportMaterial(
         bitrate,
       );
     }
-    await frames.seek(time);
+    await frames.seek(time, true);
     return await new Promise((resolve, reject) =>
       canvas.toBlob(
         (b) => (b ? resolve(b) : reject(new Error('Image export failed.'))),

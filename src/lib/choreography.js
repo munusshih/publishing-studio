@@ -374,29 +374,49 @@ export function drawType(
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(kx, ky);
-    const exchange = key === 'caption' && nextLabel && !slide.edit;
-    const shift = exchange
-      ? progress
-      : lineTravel(slide.typeMotion, slide.typeTime ?? 0, row++);
-    const incoming = exchange ? nextLabel : text;
-    if (shift > 0 && shift < 1) {
-      const m = ctx.measureText(text);
-      const q = ctx.measureText(incoming);
-      const top =
-        Math.max(m.actualBoundingBoxAscent, q.actualBoundingBoxAscent) + 2;
-      const h =
-        top +
-        Math.max(m.actualBoundingBoxDescent, q.actualBoundingBoxDescent) +
+    // Cut a window in a stationary line. The glyphs, baseline and hit box
+    // never translate. Repeated captions keep their uninterrupted hold.
+    const exchange =
+      key === 'caption' && nextLabel && nextLabel !== text && !slide.edit;
+    function mask(value, start, end) {
+      const metrics = ctx.measureText(value);
+      const left = ctx.textAlign === 'center' ? -metrics.width / 2 : 0;
+      const x0 =
+        Math.min(left, -(metrics.actualBoundingBoxLeft ?? 0)) -
+        paint.weight -
         2;
-      const travel = h * 1.22;
-      ctx.save();
+      const x1 =
+        Math.max(left + metrics.width, metrics.actualBoundingBoxRight ?? 0) +
+        paint.weight +
+        2;
       ctx.beginPath();
-      ctx.rect(-5000, -top, 10000, h);
+      ctx.rect(x0 + start * (x1 - x0), -5000, (end - start) * (x1 - x0), 10000);
       ctx.clip();
-      drawLetters(ctx, text, 0, -shift * travel, paint);
-      drawLetters(ctx, incoming, 0, (1 - shift) * travel, paint);
-      ctx.restore();
-    } else drawLetters(ctx, shift === 1 ? incoming : text, 0, 0, paint);
+    }
+    if (slide.typeReveal < 1) mask(text, 0, slide.typeReveal);
+    if (exchange) {
+      // Finish clearing the old caption before printing the new one. Two
+      // different line lengths must never overprint each other.
+      const out = progress < 0.5;
+      const value = out ? text : nextLabel;
+      mask(value, 0, Math.abs(1 - 2 * progress));
+      drawLetters(ctx, value, 0, 0, paint);
+    } else {
+      const shift = lineTravel(slide.typeMotion, slide.typeTime ?? 0, row++);
+      if (shift > 0 && shift < 1) {
+        const m = ctx.measureText(text);
+        const top = m.actualBoundingBoxAscent + 2;
+        const h = top + m.actualBoundingBoxDescent + 2;
+        const travel = h * 1.22;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-5000, -top, 10000, h);
+        ctx.clip();
+        drawLetters(ctx, text, 0, -shift * travel, paint);
+        drawLetters(ctx, text, 0, (1 - shift) * travel, paint);
+        ctx.restore();
+      } else drawLetters(ctx, text, 0, 0, paint);
+    }
     if (slide.edit?.key === key)
       slide.edit.record(
         ctx,
@@ -437,7 +457,8 @@ export function drawType(
         Math.max(
           1,
           ctx.measureText(text).width * kx,
-          key === 'caption' && nextLabel
+          key === 'caption' &&
+            (nextLabel || (slide.typeMotion && slide.layout !== 'chapter'))
             ? Math.max(
                 ...slide.materials.map(
                   (m) => ctx.measureText(m?.label || '').width * kx,
@@ -619,13 +640,7 @@ export function drawType(
         break;
       }
       case 'interleaf':
-        header(
-          540,
-          caption ? 639 : 675,
-          980,
-          204 + 80 * Math.sin(Math.PI * p),
-          true,
-        );
+        header(540, caption ? 639 : 675, 980, 204, true);
         if (caption) line('caption', caption, 540, 766, 880, 40, -1, true);
         break;
       case 'programme': {
@@ -677,7 +692,7 @@ export function drawType(
           cut = Math.ceil(parts.length / 2);
         const first = parts.slice(0, cut).join(' '),
           last = parts.slice(cut).join(' ');
-        const y = o.variation ? 161 : 161 + 110 * Math.sin(p * Math.PI);
+        const y = 161;
         if (hasTitle(slide)) {
           line('title', first, 540, y, b, 264, -12, true);
           if (last) line('title', last, 540, 1350 - y, b, 264, -12, true);

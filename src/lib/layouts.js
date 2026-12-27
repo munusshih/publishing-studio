@@ -895,10 +895,11 @@ export function drawLayout(
   seconds,
   paperSource,
   size = formats.feed,
+  elapsed = seconds,
 ) {
   slide = sourceCurve(slide);
   const t = Math.min(1, Math.max(0, seconds / durationOf(slide)));
-  slide = posterFrame(slide, t);
+  slide = posterFrame(slide, t, elapsed / durationOf(slide));
   drawPaper(ctx, slide.backdrop, background, t, paperSource, size);
   if (!mediaLayout(slide)) return [];
   if (textOnly(slide))
@@ -924,8 +925,13 @@ export function drawLayout(
     if (j >= 0 && beats.length > 1) {
       const b = beats[j],
         next = beats[(j + 1) % beats.length];
-      typeBeat.nextLabel = slide.materials[next.i]?.label;
-      typeBeat.progress = captionProgress(t, b, durationOf(slide));
+      const nextStart =
+        elapsed + ((b.end - t) * durationOf(slide)) / (slide.speed || 1);
+      // Never start printing a new caption during the final exit.
+      if (nextStart < durationOf(slide) - 0.001 && slide.motion !== 'freeze') {
+        typeBeat.nextLabel = slide.materials[next.i]?.label?.trim();
+        typeBeat.progress = captionProgress(t, b, durationOf(slide));
+      }
     }
   }
   const chapter = slide.layout === 'chapter' || slide.layout === 'broadside';

@@ -6,7 +6,7 @@ export const filters = [
   'In this project',
   'Favorites',
   'Recent',
-  'Curated',
+  'Open source',
   'Installed',
 ];
 export function preferences(key, values) {

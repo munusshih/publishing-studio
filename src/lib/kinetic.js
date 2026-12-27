@@ -14,12 +14,7 @@ import {
 import { labelMark, ruleMark, fontStyle } from './marks.js';
 import { axes } from './size.js';
 
-export const kineticNames = {
-  wordRoll: 'Word roll',
-  splitType: 'Split type',
-  typeLoop: 'Type loop',
-};
-export const textOnly = (slide) => Object.hasOwn(kineticNames, slide.layout);
+export { kineticNames, textOnly } from './poster-motion.js';
 export const cardLimit = 20,
   layerLimit = 12;
 
@@ -86,6 +81,7 @@ export function drawLayers(ctx, slide, paper, size) {
       isLayer: true,
       typeOrder: i,
       typeTime: slide.typeTime,
+      typeReveal: slide.typeReveal,
       typeMotion:
         slide.typeMotion === 'pivot'
           ? layer.rotation

@@ -374,8 +374,8 @@ try {
   await clickButton('Restore original background');
   assert.equal(await paperColor(), legacyBase);
   await clickButton('Gradient background');
-  await clickButton('Adjust colors and angle');
-  await page.getByLabel('Background style').selectOption('rings');
+  await clickButton('Rings background');
+  assert.equal(await page.getByLabel('Animate background').isChecked(), true);
   await clickButton('Shuffle background');
   await sizeMenu.click();
   await clickButton('Story 9:16');
