@@ -111,6 +111,15 @@ try {
   await btn('Cancel').click();
   await btn('All layouts').click();
   assert.equal(await page.locator('.card').count(), 66);
+  const tile = page.locator('.card canvas.ready').first();
+  await tile.scrollIntoViewIfNeeded();
+  const poster = await tile.evaluate((node) => node.toDataURL());
+  await page.waitForFunction(
+    (before) =>
+      document.querySelector('.card canvas.ready')?.toDataURL() !== before,
+    poster,
+    { timeout: 7000 },
+  );
   await btn('3D gallery').click();
   if (!(await btn('Motion').isVisible())) await btn('Layout').click();
   await btn('Motion').click();
@@ -374,7 +383,7 @@ try {
   await field('Font collection').selectOption('Favorites');
   assert.equal(await btn('Fraunces Italic').count(), 1);
   // Browsing installed names must never register every face it passes.
-  await field('Font collection').selectOption('Installed');
+  await field('Font collection').selectOption('All fonts');
   await page.route('**/fonts', (route) =>
     route.fulfill({
       json: [
@@ -393,12 +402,28 @@ try {
   const count = await page.evaluate(registered);
   await btn('Find fonts on this Mac').click();
   await btn('Refresh installed fonts').waitFor();
+  assert.equal(await field('Font collection').inputValue(), 'Installed');
   await page
     .locator('div.picker .list')
     .evaluate((el) => (el.scrollTop = el.scrollHeight));
   await btn('Zulu Bold').waitFor();
   assert.ok((await page.locator('div.picker .item').count()) <= 20);
-  assert.equal(await page.evaluate(registered), count);
+  // The list itself shows real samples without having to hover or commit.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('div.picker .sample')].some(
+      (n) =>
+        n.textContent === 'Aa' &&
+        n.style.fontFamily.includes('HelveticaNeue-Bold'),
+    ),
+  );
+  assert.equal(await page.evaluate(registered), count + 1);
+  await fontSearch.fill('catalog 4');
+  await page.waitForFunction(
+    (n) =>
+      [...document.fonts].filter((f) => f.family.startsWith('SocialLocal-'))
+        .length === n,
+    count,
+  );
   await fontSearch.fill('zulu bold');
   await fontSearch.press('ArrowDown');
   await page.waitForFunction(

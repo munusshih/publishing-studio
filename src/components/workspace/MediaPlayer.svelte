@@ -35,6 +35,9 @@
   export let slide;
   export let resolveAsset;
   export let thumbnail = false;
+  export let animateThumb = false;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  $: playThumb = thumbnail && animateThumb && ready && !reduced.matches;
   export let time = 0;
   import { materialAt, cropDelta, paperDelta } from '../../lib/canvas-edit.js';
   import { optionsOf, setOptions } from '../../lib/layout-options.js';
@@ -433,6 +436,7 @@
 
   $: placed = slide.materials?.some(Boolean);
   $: signature = JSON.stringify([
+    playThumb,
     slide.id,
     slide.backdrop?.assetId,
     movingPaper(publication, slide.backdrop),
@@ -516,6 +520,7 @@
     const defer = thumbnail && loadedSignature !== '';
     loadedSignature = next;
     if (defer) {
+      if (!playThumb) stop();
       clearTimeout(thumbnailTimer);
       thumbnailTimer = setTimeout(load, 120);
     } else load();
@@ -532,6 +537,14 @@
     const observer = new IntersectionObserver(
       ([entry]) => {
         ready = entry.isIntersecting;
+        if (!ready) {
+          clearTimeout(thumbnailTimer);
+          version++;
+          loadedSignature = '';
+          stop();
+          frames?.destroy();
+          frames = null;
+        }
       },
       { rootMargin: '280px' },
     );
@@ -587,6 +600,11 @@
       await result.seek(preview);
       if (v !== version) return;
       if (thumbnail) {
+        if (playThumb && loadedMoving) {
+          time = preview;
+          await play();
+          return;
+        }
         frames.destroy();
         frames = null;
       } else if (focusAfterLoad !== null) {
@@ -637,6 +655,10 @@
   }
   async function step(now) {
     if (!running) return;
+    if (thumbnail && !playThumb) {
+      stop();
+      return;
+    }
     time = Math.min(duration, Math.max(0, (now - start) / 1000));
     if (slide.motion === 'steps') {
       const key = frameAt(slide, time);

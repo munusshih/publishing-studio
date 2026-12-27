@@ -2,6 +2,13 @@
 
 The [original brief](project-brief.md) is preserved verbatim and defines the product scope. This document records subsequent user decisions and the actual implementation status. A small prototype does not fulfill the original initial-version requirements.
 
+## Installed font previews and moving examples
+
+- Finding fonts opens the device collection immediately. Keep family names readable and show a sample of each visible style. Hover or use arrow keys to try the face on the canvas. Escape restores the artwork without a save.
+- Animate layout samples with the current slide’s artwork while they are visible. Share one animation clock, limit tile draws per frame and stop when the tab is hidden. A hovered or keyboard-focused slide in the rail can play on its own. Respect reduced motion for these previews and leave deliberately frozen artwork still.
+- Motion Studies uses the cooperative's own event photographs and artwork in the private Mac project. Keep sources, revisions and review files out of both the code repository and the deployment. Keep project and slide IDs stable.
+- Tested the native Mac catalog in Chrome with visible samples, a paused canvas before and after preview, and keyboard cancellation. The disposable desk test also uses a 5,001-entry catalog, checks offscreen font release and checks that the gallery changes frames without pointer input.
+
 ## Motion studies, lettering and print
 
 - Keep the user's 91 studies in their existing project with their order, assets and editable text. Keep review labels outside the artwork. Study videos run for ten seconds. Duration and speed stay adjustable.
@@ -55,7 +62,7 @@ The web editor loads bundled Latin fonts as needed. The offline app includes the
 
 Installed fonts are optional. The Mac app can list family, style and PostScript names through AppKit on request. The web editor uses the browser's Local Font Access permission where available, including desktop Chrome. Browsers without enumeration still offer curated families and can resolve saved names where permitted. PingFang TC and Songti TC are Mac system choices. Social saves the selected identifier and names only. The device's catalog stays in memory and font files are never uploaded. Other editors need the same installed styles. Preview can use fallback for an unavailable style, with a warning in the font control. Export checks the requested slides and blocks missing styles until installed or replaced.
 
-A font search indexes installed names in batches after opt-in and displays up to 20 rows. Scrolling alone never loads an installed face. A short pause on a result starts a preview. Moving to a different preview or closing the menu releases temporary local registrations and keeps project fonts. The renderer limits concurrent font loads to three and gives an unresponsive face 12 seconds. A failed lookup leaves the existing choice intact. If system enumeration exceeds the Mac helper’s time or output limits, the curated menu stays usable.
+A font search indexes installed names in batches after opt-in and displays up to 20 rows. Only visible samples that settle for 95 ms request installed faces. Scrolling them away or closing the menu releases temporary registrations while retaining the current trial and project fonts. The renderer limits concurrent font loads to three and gives an unresponsive face 12 seconds. A failed lookup leaves the existing choice intact. If system enumeration exceeds the Mac helper’s time or output limits, the curated menu stays usable.
 
 `tests/studies.test.js` exercises the new layouts in eight formats, hit testing on the diagonal mask, automatic crops, layer order and slide limits. The Mac regression creates an 81-slide project, jumps to the last slide, moves it, reloads and checks its identity. For the local review, sample every composition at several times, play it in the editor and check representative ten-second 1080 × 1350 exports at 30 fps.
 

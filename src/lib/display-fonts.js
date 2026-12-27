@@ -87,8 +87,8 @@ export function loadFace(key) {
   return job.ready;
 }
 
-// Keep project styles usable for playback. Only one other local style can
-// be previewed at a time. A committed choice is kept through the save tick.
+// Keep project styles and visible samples usable. A committed choice
+// survives the save tick even when the picker closes.
 export function releaseUnusedFonts(project, keep) {
   for (const [key, job] of cache) {
     if (!job.ps || key === keep || project.has(key)) continue;

@@ -58,7 +58,11 @@
     windowSize = 20;
   let pinned = new Set(),
     previewTimer,
-    previewed = '';
+    trying = '';
+  const inView = new Set();
+  function prune() {
+    if (open) releaseUnusedFonts(new Set([...pinned, ...inView]), trying);
+  }
   let generation = 0,
     statusVersion = 0;
   $: check(value);
@@ -134,8 +138,12 @@
   function clear(keep) {
     generation++;
     clearTimeout(previewTimer);
-    releaseUnusedFonts(pinned, keep);
-    previewed = '';
+    trying = '';
+    if (open) prune();
+    else {
+      inView.clear();
+      releaseUnusedFonts(pinned, keep);
+    }
     hot = -1;
     error = '';
     context.preview(null);
@@ -147,8 +155,9 @@
     clear(keep);
   }
   onDestroy(() => {
-    if (open) clear();
+    if (!open) return;
     open = false;
+    clear();
   });
   async function findInstalled() {
     if (pending) return;
@@ -156,10 +165,7 @@
     clear();
     try {
       installed = await requestFonts(mac);
-      if (open) {
-        reset();
-        search.focus({ preventScroll: true });
-      }
+      if (open) changeFilter('Installed');
     } catch (e) {
       error =
         e.name === 'NotAllowedError'
@@ -196,11 +202,12 @@
     const run = ++generation;
     clearTimeout(previewTimer);
     const apply = async () => {
-      releaseUnusedFonts(pinned, key);
+      trying = key;
+      prune();
       const ok = await loadFace(key);
       if (run !== generation || !open) return;
       if (!ok) {
-        previewed = '';
+        trying = '';
         context.preview(null);
         error = fontName(key, template) + ' is unavailable on this device.';
         return;
@@ -214,7 +221,6 @@
         if (value !== key) onPick(key);
         trigger?.focus({ preventScroll: true });
       } else {
-        previewed = key;
         context.preview({ target, key });
       }
     };
@@ -258,28 +264,41 @@
     tryFace(next);
   }
   function sample(node, face) {
-    let disposed = false;
-    // Installed styles only get a sample after explicit preview or selection.
-    // Never request a local font from a scroll or visibility event.
-    if (face.ps) {
+    // Only decode rows that settle in the viewport. Hover, selection and the
+    // canvas use the same bounded loader, including individual style rows.
+    let timer,
+      version = 0;
+    function leave() {
+      clearTimeout(timer);
+      version++;
+      node.style.fontFamily = '';
+      node.textContent = '';
+      if (inView.delete(face.key)) prune();
+    }
+    async function show(at) {
+      if (face.ps) inView.add(face.key);
+      const loaded = await loadFace(face.key);
+      if (version !== at || !open) return;
+      if (!loaded) {
+        node.title = 'Font unavailable on this device';
+        node.textContent = '—';
+        return;
+      }
+      node.title = '';
       node.style.fontFamily =
         '"' + fontFamily(face.key, template) + '", sans-serif';
-      return;
+      node.textContent = chineseFaces.includes(face.key) ? '字' : 'Aa';
     }
     const observer = new IntersectionObserver((entries) => {
-      if (!entries[0].isIntersecting) return;
-      observer.disconnect();
-      loadFace(face.key).then((ok) => {
-        if (!disposed && ok)
-          node.style.fontFamily =
-            '"' + fontFamily(face.key, template) + '", Arial,sans-serif';
-      });
+      leave();
+      if (open && entries.at(-1).isIntersecting)
+        timer = setTimeout(show, face.ps ? 95 : 0, version);
     });
     observer.observe(node);
     return {
       destroy() {
-        disposed = true;
         observer.disconnect();
+        leave();
       },
     };
   }
@@ -384,13 +403,8 @@
             class="option"
             aria-label={fontName(face.key, template)}
             aria-pressed={face.key === value}
-            on:pointermove={(e) => {
-              if (
-                e.pointerType === 'mouse' &&
-                hot !== i &&
-                (e.movementX || e.movementY)
-              )
-                tryFace(i);
+            on:pointerenter={(e) => {
+              if (e.pointerType === 'mouse' && hot !== i) tryFace(i);
             }}
             on:focus={() => tryFace(i)}
             on:click={() => tryFace(i, true)}
@@ -408,17 +422,15 @@
                   {face.style}
                 </span>{/if}
             </span>
-            {#if !face.ps || face.key === value || face.key === previewed}
-              <span
-                class="sample"
-                aria-hidden="true"
-                use:sample={face}
-                style:font-style={face.key === 'serif' && !template
-                  ? 'italic'
-                  : 'normal'}
-              >
-                {chineseFaces.includes(face.key) ? '字' : 'Aa'}
-              </span>{/if}
+
+            <span
+              class="sample"
+              aria-hidden="true"
+              use:sample={face}
+              style:font-style={face.key === 'serif' && !template
+                ? 'italic'
+                : 'normal'}
+            ></span>
           </button>
           {#if group?.length > 1}
             <button
@@ -645,7 +657,9 @@
     font-size: 13px;
   }
   .sample {
-    width: 35px;
+    width: 43px;
+    overflow: hidden;
+    height: 32px;
     margin-left: auto;
     font-size: 19px;
   }

@@ -125,6 +125,7 @@
     versions = { items: [], cursor: 0 },
     showArtwork = false,
     artworkSelected = false;
+  let hoverSlide = '';
   let preview = null,
     player,
     all = false;
@@ -694,6 +695,15 @@
                   go(i);
                 }}
                 data-slide={i}
+                on:pointerenter={(e) => {
+                  if (e.pointerType === 'mouse') hoverSlide = item.id;
+                }}
+                on:pointerleave={() => (hoverSlide = '')}
+                on:focus={(e) => {
+                  if (e.currentTarget.matches(':focus-visible'))
+                    hoverSlide = item.id;
+                }}
+                on:blur={() => (hoverSlide = '')}
                 draggable="true"
                 title={(layouts[item.layout]?.name || '') +
                   ' / ' +
@@ -715,6 +725,7 @@
                     slide={item}
                     {resolveAsset}
                     thumbnail
+                    animateThumb={hoverSlide === item.id && source < 0}
                   />{:else}<slot name="textThumb" {item} />{/if}
                 <div>
                   <span

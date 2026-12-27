@@ -13,12 +13,7 @@
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
   import LayoutGlyph from './LayoutGlyph.svelte';
   import { onMount, onDestroy } from 'svelte';
-  import {
-    layouts,
-    drawLayout,
-    setLayout,
-    durationOf,
-  } from '../../lib/layouts.js';
+  import { drawLayout, setLayout, durationOf } from '../../lib/layouts.js';
   import { resolveAppearance } from '../../lib/appearance.js';
   import { waitForEvent } from '../../lib/dom.js';
   export let slide, publication, resolveAsset, preview, onPreview;
@@ -54,7 +49,7 @@
     failed = false,
     frame,
     active = '',
-    since = 0;
+    cursor = 0;
   const sources = [];
   const samples = new Map();
   $: background = resolveAppearance(publication, slide).background;
@@ -108,48 +103,82 @@
       size,
     );
   }
+  // One clock for the gallery. Only draw cards in the viewport, with a
+  // small budget per frame so browsing a large category stays responsive.
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const visible = new Map();
+  function schedule() {
+    if (!frame && ready && visible.size && !reduced.matches && !document.hidden)
+      frame = requestAnimationFrame(animate);
+  }
+  function animate(now) {
+    frame = 0;
+    if (reduced.matches || document.hidden) return;
+    const ids = [...visible.keys()];
+    const draw = (id) => {
+      const state = visible.get(id);
+      const item = sample(id);
+      if (
+        item.motion === 'freeze' ||
+        now - state.last < (active === id ? 30 : 75)
+      )
+        return;
+      state.last = now;
+      render(id, (samplePosition(item) + (now - state.start) / 6000) % 1);
+    };
+    if (visible.has(active)) draw(active);
+    for (let i = 0, drawn = 0; i < ids.length && drawn < 2; i++) {
+      const id = ids[cursor++ % ids.length];
+      if (id === active) continue;
+      const prev = visible.get(id).last;
+      draw(id);
+      if (visible.get(id).last !== prev) drawn++;
+    }
+    schedule();
+  }
+  function stop() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    active = '';
+  }
+  function visibility() {
+    stop();
+    if (reduced.matches) for (const id of visible.keys()) render(id);
+    else schedule();
+  }
+  $: if (ready) schedule();
   function remember(node, id) {
     tiles.set(id, node);
-    if (ready) render(id);
+    const observer = new IntersectionObserver((entries) => {
+      if (tiles.get(id) !== node) return;
+      if (entries.at(-1).isIntersecting) {
+        visible.set(id, { start: performance.now(), last: -Infinity });
+        render(id);
+        schedule();
+      } else visible.delete(id);
+    });
+    observer.observe(node);
     return {
       destroy: () => {
-        if (active === id) stop();
+        observer.disconnect();
+        visible.delete(id);
+        if (active === id) active = '';
         if (tiles.get(id) === node) tiles.delete(id);
         samples.delete(id);
       },
     };
   }
-  function stop() {
-    cancelAnimationFrame(frame);
-    if (active) render(active);
-    active = '';
-  }
-  function hover(id) {
-    stop();
-    if (
-      !ready ||
-      (!layouts[id].cycle && !textOnly({ layout: id })) ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      return;
-    active = id;
-    since = performance.now();
-    function animate(now) {
-      if (active !== id) return;
-      render(id, (Math.max(0, now - since) / 4000) % 1);
-      frame = requestAnimationFrame(animate);
-    }
-    frame = requestAnimationFrame(animate);
-  }
   // Decode each distinct asset once, then share small stills across every layout.
   onMount(() => {
     let closed = false;
+    reduced.addEventListener('change', visibility);
+    document.addEventListener('visibilitychange', visibility);
     const fontReady = prepareFonts(publication, slide);
     if (lettering || !count || slide.layout === 'project' || !slide.layout) {
       fontReady.then(() => {
         if (!closed) {
           ready = true;
-          for (const id of tiles.keys()) render(id);
+          for (const id of visible.keys()) render(id);
         }
       });
       return () => {
@@ -205,7 +234,7 @@
       items.pop();
       items.forEach((m, i) => (sources[i] = jobs.get(m?.assetId)));
       ready = true;
-      for (const id of tiles.keys()) render(id);
+      for (const id of visible.keys()) render(id);
     });
     return () => {
       closed = true;
@@ -230,12 +259,14 @@
     clearTimeout(repaint);
     repaint = setTimeout(() => {
       samples.clear();
-      for (const id of tiles.keys()) render(id);
+      for (const id of visible.keys()) render(id);
     }, 140);
   }
   onDestroy(() => {
     clearTimeout(repaint);
-    cancelAnimationFrame(frame);
+    reduced.removeEventListener('change', visibility);
+    document.removeEventListener('visibilitychange', visibility);
+    stop();
   });
 </script>
 
@@ -292,10 +323,10 @@
           title={descriptions[id]}
           aria-pressed={selected === family.root}
           on:click={() => pick(id)}
-          on:pointerenter={() => thumbnail && hover(id)}
-          on:pointerleave={stop}
-          on:focus={() => thumbnail && hover(id)}
-          on:blur={stop}
+          on:pointerenter={() => (active = id)}
+          on:pointerleave={() => (active = '')}
+          on:focus={() => (active = id)}
+          on:blur={() => (active = '')}
         >
           {#if thumbnail}
             <canvas
