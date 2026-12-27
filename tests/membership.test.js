@@ -77,3 +77,29 @@ test('malformed or absent tokens do not call the provider', async () => {
     null,
   );
 });
+
+test('sign-in ends at the first matching member, one bounded query per field', async () => {
+  const fields = ['authUid', 'emailLower', 'email'];
+  for (const [index, hit] of fields.entries()) {
+    let lookups = 0;
+    const queries = [];
+    const member = await verifyFirebaseMemberToken('token', {
+      ...config,
+      fetchImpl: async (url, request) => {
+        if (url.includes('accounts:lookup')) {
+          lookups++;
+          return mock(null)(url);
+        }
+        const { structuredQuery } = JSON.parse(request.body);
+        assert.equal(structuredQuery.limit, 1);
+        assert.deepEqual(structuredQuery.from, [{ collectionId: 'members' }]);
+        const field = structuredQuery.where.fieldFilter.field.fieldPath;
+        queries.push(field);
+        return mock(field === hit ? {} : null)(url);
+      },
+    });
+    assert.equal(member.id, user.localId);
+    assert.equal(lookups, 1);
+    assert.deepEqual(queries, fields.slice(0, index + 1));
+  }
+});

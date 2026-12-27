@@ -4,6 +4,9 @@ The [original brief](project-brief.md) is preserved verbatim and defines the pro
 
 ## Asynchronous team editing
 
+- Let any authorized member start a post, upload materials and hand it to another member for further edits. Share stays beside the save status. Save to Shared keeps Copy link in reach. Projects filters Team and My drafts locally. A shared post with pending edits belongs in both lists, with a label explaining the difference.
+- A two-member check with separate signed test sessions and a disposable private content branch exercised two uploads, a link to the current slide, reordering, one additional upload and reopening the latest revision. The second save sent just the new file. No Firebase traffic was observed during these authenticated steps. The Google sign-in popup is outside this test.
+
 - Keep Social in the application repository and editable content in the private repository. Store text and parameters in JSON. Identify files by content hash and check revisions per project. A member's browser draft is personal until Save to Shared or an explicitly shared export.
 - Show the last editor for new shared revisions, provide a project link and let members check for updates. Never replace an active draft on focus. Keep a copy & open latest preserves the local edit as its own project. The team source, published snapshots, and personal drafts have separate lifetimes.
 - Check the compact catalog on project selection and on return, without polling. Use the exact cached revision when available. Keep Firebase limited to sign-in. A draft autosave writes one document plus lightweight metadata and a workspace pointer in one local transaction. Old full workspace records remain readable.

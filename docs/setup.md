@@ -28,6 +28,14 @@ Create a GitHub App with **Contents: read and write**, install it on **only the 
 
 [Social](https://social.coassembly.work) uses Vercel, Firebase Google sign-in, the Protocol membership check and a GitHub App installed only on the private content repository. Set the production secrets through Vercel. Keep the local environment, Mac folder and all project data outside the deployment. A production smoke test opened the existing shared project with a member account. Unauthorized requests were denied. Write, export and conflict tests use disposable data.
 
+## Hand a project to a teammate
+
+In the online editor, open the project name and choose New project. Use Media to upload files. Work autosaves under My drafts in that browser. Choose Share, then Save to Shared. All signed-in members can now find the post in Projects under Team. Copy link takes a teammate to the current slide. Their changes stay local until they also choose Save to Shared.
+
+For a project that is already open, use Share and Check for updates. Open latest loads the new revision. If you have unshared edits, Keep a copy & open latest puts them in My drafts. A team link never contains an account token.
+
+The server verifies a new sign-in with one identity lookup, followed by a membership query limited to one record. Only a miss with a verified email needs fallback queries, up to three membership queries in total. Editing, filtering, file storage and revision checks do not use Firestore. This count excludes the Google sign-in flow itself. Run `npm test` to check the lookup bounds and `npm run test:team` to exercise sharing, link scope, drafts and stale revisions with simulated storage.
+
 ## Files and concurrency
 
 Mac and Shared use the same project limits of 100 slides and 1,000,000 characters of project data. The 20-material limit applies to a single slide. A Studio project ZIP can contain up to 250 MB of data, with each file limited to 9 MB. The import reads the archive in chunks, checks the media hashes and creates a new personal browser draft. Save to Shared is a separate action that makes the draft visible to all members.

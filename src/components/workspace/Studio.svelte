@@ -1,5 +1,7 @@
 <script>
   import { filePrefix } from '../../lib/size.js';
+  import Link from 'lucide-svelte/icons/link-2';
+  import CloudUpload from 'lucide-svelte/icons/cloud-upload';
   import Editor from './Editor.svelte';
   import SlideThumbnail from './SlideThumbnail.svelte';
   import { onMount } from 'svelte';
@@ -140,8 +142,13 @@
     }
   }
   async function copyLink() {
+    if (!revision || !publication) return;
     try {
-      await navigator.clipboard.writeText(location.href);
+      const link = new URL(location.href);
+      const id = link.searchParams.get('project');
+      link.search = '';
+      link.searchParams.set('project', id || publication.id);
+      await navigator.clipboard.writeText(link.href);
       notice = dirty
         ? 'Link copied. It opens the last shared version.'
         : 'Project link copied.';
@@ -756,7 +763,15 @@
     ]);
     signal?.throwIfAborted();
     const byId = new Map(items.map((p) => [p.id, { ...p, at: p.updatedAt }]));
-    for (const row of local) if (row.dirty) byId.set(row.id, row);
+    for (const row of local)
+      if (row.dirty) {
+        const team = byId.get(row.id);
+        byId.set(row.id, {
+          ...row,
+          updatedBy: team?.updatedBy,
+          newer: !!team && row.revision !== team.revision,
+        });
+      }
     const covers = local.filter(
       (p) =>
         p.dirty &&
@@ -871,6 +886,7 @@
     checking,
     checkTeam,
     updatedBy: currentRow?.updatedBy,
+    sharedAt: currentRow?.updatedAt,
     projectMedia,
     list: listProjects,
     go: loadShared,
@@ -968,17 +984,23 @@
         artworkSelected={!!activeArtwork && !mediaLayout(slide)}
       >
         <svelte:fragment slot="save" let:preview>
-          <button class="quiet" disabled={busy} on:click={showHistory}>
-            Published snapshots
-          </button>
-          {#if revision && !dirty}
-            <button class="quiet" disabled={busy} on:click={copyLink}>
-              Copy link
+          {#if revision}
+            <button class="quiet" disabled={busy} on:click={showHistory}>
+              Published snapshots
+            </button>
+          {/if}
+          {#if revision && !dirty && !newer}
+            <button class="handoff" disabled={busy} on:click={copyLink}>
+              <Link size={15} /> Copy link
             </button>
           {/if}
           {#if !newer && dirty}
-            <button disabled={busy || !!preview} on:click={saveShared}>
-              Save to Shared
+            <button
+              class="handoff"
+              disabled={busy || !!preview}
+              on:click={saveShared}
+            >
+              <CloudUpload size={15} /> Save to Shared
             </button>
           {/if}
         </svelte:fragment>
@@ -1125,6 +1147,13 @@
 {/if}
 
 <style>
+  .handoff {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    justify-content: center;
+    flex: 1;
+  }
   .back {
     margin: 14px 0 0;
   }

@@ -1,5 +1,6 @@
 <script>
   import { Check, ChevronDown } from 'lucide-svelte';
+  import Users from 'lucide-svelte/icons/users';
   import RefreshCw from 'lucide-svelte/icons/refresh-cw';
   import AlertCircle from 'lucide-svelte/icons/circle-alert';
   import LoaderCircle from 'lucide-svelte/icons/loader-circle';
@@ -46,9 +47,10 @@
     restore = null,
     error = '';
   $: local = library.local;
-  // Close the action menu as soon as a team save begins. The header shows
-  // progress and the update banner stays actionable on narrow screens.
-  $: if (!local && panel && busy) panel.open = false;
+  // Leave Copy link in reach after sharing. Dismiss for conflicts so the
+  // action to preserve local changes remains accessible on small screens.
+  $: if (!local && panel && (library.newer || (busy && saving !== 'Saving…')))
+    panel.open = false;
   $: shared = saving === 'Saved to Shared';
   $: saved = local ? saving === 'Saved on Mac' : shared;
   $: pending = saving === 'Saving…';
@@ -71,7 +73,6 @@
     confirmation,
     width <= 960,
   );
-  $: location = local ? 'This Mac' : shared ? 'Shared' : 'This browser';
   let backups = [],
     checking = false;
   async function showHistory(tab) {
@@ -161,8 +162,10 @@
 <svelte:window bind:innerWidth={width} />
 <details bind:this={panel} on:toggle={toggle}>
   <summary
-    aria-label="Save and history"
-    title="Save and history (⌘S)"
+    aria-label={local ? 'Save and history' : 'Share, save and history'}
+    title={local
+      ? 'Save and history (⌘S)'
+      : 'Share with your team, save and view history (⌘S)'}
     class:failed={!!saveError}
   >
     {#if pending || busy}<LoaderCircle size={15} class="spinning" />
@@ -176,6 +179,7 @@
     <span role="status" aria-live="polite">
       {status}
     </span>
+    {#if !local}<span class="share"><Users size={15} /> Share</span>{/if}
     <ChevronDown size={13} />
   </summary>
   <div class="menu" role="group" aria-label="Save and history">
@@ -184,7 +188,15 @@
         {#if local}<HardDrive size={16} />{:else if shared}<Cloud
             size={16}
           />{:else}<Monitor size={16} />{/if}
-        <strong>{location}</strong>
+        <strong>
+          {local
+            ? 'This Mac'
+            : shared
+              ? 'Team project'
+              : library.revision
+                ? 'Unshared edits'
+                : 'Private draft'}
+        </strong>
         {#if savedAt}<time title={new Date(savedAt).toLocaleString()}>
             Last saved {displayTime(savedAt)}
           </time>{/if}
@@ -205,10 +217,15 @@
       {/if}
       {#if !local && library.revision}
         <div class="file">
-          <span>
+          <span
+            class="editor"
+            title={library.sharedAt
+              ? new Date(library.sharedAt).toLocaleString()
+              : ''}
+          >
             {library.updatedBy
               ? 'Last shared by ' + library.updatedBy
-              : 'Team project'}
+              : 'CoAssembly team'}
           </span>
           <button
             class="finder"
@@ -231,10 +248,12 @@
           back to this point later.
         {:else if library.newer}Open the latest version to see the team’s
           changes. Any local edits will stay in a separate draft.
-        {:else if shared}Your team can see this version. New edits autosave in
-          this browser.
-        {:else}Edits autosave in this browser. Save to Shared when you want your
-          team to see them.{/if}
+        {:else if shared}Signed-in team members can edit this project. The link
+          opens the current slide.
+        {:else if library.revision}Your edits autosave in this browser. Save to
+          Shared to update the team’s version.
+        {:else}Only in this browser. Save to Shared to let all CoAssembly
+          members edit this post and reuse its media.{/if}
       </p>
     </div>
     {#if !preview && connected}
@@ -375,6 +394,29 @@
     white-space: nowrap;
     font-size: 13px;
     font-weight: 500;
+  }
+  .share {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 6px;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .editor {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .file .finder {
+    flex: none;
+  }
+  @media (max-width: 610px) {
+    .share {
+      margin-left: 0;
+      font-size: 0;
+      gap: 0;
+    }
   }
   details > summary::before,
   details[open] > summary::before {

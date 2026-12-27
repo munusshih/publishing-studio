@@ -365,7 +365,7 @@
       document.querySelector('dialog[open]') ||
       opening ||
       !connected ||
-      busy ||
+      (busy && e.key !== 'Escape') ||
       e.target.closest('[contenteditable]')
     )
       return;

@@ -1,6 +1,7 @@
 <script>
   import { projectCover } from '../../lib/catalog.js';
   import { slideLimit } from '../../lib/publication.js';
+  import Users from 'lucide-svelte/icons/users';
   import ArrowUpRight from 'lucide-svelte/icons/arrow-up-right';
   import { tick, onDestroy } from 'svelte';
   import {
@@ -25,6 +26,7 @@
   let projects = [],
     source = '',
     favorites = [],
+    scope = 'All',
     onlyFavorites = false;
   let mode = '',
     name = '',
@@ -99,6 +101,7 @@
     } catch {
       favorites = [];
     }
+    scope = 'All';
     onlyFavorites = false;
     opened = true;
     const bounds = trigger.getBoundingClientRect();
@@ -178,7 +181,24 @@
         });
     });
   }
-  $: current = ready ? publication : null;
+  function accessLabel(p) {
+    if (p.newer) return 'Team update available';
+    if (!p.revision) return 'Browser draft';
+    if (p.dirty) return 'Team / Unshared edits';
+    return p.updatedBy ? 'Team / ' + p.updatedBy : 'Team';
+  }
+  // A shared project with local edits belongs in both lists, once per list.
+  $: current = ready
+    ? library.local
+      ? publication
+      : {
+          ...publication,
+          dirty: library.dirty,
+          revision: library.revision,
+          updatedBy: library.updatedBy,
+          newer: library.newer,
+        }
+    : null;
   $: visible = (
     current
       ? [current, ...projects.filter((p) => p.id !== current.id)]
@@ -186,6 +206,7 @@
   )
     .filter(
       (p) =>
+        (scope === 'All' || (scope === 'Team' ? p.revision : p.dirty)) &&
         (!onlyFavorites || favorites.includes(p.id)) &&
         p.title.toLowerCase().includes(query.trim().toLowerCase()),
     )
@@ -260,14 +281,26 @@
         </span>
       </button>
     </div>
+    {#if !library.local}
+      <div role="group" aria-label="Project access" class="segments access">
+        {#each ['All', 'Team', 'My drafts'] as option}
+          <button
+            aria-pressed={scope === option}
+            on:click={() => (scope = option)}
+          >
+            {#if option === 'Team'}<Users
+                size={14}
+              />{:else if option === 'My drafts'}<Monitor size={13} />{/if}
+            {option}
+          </button>
+        {/each}
+      </div>
+    {/if}
     <div class="list" aria-busy={loading}>
       {#if opened}
         {#each visible as p (p.id)}
           {@const asset = projectCover(p)}
           {@const count = p.slideCount ?? p.slides?.length}
-          {@const draft = p.id === current?.id ? library.dirty : p.dirty}
-          {@const editor =
-            p.id === current?.id ? library.updatedBy : p.updatedBy}
           {@const active = p.id === current?.id}
           <div class="row" class:active>
             <button
@@ -297,13 +330,9 @@
               <span class="name">
                 <strong>{p.title}</strong><small>
                   {count}
-                  {count === 1 ? 'slide' : 'slides'}{!library.local
-                    ? draft
-                      ? ' / Browser draft'
-                      : editor
-                        ? ' / ' + editor
-                        : ' / Shared'
-                    : ''}{!active && p.at
+                  {count === 1 ? 'slide' : 'slides'}{library.local
+                    ? ''
+                    : ' / ' + accessLabel(p)}{!active && p.at
                     ? ' / ' + date.format(new Date(p.at))
                     : ''}
                 </small>
@@ -332,7 +361,13 @@
           </div>
         {:else}
           {#if !loading && !listError}<p>
-              {onlyFavorites ? 'No matching favorites' : 'No matching projects'}
+              {onlyFavorites
+                ? 'No matching favorites'
+                : query.trim() || scope === 'All'
+                  ? 'No matching projects'
+                  : scope === 'Team'
+                    ? 'Use Share to let the team edit a project.'
+                    : 'No drafts in this browser.'}
             </p>{/if}
         {/each}
       {/if}
@@ -411,6 +446,9 @@
             bind:value={count}
           />
         </label>
+        {#if !library.local}<p>
+            Starts in My drafts. Use Share when your team can edit it.
+          </p>{/if}
       {:else if mode === 'Duplicate'}
         <p>Keep the slides and materials. Start a separate edit history.</p>
       {/if}
@@ -524,6 +562,15 @@
   .filter {
     margin: 0 20px 12px;
     gap: 8px;
+  }
+  .access {
+    flex: none;
+    margin: 0 20px 10px;
+  }
+  .access button {
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
   }
   .search {
     padding: 0 10px;

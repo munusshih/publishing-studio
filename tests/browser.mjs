@@ -92,7 +92,7 @@ try {
   assert.equal(await page.locator('.tile').count(), 5);
   await page.locator('.tile .template-together').nth(4).waitFor();
   assert.equal(await page.locator('.tile .template-together').count(), 5);
-  const saves = page.locator('summary[aria-label="Save and history"]');
+  const saves = page.locator('summary[aria-label="Share, save and history"]');
   await saves.getByText('Saved to Shared').waitFor();
   const originalRevision = revision;
   const templateFont = page.getByRole('button', {
