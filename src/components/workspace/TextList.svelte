@@ -119,6 +119,8 @@
         ...layers,
         {
           text: 'New text',
+          // Newly added layers don't inherit the old slide-wide animation.
+          ...(slide.typeMotion ? { typeMotion: 'none' } : {}),
           ink,
           typeface: slide.typeface || 'dm',
           size: 55,

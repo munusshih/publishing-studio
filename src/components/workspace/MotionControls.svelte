@@ -8,12 +8,6 @@
     isMoving,
     motions,
   } from '../../lib/layouts.js';
-  import {
-    typeMotions,
-    typeDriven,
-    typeMotionOf,
-    hasPosterText,
-  } from '../../lib/poster-motion.js';
   import ValueSlider from './ValueSlider.svelte';
   import { textOnly } from '../../lib/kinetic.js';
   import Curve from './Curve.svelte';
@@ -99,28 +93,6 @@
 
 <div class="timing">
   <h3>Playback</h3>
-  {#if hasPosterText(slide)}
-    <label>
-      Type motion
-      <select
-        aria-label="Type motion"
-        value={typeMotionOf(slide) || ''}
-        on:change={(e) => {
-          slide.typeMotion = e.currentTarget.value || undefined;
-          if (slide.typeMotion && slide.motion === 'freeze')
-            changeMotion(slide, 'smooth');
-          onChange();
-        }}
-      >
-        <option value="">Layout only</option>
-        {#each Object.entries(typeMotions) as [mode, name]}
-          {#if mode === 'reveal' || (typeDriven(slide) && (mode === slide.typeMotion || ((mode !== 'belt' || slide.textLayers?.length) && (mode !== 'pivot' || slide.textLayers?.some((l) => l.rotation)))))}
-            <option value={mode}>{name}</option>
-          {/if}
-        {/each}
-      </select>
-    </label>
-  {/if}
   {#if looping && !textOnly(slide) && hasCurve}
     <label>
       Hold each pose

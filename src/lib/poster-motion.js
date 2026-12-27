@@ -13,12 +13,17 @@ export function typeDriven(slide) {
       !slide.backdrop?.assetId)
   );
 }
-export function typeMotionOf(slide) {
-  if (!slide.typeMotion || typeDriven(slide)) return slide.typeMotion;
-  return 'reveal';
-}
-export const typeMotions = {
+export const reveals = {
+  in: 'Reveal in',
+  out: 'Reveal out',
   reveal: 'Reveal in and out',
+};
+export const tickerMotions = {
+  scroll: 'Scroll',
+  scrollReveal: 'Scroll and reveal',
+};
+export const typeMotions = {
+  ...reveals,
   glide: 'Slide across',
   rise: 'Rise and settle',
   tighten: 'Tighten',
@@ -27,10 +32,37 @@ export const typeMotions = {
   belt: 'Alternating rows',
   pivot: 'Tilt',
 };
-export const hasPosterText = (s) =>
-  s.textLayers?.some((l) => l.text.trim()) ||
-  s.motionText?.trim() ||
-  s.materials?.some((m) => m?.label?.trim());
+export const validTypeMotion = (value, expressive = false) =>
+  value === undefined ||
+  value === 'none' ||
+  (typeof value === 'string' &&
+    Object.hasOwn(expressive ? typeMotions : reveals, value));
+
+// Missing means inherit. An explicit "none" can opt out of a slide saved
+// before per-item motion, or out of the shared style of a text card.
+export function typeMotionOf(slide, key, index) {
+  let mode = slide.typeMotion;
+  if (key?.startsWith('layer'))
+    mode = slide.textLayers?.[Number(key.slice(5))]?.typeMotion ?? mode;
+  else if (key === 'caption')
+    mode = slide.materials?.[index]?.labelMotion ?? mode;
+  else if (key === 'title') {
+    const title = slide.lettering?.title?.typeMotion;
+    if (slide.layout === 'ticker') {
+      if (title === undefined) return mode ? 'scrollReveal' : 'scroll';
+      if (Object.hasOwn(tickerMotions, title)) return title;
+    }
+    if (Object.hasOwn(tickerMotions, title))
+      return title === 'scrollReveal' ? 'reveal' : undefined;
+    mode = title ?? mode;
+  } else if (key?.startsWith('card'))
+    mode =
+      slide.lettering?.[key]?.typeMotion ?? slide.lettering?.cards?.typeMotion;
+  else if (key) mode = slide.lettering?.[key]?.typeMotion;
+  if (!mode || mode === 'none') return undefined;
+  if (typeDriven(slide) || Object.hasOwn(reveals, mode)) return mode;
+  return 'reveal';
+}
 
 export function validatePoster(s) {
   if (
@@ -84,11 +116,55 @@ export function lineOffset(style, t, row, left, right, y) {
   const room = Math.max(0, (dir > 0 ? 1080 - right : left) - 30);
   return [dir * Math.min(126, room * 0.74) * v, 0, 1];
 }
+// A reveal is a clip only. Text geometry, hit testing and caret placement agree.
+export function revealFor(
+  slide,
+  mode,
+  phase = slide.typeElapsed,
+  seconds = slide.duration ?? 6,
+) {
+  if (mode === 'scrollReveal') mode = 'reveal';
+  if (slide.typeElapsed == null || !Object.hasOwn(reveals, mode)) return;
+  const distance =
+    mode === 'in'
+      ? phase
+      : mode === 'out'
+        ? 1 - phase
+        : Math.min(phase, 1 - phase);
+  return ease(distance / Math.min(0.16, 0.46 / seconds));
+}
+
+export function clipReveal(ctx, text, fraction, weight = 0, x = 0) {
+  if (!(fraction <= 1)) return;
+  const m = ctx.measureText(text);
+  const left =
+    ctx.textAlign === 'center'
+      ? -m.width / 2
+      : ctx.textAlign === 'right'
+        ? -m.width
+        : 0;
+  const start = Math.min(left, -(m.actualBoundingBoxLeft ?? 0)) - weight - 2;
+  const end =
+    Math.max(left + m.width, m.actualBoundingBoxRight ?? 0) + weight + 2;
+  ctx.beginPath();
+  ctx.rect(x + start, -5000, (end - start) * fraction, 10000);
+  ctx.clip();
+}
+
 // The type clock runs once, even if the pictures make several passes.
 export function posterFrame(slide, t, elapsed = t) {
-  const kind = typeMotionOf(slide),
-    layers = slide.textLayers;
-  const copy = kind || slide.detailZoom ? { ...slide } : slide;
+  const layers = slide.textLayers;
+  if (
+    !slide.typeMotion &&
+    !slide.detailZoom &&
+    !layers?.length &&
+    !slide.lettering &&
+    !slide.materials?.some((m) => m?.labelMotion)
+  )
+    return slide;
+  const copy = { ...slide, typeMotion: typeMotionOf(slide), typeTime: t };
+  if (slide.motion !== 'freeze' && (!slide.output || slide.output === 'mp4'))
+    copy.typeElapsed = elapsed;
   if (slide.detailZoom) {
     const gain =
       1 +
@@ -98,31 +174,19 @@ export function posterFrame(slide, t, elapsed = t) {
       (m) => m && { ...m, zoom: (m.zoom || 1) * gain },
     );
   }
-  if (kind) {
-    copy.typeMotion = kind;
-    copy.typeTime = t;
-    if (
-      kind === 'reveal' &&
-      slide.motion !== 'freeze' &&
-      !slide.edit &&
-      (!slide.output || slide.output === 'mp4')
-    ) {
-      const duration = slide.duration ?? 6;
-      const distance = Math.min(elapsed, 1 - elapsed);
-      copy.typeReveal = ease(distance / Math.min(0.16, 0.46 / duration));
-    }
-    if (layers && (kind === 'pivot' || kind === 'belt'))
-      copy.textLayers = layers.map((l, j) => {
-        if (kind === 'pivot' && l.rotation) {
-          const u = ease((t - 0.12) / 0.27) - ease((t - 0.58) / 0.3);
-          return { ...l, rotation: l.rotation * (1 - u) };
-        }
-        if (kind === 'belt') {
-          const u = turn(t, j);
-          return { ...l, x: l.x + 1080 * (j % 2 ? -1 : 1) * u };
-        }
-        return l;
-      });
+  if (layers && typeDriven(slide)) {
+    copy.textLayers = layers.map((l, j) => {
+      const kind = typeMotionOf(slide, 'layer' + j);
+      if (kind === 'pivot' && l.rotation) {
+        const u = ease((t - 0.12) / 0.27) - ease((t - 0.58) / 0.3);
+        return { ...l, rotation: l.rotation * (1 - u) };
+      }
+      if (kind === 'belt') {
+        const u = turn(t, j);
+        return { ...l, x: l.x + 1080 * (j % 2 ? -1 : 1) * u };
+      }
+      return l;
+    });
   }
   return copy;
 }

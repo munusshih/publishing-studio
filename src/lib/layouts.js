@@ -2,13 +2,15 @@ import {
   captionProgress,
   validatePoster,
   posterFrame,
-  hasPosterText,
+  typeMotionOf,
+  revealFor,
+  validTypeMotion,
 } from './poster-motion.js';
 import { filteredPhoto, photoFilters } from './photo-filters.js';
 import { templateFields, validTextFit } from './lettering.js';
 import { formats, fitShot, axes } from './size.js';
 import { drawPaper, marginOf, movingPaper, validatePaper } from './backdrop.js';
-import { details, detailOption } from './marks.js';
+import { details, detailOption, visibleMark } from './marks.js';
 import {
   controlsFor,
   optionsOf,
@@ -22,6 +24,8 @@ import {
   drawType,
   withType,
   hasTitle,
+  titleOf,
+  supportsCaption,
 } from './choreography.js';
 import { composeStudy, studies } from './studies.js';
 import { editions, composeEdition } from './editions.js';
@@ -331,13 +335,38 @@ export function photoScale(
   }
   return scale * (m.zoom || 1);
 }
+function hasTypeAnimation(content, slide) {
+  if (
+    slide.textLayers?.some(
+      (l, i) => l.text.trim() && typeMotionOf(slide, 'layer' + i),
+    )
+  )
+    return true;
+  if (
+    hasTitle(slide) &&
+    typeMotionOf(slide, 'title') &&
+    titleOf({ ...slide, projectTitle: content.title })
+  )
+    return true;
+  if (
+    supportsCaption(slide.layout) &&
+    slide.materials?.some(
+      (m, i) => m?.label?.trim() && typeMotionOf(slide, 'caption', i),
+    )
+  )
+    return true;
+  return details[slide.layout]?.some(
+    (key) =>
+      typeMotionOf(slide, key) && visibleMark(optionsOf(slide), key, slide),
+  );
+}
 export function isMoving(content, slide) {
   return (
     slide.motion !== 'freeze' &&
     (textOnly(slide) ||
       (mediaLayout(slide) &&
         Boolean(
-          (slide.typeMotion && hasPosterText(slide)) ||
+          hasTypeAnimation(content, slide) ||
           (slide.detailZoom && slide.materials?.some(Boolean)),
         )) ||
       movingPaper(content, slide.backdrop) ||
@@ -505,6 +534,7 @@ export function validateLayout(slide, assets) {
       (item.frameLabel !== undefined &&
         (typeof item.frameLabel !== 'string' ||
           item.frameLabel.length > 120)) ||
+      !validTypeMotion(item.labelMotion) ||
       !validTextFit(item.labelFit) ||
       (item.label !== undefined &&
         (typeof item.label !== 'string' || item.label.length > 120)) ||
@@ -897,9 +927,14 @@ export function drawLayout(
   size = formats.feed,
   elapsed = seconds,
 ) {
+  const frozen = slide.motion === 'freeze';
   slide = sourceCurve(slide);
   const t = Math.min(1, Math.max(0, seconds / durationOf(slide)));
-  slide = posterFrame(slide, t, elapsed / durationOf(slide));
+  slide = posterFrame(
+    slide,
+    t,
+    frozen || elapsed == null ? null : elapsed / durationOf(slide),
+  );
   drawPaper(ctx, slide.backdrop, background, t, paperSource, size);
   if (!mediaLayout(slide)) return [];
   if (textOnly(slide))
@@ -915,10 +950,13 @@ export function drawLayout(
     k: 0,
     n: 1,
   };
+  const caption = slide.materials?.[typeBeat.i];
+  const mode = typeMotionOf(slide, 'caption', typeBeat.i);
   if (
-    slide.typeMotion &&
-    slide.layout !== 'chapter' &&
-    slide.materials[typeBeat.i]?.label
+    mode &&
+    slide.typeElapsed != null &&
+    caption?.label &&
+    slide.layout !== 'chapter'
   ) {
     const beats = beatsOf(slide);
     const j = beats.findIndex((b) => b.start <= t && t < b.end);
@@ -927,8 +965,34 @@ export function drawLayout(
         next = beats[(j + 1) % beats.length];
       const nextStart =
         elapsed + ((b.end - t) * durationOf(slide)) / (slide.speed || 1);
-      // Never start printing a new caption during the final exit.
-      if (nextStart < durationOf(slide) - 0.001 && slide.motion !== 'freeze') {
+      const following = slide.materials[next.i];
+      if (caption.labelMotion) {
+        const span = b.end - b.start;
+        const phase = (t - b.start) / span;
+        const adjacent =
+          phase < 0.5
+            ? slide.materials[beats[(j + beats.length - 1) % beats.length].i]
+            : following;
+        // Adjacent photos with identical copy share a single reading hold.
+        const repeated =
+          adjacent?.label?.trim() === caption.label.trim() &&
+          (phase < 0.5
+            ? elapsed >
+              (phase * span * durationOf(slide)) / (slide.speed || 1) + 0.001
+            : nextStart < durationOf(slide) - 0.001);
+        typeBeat.captionReveal = repeated
+          ? 1
+          : revealFor(
+              slide,
+              mode,
+              phase,
+              (span * durationOf(slide)) / (slide.speed || 1),
+            );
+      } else if (
+        !following?.labelMotion &&
+        nextStart < durationOf(slide) - 0.001
+      ) {
+        // Keep the original exchange for captions saved together.
         typeBeat.nextLabel = slide.materials[next.i]?.label?.trim();
         typeBeat.progress = captionProgress(t, b, durationOf(slide));
       }

@@ -238,12 +238,25 @@ try {
   await btn('Title at bottom').click();
   await saved();
   assert.equal(state().publication.slides[0].layoutOptions.orbit.titleY, 460);
+  const typeMotion = field('Type motion');
+  assert.deepEqual(
+    await typeMotion
+      .locator('option')
+      .evaluateAll((list) => list.map((o) => o.value)),
+    ['none', 'in', 'out', 'reveal'],
+  );
+  await typeMotion.selectOption('reveal');
+  await saved();
+  assert.equal(
+    state().publication.slides[0].lettering.title.typeMotion,
+    'reveal',
+  );
+  assert.equal(state().publication.slides[0].typeMotion, undefined);
+  await typeMotion.selectOption('none');
+  await saved();
   if (!(await btn('Motion').isVisible())) await btn('Layout').click();
   await btn('Motion').click();
-  await field('Type motion').selectOption('reveal');
-  await saved();
-  assert.equal(state().publication.slides[0].typeMotion, 'reveal');
-  await field('Type motion').selectOption('');
+  assert.equal(await typeMotion.count(), 0);
   assert.equal(await field('Rotation').inputValue(), '1');
   await btn('Reset movement').click();
   await saved();
@@ -279,6 +292,17 @@ try {
   const caption = field('Photo text on canvas');
   await caption.fill('一起看展');
   await caption.press('Enter');
+  await typeMotion.selectOption('out');
+  await saved();
+  assert.equal(state().publication.slides[0].materials[0].labelMotion, 'out');
+  assert.equal(
+    state().publication.slides[0].materials[1].labelMotion,
+    undefined,
+  );
+  assert.equal(
+    state().publication.slides[0].lettering.title.typeMotion,
+    'none',
+  );
   await saved();
   assert.equal(state().publication.slides[0].materials[0].label, '一起看展');
   const handles = () =>
@@ -362,6 +386,10 @@ try {
   await btn('Add card').click();
   await field('Text card on canvas').fill('Studio');
   await field('Text card on canvas').press('Enter');
+  await typeMotion.selectOption('out');
+  await btn('All cards').click();
+  assert.equal(await typeMotion.inputValue(), 'mixed');
+  await field('Card direction').selectOption('1');
   await btn('Reorder card 1').press('ArrowDown');
   assert(
     await btn('Reorder card 2').evaluate((el) => el === document.activeElement),
@@ -373,18 +401,22 @@ try {
     await layer.fill(label);
     await layer.press('Enter');
   }
+  await typeMotion.selectOption('out');
   await btn('Reorder layer 1').dragTo(btn('Reorder layer 2'));
   await saved();
   assert.deepEqual(
     state().publication.slides[0].textLayers.map((t) => t.text),
     ['18:30', 'Open studio'],
   );
+  assert.equal(state().publication.slides[0].textLayers[0].typeMotion, 'out');
+  assert.equal(await typeMotion.inputValue(), 'none');
   await btn('Reorder layer 1').press('ArrowDown');
   await saved();
   assert.deepEqual(
     state().publication.slides[0].textLayers.map((t) => t.text),
     ['Open studio', '18:30'],
   );
+  assert.equal(await typeMotion.inputValue(), 'out');
   assert.equal(await field('Typeface').count(), 0);
   const fontSearch = field('Search fonts');
   const initialFont = await btn('Layer typeface').innerText();
@@ -476,9 +508,15 @@ try {
   });
   assert.equal(typed.lettering.total.text, 'End');
   assert.equal(typed.layoutOptions.splitType.rule, 1);
+  assert.equal(typed.textLayers[1].typeMotion, 'out');
   assert.equal(typed.textLayers[1].mode, 'both');
   assert.equal(typed.textLayers[1].stroke, '#1030ff');
   assert.equal(typed.textCards.at(-1), 'Studio');
+  assert.equal(
+    typed.lettering['card' + (typed.textCards.length - 1)].typeMotion,
+    'out',
+  );
+  assert.equal(typed.layoutOptions.typeLoop.direction, 1);
   assert.deepEqual(
     typed.textLayers.map((l) => l.text),
     ['Open studio', '18:30'],
@@ -495,6 +533,7 @@ try {
   const firstLayer = await pixels();
   await btn('Edit text layer 1').click();
   assert.equal(await layer.inputValue(), 'Open studio');
+  assert.equal(await typeMotion.inputValue(), 'none');
   assert.ok(firstLayer === (await pixels()), 'layer changed on focus');
   await layer.fill('New text');
   await layer.press('Escape');

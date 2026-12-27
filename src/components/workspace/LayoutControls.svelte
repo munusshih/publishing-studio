@@ -8,6 +8,7 @@
   import { familyOf } from '../../lib/layout-menu.js';
   import {
     controlsFor,
+    typeTiming,
     optionsOf,
     setOptions,
   } from '../../lib/layout-options.js';
@@ -55,7 +56,10 @@
         ? !values.axis
         : !!values.axis;
   $: owned = Object.keys(specs).filter(
-    (key) => !typography.has(key) && moving.has(key) === movement,
+    (key) =>
+      !typography.has(key) &&
+      !typeTiming[slide.layout]?.includes(key) &&
+      moving.has(key) === movement,
   );
   $: fields = owned.filter((key) => {
     if (crossAxis && key === 'axis') return false;

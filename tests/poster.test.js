@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   captionProgress,
+  revealFor,
+  typeMotionOf,
   posterFrame,
   rotatePoint,
   validatePoster,
@@ -13,7 +15,9 @@ import { outputType } from '../src/lib/frames.js';
 import { validatePaper } from '../src/lib/backdrop.js';
 import { printStyles } from '../src/lib/print.js';
 import { photoFilters, tint } from '../src/lib/photo-filters.js';
-import { setLayout, placements } from '../src/lib/layouts.js';
+import { validateText } from '../src/lib/kinetic.js';
+import { setLetters, reorderCardStyles } from '../src/lib/lettering.js';
+import { setLayout, placements, validateLayout } from '../src/lib/layouts.js';
 
 test('A held photo can exchange captions continuously without changing text scale', () => {
   const beat = { start: 0.3, end: 0.5 };
@@ -101,18 +105,20 @@ test('Image-led layouts only reveal anchored type once, regardless of the image 
       };
       const frame = posterFrame(slide, 0.27, 0.5);
       assert.equal(frame.typeMotion, 'reveal');
-      assert.equal(frame.typeReveal, 1);
+      const reveal = (f) => revealFor(f, typeMotionOf(f, 'layer0'));
+      assert.equal(reveal(frame), 1);
       assert.equal(frame.textLayers, slide.textLayers);
-      assert.equal(posterFrame(slide, 0.18, 0).typeReveal, 0);
-      assert.equal(posterFrame(slide, 0.18, 1).typeReveal, 0);
-      assert.equal(posterFrame(slide, 0, 0.38).typeReveal, 1);
+      assert.equal(reveal(posterFrame(slide, 0.18, 0)), 0);
+      assert.equal(reveal(posterFrame(slide, 0.18, 1)), 0);
+      assert.equal(reveal(posterFrame(slide, 0, 0.38)), 1);
       assert.equal(
-        posterFrame({ ...slide, motion: 'freeze' }, 0).typeReveal,
+        reveal(posterFrame({ ...slide, motion: 'freeze' }, 0)),
         undefined,
       );
       assert.equal(
-        posterFrame({ ...slide, edit: { key: 'title' } }, 0).typeReveal,
-        undefined,
+        reveal(posterFrame({ ...slide, edit: { key: 'title' } }, 0)),
+        0,
+        'Editing the title must not interrupt a different layer',
       );
       assert.equal(slide.typeMotion, typeMotion);
     }
@@ -148,6 +154,98 @@ test('Text layers animate independently, stay editable at wide ratios and return
   ]) {
     assert.throws(() => validatePoster(patch));
   }
+});
+test('Type motion belongs to the selected text, including opt-outs on earlier slides', () => {
+  const s = {
+    layout: 'headline',
+    motionText: 'Sunday',
+    typeMotion: 'rise',
+    lettering: { title: { typeMotion: 'none' } },
+    materials: [{ assetId: 'a', label: '10 am', labelMotion: 'in' }],
+    textLayers: [{ text: 'Open', typeMotion: 'out' }],
+  };
+  const content = { assets: [{ id: 'a', type: 'image/jpeg' }] };
+  assert.equal(outputType(content, s), 'mp4');
+  assert.equal(typeMotionOf(s, 'title'), undefined);
+  for (const [time, entry, exit] of [
+    [0, 0, 1],
+    [0.4, 1, 1],
+    [1, 1, 0],
+  ]) {
+    const f = posterFrame(s, time);
+    assert.equal(revealFor(f, typeMotionOf(f, 'caption', 0)), entry);
+    assert.equal(revealFor(f, typeMotionOf(f, 'layer0')), exit);
+  }
+  s.materials[0].labelMotion = 'none';
+  s.textLayers[0].typeMotion = 'none';
+  assert.equal(outputType(content, s), 'png');
+  delete s.lettering.title.typeMotion;
+  assert.equal(typeMotionOf(s, 'title'), 'reveal');
+  assert.equal(outputType(content, s), 'mp4');
+  const layer = {
+    text: 'A',
+    rotation: 10,
+    x: 25,
+    y: 40,
+    size: 100,
+    ink: '#131313',
+    typeface: 'serif',
+  };
+  const page = {
+    layout: 'layers',
+    materials: [],
+    textLayers: [{ ...layer, typeMotion: 'pivot' }, layer],
+  };
+  assert.deepEqual(
+    posterFrame(page, 0.5).textLayers.map((l) => l.rotation),
+    [0, 10],
+  );
+  validateText(page);
+  assert.throws(() =>
+    validateText({ ...page, textLayers: [{ ...layer, typeMotion: 'bad' }] }),
+  );
+  const post = { layout: 'poster', materials: s.materials };
+  validateLayout(post, content.assets);
+  post.materials[0].labelMotion = 'glide';
+  assert.throws(() => validateLayout(post, content.assets));
+});
+test('Card motion inherits, moves with a card and resets independently of color', () => {
+  const s = { layout: 'wordRoll', textCards: ['Sun', 'Mon'] };
+  setLetters(s, 'cards', { typeMotion: 'in' });
+  setLetters(s, 'card0', { typeMotion: 'none', ink: '#aa0000' });
+  assert.equal(typeMotionOf(s, 'card0'), undefined);
+  assert.equal(typeMotionOf(s, 'card1'), 'in');
+  reorderCardStyles(s, [1, 0]);
+  assert.equal(typeMotionOf(s, 'card1'), undefined);
+  setLetters(s, 'cards', { typeMotion: 'out' });
+  assert.equal(typeMotionOf(s, 'card1'), 'out');
+  assert.equal(s.lettering.card1.ink, '#aa0000');
+  validateText(s);
+  setLetters(s, 'card0', { typeMotion: 'bad' });
+  assert.throws(() => validateText(s));
+});
+test('Ticker scroll is selectable per title, independent of other lettering', () => {
+  const slide = {
+    layout: 'ticker',
+    typeMotion: 'reveal',
+    materials: [],
+    textLayers: [{ text: 'Day', typeMotion: 'in' }],
+  };
+  assert.equal(typeMotionOf(slide, 'title'), 'scrollReveal');
+  setLetters(slide, 'title', { typeMotion: 'none' });
+  assert.equal(typeMotionOf(slide, 'title'), undefined);
+  assert.equal(typeMotionOf(slide, 'layer0'), 'in');
+  setLetters(slide, 'title', { typeMotion: 'scroll' });
+  assert.equal(typeMotionOf(slide, 'title'), 'scroll');
+  assert.equal(
+    typeMotionOf({ ...slide, layout: 'headline' }, 'title'),
+    undefined,
+  );
+  setLetters(slide, 'title', { typeMotion: 'scrollReveal' });
+  assert.equal(
+    typeMotionOf({ ...slide, layout: 'headline' }, 'title'),
+    'reveal',
+  );
 });
 test('Pose holds move on the cut and clear when changing layout', () => {
   const s = {

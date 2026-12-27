@@ -10,6 +10,8 @@
     supportsCaption,
   } from '../../lib/choreography.js';
   import {
+    controlsFor,
+    typeTiming,
     optionsOf,
     textControls,
     setOptions,
@@ -24,8 +26,10 @@
     getTextFit,
     alternating,
   } from '../../lib/lettering.js';
+  import { tickerMotions, typeMotionOf } from '../../lib/poster-motion.js';
   import { textOnly } from '../../lib/kinetic.js';
   import Lettering from './Lettering.svelte';
+  import TypeMotion from './TypeMotion.svelte';
   import MarkControls from './MarkControls.svelte';
   import TextPosition from './TextPosition.svelte';
   import TextList from './TextList.svelte';
@@ -83,6 +87,14 @@
           : 'Title';
   $: position = active === 'caption' ? 'caption' : 'title';
   $: spec = textControls[position + 'Size'];
+  // Shared timing lives on All cards. Individual cards only own their own effect.
+  $: timing =
+    active === 'cards' ||
+    (slide.layout === 'chapter' && ['title', 'caption'].includes(active)) ||
+    (active === 'title' &&
+      Object.hasOwn(tickerMotions, typeMotionOf(slide, 'title')))
+      ? typeTiming[slide.layout]
+      : undefined;
   $: size = free
     ? style.size
     : card
@@ -113,6 +125,12 @@
     else setLetters(slide, active, patch);
     onChange();
   }
+  function setTypeMotion(value) {
+    if (active === 'caption') {
+      slide.materials[index].labelMotion = value;
+      onChange();
+    } else patchStyle({ typeMotion: value });
+  }
   function resize(n) {
     if (free) patchStyle({ size: n });
     else if (card) patchStyle({ scale: n });
@@ -141,6 +159,7 @@
   function clearCaption() {
     delete slide.materials[index].label;
     delete slide.materials[index].labelFit;
+    delete slide.materials[index].labelMotion;
     onChange();
   }
   function resetCard() {
@@ -226,6 +245,38 @@
         onValue={resize}
       />
     </Lettering>
+    <TypeMotion {slide} target={active} {index} onValue={setTypeMotion} />
+    {#if timing?.length}
+      <div class="sequence">
+        {#each timing as key}
+          {@const field = controlsFor[slide.layout][key]}
+          {@const value =
+            o[key] ??
+            (key === 'textDirection' ? o.direction : undefined) ??
+            field.value}
+          {#if field.choices}
+            <label>
+              {kinetic ? 'Card direction' : field.label}
+              <select
+                aria-label={kinetic ? 'Card direction' : field.label}
+                {value}
+                on:change={(e) => set({ [key]: +e.currentTarget.value })}
+              >
+                {#each field.choices as choice, j}
+                  <option value={j}>{choice}</option>
+                {/each}
+              </select>
+            </label>
+          {:else}
+            <ValueSlider
+              spec={field}
+              {value}
+              onValue={(v) => set({ [key]: v })}
+            />
+          {/if}
+        {/each}
+      </div>
+    {/if}
     {#if fitted.length || (card && slide.lettering?.[active])}
       <div class="links">
         {#if fitted.length}
@@ -286,6 +337,11 @@
   .placements {
     gap: 3px;
     margin: 10px 0 16px;
+  }
+  .sequence {
+    display: grid;
+    gap: 6px;
+    margin-top: 6px;
   }
   .placements span {
     margin-right: auto;

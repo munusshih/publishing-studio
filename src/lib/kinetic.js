@@ -14,6 +14,12 @@ import {
 import { labelMark, ruleMark, fontStyle } from './marks.js';
 import { axes } from './size.js';
 
+import {
+  typeMotionOf,
+  validTypeMotion,
+  clipReveal,
+  revealFor,
+} from './poster-motion.js';
 export { kineticNames, textOnly } from './poster-motion.js';
 export const cardLimit = 20,
   layerLimit = 12;
@@ -52,6 +58,7 @@ export function validateText(slide) {
           !l ||
           !validText(l.text) ||
           !validPen(l) ||
+          !validTypeMotion(l.typeMotion, true) ||
           !validTextFit(l.fit) ||
           !validFace(l.typeface) ||
           !/^#[0-9a-f]{6}$/i.test(l.ink) ||
@@ -74,6 +81,7 @@ export function drawLayers(ctx, slide, paper, size) {
   const { sx, sy } = axes(size);
   return (slide.textLayers || []).flatMap((layer, i) => {
     const key = 'layer' + i;
+    const motion = typeMotionOf(slide, key);
     const copy = {
       layout: 'full',
       materials: [],
@@ -81,13 +89,10 @@ export function drawLayers(ctx, slide, paper, size) {
       isLayer: true,
       typeOrder: i,
       typeTime: slide.typeTime,
-      typeReveal: slide.typeReveal,
+      typeElapsed: slide.typeElapsed,
+      duration: slide.duration,
       typeMotion:
-        slide.typeMotion === 'pivot'
-          ? layer.rotation
-            ? null
-            : 'glide'
-          : slide.typeMotion,
+        motion === 'pivot' ? (layer.rotation ? null : 'glide') : motion,
       ink: layer.ink,
       typeface: layer.typeface,
       lettering: { title: layer },
@@ -104,7 +109,7 @@ export function drawLayers(ctx, slide, paper, size) {
         },
       },
     };
-    const offsets = slide.typeMotion === 'belt' ? [0, -1080, 1080] : [0];
+    const offsets = motion === 'belt' ? [0, -1080, 1080] : [0];
     return offsets.flatMap((offset) => {
       const x = layer.x + offset;
       if (Math.abs(x) > 1080 && offset) return [];
@@ -189,7 +194,7 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
         : undefined;
     return { i, style, lines, px, fit, span: (length * px) / 100 };
   }
-  function print(item, x, y, alternate = false, clip) {
+  function print(item, x, y, alternate = false, clip, cardPhase) {
     const { i, style, lines, px, span } = item,
       key = 'card' + i,
       height = px * lines.length;
@@ -204,10 +209,25 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
       return;
     const paint = pen(style, alternate, Math.max(2.6, (px * 0.018) / unit));
     font(px, style);
+    const fraction =
+      slide.edit?.key === key
+        ? undefined
+        : revealFor(
+            slide,
+            style.typeMotion,
+            cardPhase,
+            (slide.duration ?? 6) /
+              (n * (slide.passes || 1) * (slide.speed || 1)),
+          );
     let index = 0;
     lines.forEach((l, j) => {
       const baseline = y + (j - (lines.length - 1) / 2) * px;
+      if (fraction < 1) {
+        ctx.save();
+        clipReveal(ctx, l, fraction, paint.weight * unit, x);
+      }
       drawLetters(ctx, l, x, baseline, paint, unit);
+      if (fraction < 1) ctx.restore();
       if (slide.edit?.key === key)
         slide.edit.record(ctx, l, x, baseline, clip, index);
       index += l.length + 1;
@@ -262,6 +282,7 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
         cy + sign * step * offset,
         Math.abs(offset) > 0.5,
         visible ? [cy - half, cy + half] : undefined,
+        0.5 - (offset * step) / Math.min(h, 2 * half),
       );
     }
   } else if (slide.layout === 'splitType') {
@@ -295,8 +316,8 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
             Math.abs(next.style.x || 0),
           ) *
             sx);
-      print(current, cx - step * travel, cy, false, [a, b]);
-      print(next, cx + step * (1 - travel), cy, false, [a, b]);
+      print(current, cx - step * travel, cy, false, [a, b], 0.5 + travel);
+      print(next, cx + step * (1 - travel), cy, false, [a, b], travel - 0.5);
       ctx.restore();
     }
     const item = progress < 0.5 ? current : next;
@@ -357,7 +378,15 @@ export function drawKinetic(ctx, slide, paper, phase, size) {
       ) {
         let x = left;
         for (const item of items) {
-          print(item, x + item.span / 2, y, !!(r % 2));
+          const center = x + item.span / 2;
+          print(
+            item,
+            center,
+            y,
+            !!(r % 2),
+            undefined,
+            0.5 - (dir * (center - w / 2)) / w,
+          );
           x += item.span + gap;
         }
       }

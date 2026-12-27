@@ -222,6 +222,7 @@ export const controlsFor = {
     direction: horizontal,
     gap: { ...gap, value: 18 },
     band: range('Band height', 250, 130, 550, 'px'),
+    textDirection: choice('Text direction', ['Left', 'Right']),
     speed: range('Text repeats', 1, 1, 5, '×'),
   },
   chapter: {
@@ -286,6 +287,14 @@ export const textControls = {
     ]),
   ),
   showTitle: choice('Title', ['Hide', 'Show']),
+};
+// These belong with the text editor, including reset behavior.
+export const typeTiming = {
+  wordRoll: ['direction'],
+  splitType: ['direction', 'delay'],
+  typeLoop: ['direction'],
+  chapter: ['pause'],
+  ticker: ['textDirection', 'speed'],
 };
 export const optionsOf = (s) => s.layoutOptions?.[s.layout] ?? {};
 export function setOptions(slide, patch) {

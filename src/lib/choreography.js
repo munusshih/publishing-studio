@@ -1,4 +1,11 @@
-import { lineTravel, lineOffset } from './poster-motion.js';
+import {
+  tickerMotions,
+  lineTravel,
+  lineOffset,
+  clipReveal,
+  typeMotionOf,
+  revealFor,
+} from './poster-motion.js';
 import { fitLimit, letters, pen, drawLetters, tracking } from './lettering.js';
 import { labelMark, ruleMark, fontStyle, visibleMark } from './marks.js';
 export { typeColor } from './lettering.js';
@@ -345,7 +352,7 @@ export function drawType(
   ctx,
   slide,
   background,
-  { i, p, k, n, nextLabel, progress },
+  { i, p, k, n, nextLabel, progress, captionReveal },
   canvasSize,
 ) {
   const { sx, sy, unit } = axes(canvasSize);
@@ -355,6 +362,37 @@ export function drawType(
   const title = titleOf(slide),
     caption = slide.materials[i]?.label?.trim();
   const heading = letters(slide, 'title', background);
+  // A free layer already has its own resolved mode, including rotation.
+  const titleMotion = slide.isLayer
+    ? slide.typeMotion
+    : typeMotionOf(slide, 'title');
+  const captionMotion = typeMotionOf(slide, 'caption', i);
+  const motionFor = (key) => (key === 'caption' ? captionMotion : titleMotion);
+  function revealAmount(key, motion) {
+    if (slide.edit?.key === key) return;
+    if (key === 'caption' && captionReveal !== undefined) return captionReveal;
+    // Intertitles are only visible between the two photos. Align the
+    // selected line's entrance and exit with that window.
+    const explicit =
+      key === 'caption'
+        ? slide.materials[i]?.labelMotion
+        : slide.lettering?.title?.typeMotion;
+    if (
+      slide.layout === 'chapter' &&
+      slide.materials[i] &&
+      explicit &&
+      slide.cutPose == null
+    ) {
+      const hold = (o.pause ?? 24) / 100;
+      return revealFor(
+        slide,
+        motion,
+        (p - 0.5) / hold + 0.5,
+        ((slide.duration ?? 6) * hold) / Math.max(1, n),
+      );
+    }
+    return revealFor(slide, motion);
+  }
   const color = heading.ink;
   const boxes = [];
   const pad = (x) => String(x).padStart(2, '0');
@@ -377,32 +415,22 @@ export function drawType(
     // Cut a window in a stationary line. The glyphs, baseline and hit box
     // never translate. Repeated captions keep their uninterrupted hold.
     const exchange =
-      key === 'caption' && nextLabel && nextLabel !== text && !slide.edit;
-    function mask(value, start, end) {
-      const metrics = ctx.measureText(value);
-      const left = ctx.textAlign === 'center' ? -metrics.width / 2 : 0;
-      const x0 =
-        Math.min(left, -(metrics.actualBoundingBoxLeft ?? 0)) -
-        paint.weight -
-        2;
-      const x1 =
-        Math.max(left + metrics.width, metrics.actualBoundingBoxRight ?? 0) +
-        paint.weight +
-        2;
-      ctx.beginPath();
-      ctx.rect(x0 + start * (x1 - x0), -5000, (end - start) * (x1 - x0), 10000);
-      ctx.clip();
-    }
-    if (slide.typeReveal < 1) mask(text, 0, slide.typeReveal);
+      key === 'caption' &&
+      nextLabel &&
+      nextLabel !== text &&
+      slide.edit?.key !== 'caption';
+    const motion = motionFor(key);
+    const amount = revealAmount(key, motion);
+    if (amount < 1) clipReveal(ctx, text, amount, paint.weight);
     if (exchange) {
       // Finish clearing the old caption before printing the new one. Two
       // different line lengths must never overprint each other.
       const out = progress < 0.5;
       const value = out ? text : nextLabel;
-      mask(value, 0, Math.abs(1 - 2 * progress));
+      clipReveal(ctx, value, Math.abs(1 - 2 * progress), paint.weight);
       drawLetters(ctx, value, 0, 0, paint);
     } else {
-      const shift = lineTravel(slide.typeMotion, slide.typeTime ?? 0, row++);
+      const shift = lineTravel(motion, slide.typeTime ?? 0, row++);
       if (shift > 0 && shift < 1) {
         const m = ctx.measureText(text);
         const top = m.actualBoundingBoxAscent + 2;
@@ -457,8 +485,7 @@ export function drawType(
         Math.max(
           1,
           ctx.measureText(text).width * kx,
-          key === 'caption' &&
-            (nextLabel || (slide.typeMotion && slide.layout !== 'chapter'))
+          key === 'caption' && slide.typeMotion && slide.layout !== 'chapter'
             ? Math.max(
                 ...slide.materials.map(
                   (m) => ctx.measureText(m?.label || '').width * kx,
@@ -478,9 +505,9 @@ export function drawType(
     y += shift(key, 'Y');
     const startX = center ? x - w / 2 : x;
     const movement =
-      slide.typeMotion === 'tighten' && size < 60 && !nextLabel
+      motionFor(key) === 'tighten' && size < 60 && !nextLabel
         ? 'rise'
-        : slide.typeMotion;
+        : motionFor(key);
     const [dx, dy, factor] = lineOffset(
       movement,
       slide.typeTime ?? 0,
@@ -737,7 +764,9 @@ export function drawType(
         h: band,
       });
     }
-    if (hasTitle(slide)) {
+    if (hasTitle(slide) && !Object.hasOwn(tickerMotions, titleMotion)) {
+      line('title', title.replaceAll('\n', ' '), 540, 676, 1000, 183, -7, true);
+    } else if (hasTitle(slide)) {
       ctx.fillStyle = color;
       const size = (183 * (o.titleSize ?? 100)) / 100;
       ctx.font = font(size);
@@ -746,7 +775,8 @@ export function drawType(
       const text = title.replaceAll('\n', ' ') + '      ',
         w = Math.max(1, ctx.measureText(text).width * kx);
       const origin =
-        shift('title', 'X') + w * p * (o.speed ?? 1) * (o.direction ? 1 : -1);
+        shift('title', 'X') +
+        w * p * (o.speed ?? 1) * ((o.textDirection ?? o.direction) ? 1 : -1);
       for (let x = origin - Math.ceil(origin / w) * w; x < 1080; x += w)
         printText('title', text, x, y + 1);
       boxes.push({

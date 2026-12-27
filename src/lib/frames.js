@@ -159,6 +159,7 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
         if (m) {
           m.label = next.materials[i]?.label;
           m.labelFit = next.materials[i]?.labelFit;
+          m.labelMotion = next.materials[i]?.labelMotion;
           m.frameLabel = next.materials[i]?.frameLabel;
           m.filter = next.materials[i]?.filter;
         }
@@ -177,7 +178,7 @@ export async function loadFrames(canvas, content, slide, resolveAsset) {
     async seek(time, still = false) {
       // A slide thumbnail or still should show the finished lettering,
       // even when the chosen picture is the opening frame.
-      const elapsed = still === true ? seconds / 2 : frameAt(slide, time);
+      const elapsed = still === true ? null : frameAt(slide, time);
       time = playbackTime(slide, frameAt(slide, time));
       await Promise.all(
         videos.map(async ({ v, i }) => {

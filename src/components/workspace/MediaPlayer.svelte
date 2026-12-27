@@ -443,7 +443,7 @@
     slide.layout,
     slide.materials?.map((m) => {
       if (!m) return null;
-      const { label, labelFit, frameLabel, filter, ...item } = m;
+      const { label, labelFit, labelMotion, frameLabel, filter, ...item } = m;
       return item;
     }),
     optionsOf(slide).order,
@@ -474,6 +474,7 @@
     slide.materials?.map((m) => [
       m?.label,
       m?.labelFit,
+      m?.labelMotion,
       m?.frameLabel,
       m?.filter,
     ]),
@@ -495,6 +496,17 @@
     thumbnailTimer;
   function refresh(next) {
     if (loadedSignature === next && frames && !thumbnail) {
+      // A text-only edit can start or stop playback. Keep media decoded
+      // and never unload the canvas out from under an active input.
+      const moving = isMoving(publication, slide);
+      if (loadedMoving !== moving) {
+        loadedMoving = moving;
+        if (!onEnd && !moving) stop();
+        else if (!editor && !gesture && moving) {
+          time = 0;
+          play();
+        }
+      }
       // Undo and version restores can introduce a face the picker never loaded.
       const type = JSON.stringify(slideFaces(publication, slide));
       if (type !== loadedType) {

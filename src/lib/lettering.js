@@ -1,4 +1,5 @@
 // Stroke effects are opt-in, including on repeated cards.
+import { validTypeMotion, tickerMotions } from './poster-motion.js';
 import { validFace } from './fonts.js';
 export { validFace };
 // Tight display faces need less negative tracking than the system fonts.
@@ -231,10 +232,20 @@ export function validateLetters(slide) {
       typeof s !== 'object' ||
       Array.isArray(s) ||
       !validPen(s) ||
+      (!validTypeMotion(s.typeMotion, key === 'title') &&
+        !(
+          key === 'title' &&
+          typeof s.typeMotion === 'string' &&
+          Object.hasOwn(tickerMotions, s.typeMotion)
+        )) ||
+      (s.typeMotion !== undefined &&
+        !cardKey(key) &&
+        !['cards', 'title', ...automaticLabels].includes(key)) ||
       !validTextFit(s.fit) ||
       Object.keys(s).some(
         (k) =>
           ![
+            'typeMotion',
             'fit',
             'ink',
             'typeface',

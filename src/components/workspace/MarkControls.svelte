@@ -17,6 +17,7 @@
   import ValueSlider from './ValueSlider.svelte';
   import TypeSection from './TypeSection.svelte';
   import Lettering from './Lettering.svelte';
+  import TypeMotion from './TypeMotion.svelte';
   import TextPosition from './TextPosition.svelte';
   export let slide, selectedType, onType, onChange, base, index, title;
   let open = false;
@@ -143,6 +144,11 @@
               onValue={(scale) => patch({ scale })}
             />
           </Lettering>
+          <TypeMotion
+            {slide}
+            target={key}
+            onValue={(typeMotion) => patch({ typeMotion })}
+          />
         {/if}
         {#if key !== 'band'}<TextPosition
             {name}
